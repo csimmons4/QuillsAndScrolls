@@ -1,6 +1,6 @@
 import { Character, CharacterClass, Ability, Skill, SKILL_ABILITY } from './model'
 import type { ContentData } from '../content/ContentProvider'
-import { ELDRITCH_INVOCATIONS, resolveCasterType } from '../data/classData'
+import { ELDRITCH_INVOCATIONS, optionalFeaturesTaken, resolveCasterType } from '../data/classData'
 
 export function abilityMod(score: number): number {
   return Math.floor((score - 10) / 2)
@@ -152,6 +152,8 @@ export interface ClassResource {
 
 // Class features whose name doesn't match the resource they track
 const RESOURCE_FEATURE: Record<string, string> = {
+  'pact-talisman': 'Pact Boon',
+  'tireless': 'Deft Explorer',
   'superiority-dice': 'Combat Superiority',
   'sorcery-points': 'Font of Magic',
   'soul-trinkets': 'Tokens of the Departed',
@@ -942,13 +944,23 @@ export function deriveClassResources(char: Character): ClassResource[] {
             const inv = ELDRITCH_INVOCATIONS.find(i => i.slug === invSlug)
             if (inv?.limitedUse) {
               const key = `inv-${invSlug}`
+              const max = inv.limitedUse.uses === 'pb' ? pb : 1
+              const rest = inv.limitedUse.recharge.replace('long', 'LR').replace('short', 'SR')
               resources.push({
                 key, name: inv.name, classSlug: slug,
-                current: get(key, 1), max: 1, recharge: inv.limitedUse.recharge,
-                display: 'free cast 1/' + inv.limitedUse.recharge.replace('long', 'LR').replace('short', 'SR'),
+                current: get(key, max), max, recharge: inv.limitedUse.recharge,
+                display: max > 1 ? `${max}/${rest}` : `free cast 1/${rest}`,
               })
             }
           }
+        }
+        // Pact of the Talisman: the wearer adds a d4 to a failed ability check, PB times per long rest
+        if (lvl >= 3 && char.featuresChosen.find(f => f.key === 'pact-boon')?.value === 'talisman') {
+          resources.push({
+            key: 'pact-talisman', name: 'Pact of the Talisman', classSlug: slug,
+            current: get('pact-talisman', pb), max: pb, recharge: 'long',
+            display: '+d4 to a failed ability check',
+          })
         }
         // Mystic Arcanum uses are tracked on each arcanum spell (freeSpellUses), not here
         if (lvl >= 20) {
@@ -1220,6 +1232,55 @@ export function deriveClassResources(char: Character): ClassResource[] {
         }
         break
       }
+    }
+
+    // Subclasses added later (Sword Coast, Van Richten's, Fizban's, Dragonlance): their limited uses
+    const use = (key: string, name: string, max: number, recharge: ClassResource['recharge'], display: string) =>
+      resources.push({ key, name, classSlug: slug, current: get(key, max), max, recharge, display })
+
+    // Tasha's optional class features the player has taken
+    const optional = optionalFeaturesTaken(char)
+    const took = (feature: string) => optional.has(`${slug}:${feature}`)
+    if (slug === 'ranger' && took('favored-foe')) use('favored-foe', 'Favored Foe', pb, 'long', `Mark a creature you hit (concentration): +${lvl >= 14 ? '1d8' : lvl >= 6 ? '1d6' : '1d4'} damage once per turn`)
+    if (slug === 'ranger' && took('deft-explorer') && lvl >= 10) use('tireless', 'Tireless', pb, 'long', 'Action: 1d8 + WIS temporary hit points; a short rest also removes a level of exhaustion')
+    if (slug === 'ranger' && took('natures-veil') && lvl >= 10) use('natures-veil', "Nature's Veil", pb, 'long', 'Bonus action: invisible until the start of your next turn')
+    if (slug === 'cleric' && took('harness-divine-power') && lvl >= 2) {
+      use('harness-divine-power', 'Harness Divine Power', lvl >= 18 ? 3 : lvl >= 6 ? 2 : 1, 'long', `Spend a Channel Divinity: regain a slot of level ${Math.ceil(pb / 2)} or lower`)
+    }
+    if (slug === 'paladin' && took('harness-divine-power') && lvl >= 3) {
+      use('harness-divine-power', 'Harness Divine Power', lvl >= 15 ? 3 : lvl >= 7 ? 2 : 1, 'long', `Spend a Channel Divinity: regain a slot of level ${Math.ceil(pb / 2)} or lower`)
+    }
+    switch (`${slug}:${cc.subclassSlug ?? ''}`) {
+      case 'bard:spirits':
+        if (lvl >= 6) use('spirit-session', 'Spirit Session', 1, 'long', '1-hour ritual: temporarily learn a Divination or Necromancy spell')
+        break
+      case 'monk:ascendant-dragon':
+        use('breath-of-the-dragon', 'Breath of the Dragon', pb, 'long', 'Replace an attack: 20ft cone or 30ft line, DEX save; 2 ki when out')
+        use('draconic-presence', 'Draconic Presence', 1, 'long', 'Reroll a failed Intimidation or Persuasion check (1/LR once it succeeds)')
+        if (lvl >= 6) use('wings-unfurled', 'Wings Unfurled', pb, 'long', 'Step of the Wind: fly speed until the end of your turn')
+        if (lvl >= 11) use('aspect-of-the-wyrm', 'Aspect of the Wyrm', 1, 'long', '10ft aura for 1 minute; 3 ki to use again')
+        break
+      case 'paladin:crown':
+        if (lvl >= 20) use('exalted-champion', 'Exalted Champion', 1, 'long', '1 hour: resist nonmagical weapons; allies get advantage on WIS and death saves')
+        break
+      case 'ranger:drakewarden':
+        use('drake-companion', 'Drake Companion', 1, 'long', 'Summon your drake; or spend a spell slot')
+        if (lvl >= 11) use('drakes-breath', "Drake's Breath", 1, 'long', `30ft cone, DEX save, ${lvl >= 15 ? 10 : 8}d6; or spend a 3rd-level slot`)
+        if (lvl >= 15) use('reflexive-resistance', 'Perfected Bond', pb, 'long', 'Reaction: you or the drake resist one instance of damage')
+        break
+      case 'sorcerer:lunar-sorcery':
+        use('lunar-embodiment', 'Lunar Embodiment', lvl >= 6 ? 3 : 1, 'long', lvl >= 6 ? "Free 1st-level lunar spell, one per phase" : "Free 1st-level spell of your phase")
+        if (lvl >= 6) use('lunar-boons', 'Lunar Boons', pb, 'long', "-1 sorcery point on Metamagic for your phase's schools")
+        if (lvl >= 18) use('lunar-phenomenon', 'Lunar Phenomenon', 1, 'long', "Bonus action: your phase's power; or spend 5 sorcery points")
+        break
+      case 'warlock:undead':
+        use('form-of-dread', 'Form of Dread', pb, 'long', `Bonus action for 1 minute: 1d10+${lvl} temp HP, frighten on a hit`)
+        if (lvl >= 10) use('necrotic-husk', 'Necrotic Husk', 1, 'long', 'At 0 HP: drop to 1 and erupt (2d10 + level necrotic); 1d4 long rests to recover')
+        break
+      case 'warlock:undying':
+        if (lvl >= 6) use('defy-death', 'Defy Death', 1, 'long', 'Regain 1d8 + CON when you succeed on a death save or stabilize with Spare the Dying')
+        if (lvl >= 14) use('indestructible-life', 'Indestructible Life', 1, 'short', `Bonus action: regain 1d8+${lvl} HP`)
+        break
     }
   }
 

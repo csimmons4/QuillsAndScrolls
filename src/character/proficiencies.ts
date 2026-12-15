@@ -3,6 +3,8 @@
 import type { Character } from './model'
 import type { ContentData } from '../content/ContentProvider'
 import { CLASS_OPTIONS, MULTICLASS_PROF_GRANTS, subclassProficiencies } from '../data/classData'
+import { characterRace } from './race'
+import { characterBackground } from './background'
 
 export const MUSICAL_INSTRUMENTS = ['Bagpipes', 'Drum', 'Dulcimer', 'Flute', 'Lute', 'Lyre', 'Horn', 'Pan flute', 'Shawm', 'Viol']
 export const ARTISAN_TOOLS = [
@@ -16,7 +18,15 @@ export const OTHER_TOOLS = [
   'Disguise kit', 'Forgery kit', 'Herbalism kit', "Navigator's tools", "Poisoner's kit", "Thieves' tools",
   'Vehicles (land)', 'Vehicles (water)',
 ]
-const ALL_TOOLS = [...ARTISAN_TOOLS, ...MUSICAL_INSTRUMENTS, ...GAMING_SETS, ...OTHER_TOOLS]
+export const ALL_TOOLS = [...ARTISAN_TOOLS, ...MUSICAL_INSTRUMENTS, ...GAMING_SETS, ...OTHER_TOOLS]
+/** The Player's Handbook's simple and martial weapons */
+export const WEAPON_NAMES = [
+  'Club', 'Dagger', 'Greatclub', 'Handaxe', 'Javelin', 'Light hammer', 'Mace', 'Quarterstaff', 'Sickle', 'Spear',
+  'Light crossbow', 'Dart', 'Shortbow', 'Sling',
+  'Battleaxe', 'Flail', 'Glaive', 'Greataxe', 'Greatsword', 'Halberd', 'Lance', 'Longsword', 'Maul', 'Morningstar',
+  'Pike', 'Rapier', 'Scimitar', 'Shortsword', 'Trident', 'War pick', 'Warhammer', 'Whip',
+  'Blowgun', 'Hand crossbow', 'Heavy crossbow', 'Longbow', 'Net',
+]
 
 export type ArmorKind = 'light' | 'medium' | 'heavy' | 'shields'
 export const ARMOR_KINDS: { key: ArmorKind; label: string }[] = [
@@ -111,7 +121,7 @@ export function proficiencySources(char: Character, content: ContentData, featSl
     }
   })
 
-  const race = content.races.find(r => r.slug === char.raceSlug)
+  const race = characterRace(content.races, char)
   const subrace = race?.subraces?.find(s => s.slug === char.subraceSlug)
   for (const r of [race, subrace]) {
     if (!r) continue
@@ -122,7 +132,7 @@ export function proficiencySources(char: Character, content: ContentData, featSl
   }
   addAll(src.languages, (race?.grantedLanguages ?? []).filter(l => !/choice/i.test(l)), race?.name ?? '')
 
-  const bg = content.backgrounds.find(b => b.slug === char.backgroundSlug)
+  const bg = characterBackground(content.backgrounds, char)
   addAll(src.tools, (bg?.toolProficiencies ?? []).filter(t => !/^(one|two|any)\b|\bor\b/i.test(t)), bg?.name ?? '')
 
   for (const [kind, feat] of featArmorKinds(featSlugs, content)) add(src.armor as Map<string, string[]>, kind, feat)

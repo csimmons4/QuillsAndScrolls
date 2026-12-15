@@ -6,11 +6,13 @@
 import type { Character } from './model'
 import type { ContentData } from '../content/ContentProvider'
 import { hpMax, totalLevel, passivePerception, skillMod, spellSaveDC } from './derive'
-import { sumFeatBonuses } from './featBonuses'
+import { featChoicesOf, sumFeatBonuses } from './featBonuses'
 import { sumItemBonuses, effectiveAbilityScores } from './itemBonuses'
 import { runningPotions, sumPotionEffects } from './potionEffects'
 import { infusionBonus } from '../data/classData'
 import { artificerLevelOf, computeFullAC, toSkillKey } from '../routes/sheet/helpers'
+import { characterRace } from './race'
+import { characterBackground } from './background'
 
 type Content = ContentData
 export type ItemBonuses = ReturnType<typeof sumItemBonuses>
@@ -47,8 +49,8 @@ export function effectiveCharOf(char: Character, itemBonuses: ItemBonuses, potio
 /** effectiveChar plus every skill proficiency and expertise it gets on its own (background, race,
  *  feats, items), so skill modifiers always come out right */
 export function skillCharOf(char: Character, effectiveChar: Character, content: Content, featSlugs: string[], itemBonuses: ItemBonuses): Character {
-  const bg = content.backgrounds.find(b => b.slug === char.backgroundSlug)?.skillProficiencies.map(toSkillKey) ?? []
-  const race = content.races.find(r => r.slug === char.raceSlug)?.grantedSkills?.map(toSkillKey) ?? []
+  const bg = characterBackground(content.backgrounds, char)?.skillProficiencies.map(toSkillKey) ?? []
+  const race = characterRace(content.races, char)?.grantedSkills?.map(toSkillKey) ?? []
   const featProfs = featSlugs.flatMap(slug => content.feats.find(f => f.slug === slug)?.grantedSkillProficiencies?.map(toSkillKey) ?? [])
   const featExpert = featSlugs.flatMap(slug => content.feats.find(f => f.slug === slug)?.grantedSkillExpertise?.map(toSkillKey) ?? [])
   return {
@@ -72,12 +74,12 @@ export interface RestingVitals {
 /** Maximum HP, AC, passives and spell save DC as the sheet shows them, minus session-only effects */
 export function restingVitals(char: Character, content: Content): RestingVitals {
   const featSlugs = featSlugsOf(char)
-  const featBonuses = sumFeatBonuses(featSlugs, content.feats)
+  const featBonuses = sumFeatBonuses(featSlugs, content.feats, featChoicesOf(char))
   const itemBonuses = itemBonusesOf(char, content)
   const fx = sumPotionEffects(runningPotions(char, content.items))
   const effectiveChar = effectiveCharOf(char, itemBonuses, fx.abilityOverrides)
   const skillChar = skillCharOf(char, effectiveChar, content, featSlugs, itemBonuses)
-  const raceDef = content.races.find(r => r.slug === char.raceSlug)
+  const raceDef = characterRace(content.races, char)
   // A Wild Shape form (kept as a summon) brings its own AC
   const form = char.summons.find(s => s.templateKey === 'wild-shape')
   const armor = computeFullAC(effectiveChar, featBonuses.naturalArmorBase, content.items, raceDef, itemBonuses.acBonus, featSlugs.includes('medium-armor-master') ? 3 : 2)

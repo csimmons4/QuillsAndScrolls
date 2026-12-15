@@ -4,7 +4,7 @@ import { abilityModFor, saveMod, formatMod, shortRestResourceKeys, longRestResou
 import { CLASS_OPTIONS } from '../data/classData'
 import { shiftBaselines } from '../character/levelUp'
 import { exportCharacter } from '../storage/ioFile'
-import { applyFeatAbilityIncrease, featAbilityPick, resolveFeatGrants, applyGrantPicks, withFeatClassChoice } from '../character/grants'
+import { applyFeatAbilityIncrease, featAbilityPick, featEntries, resolveFeatGrants, applyGrantPicks, withFeatClassChoice } from '../character/grants'
 import { FeatGrantsBlock } from '../components/FeatGrantsBlock'
 import { HourglassIcon, MoonIcon, LevelUpIcon, SaveIcon, CheckIcon, ExportIcon, SearchIcon, PrinterIcon } from '../components/SheetIcons'
 import { PortraitPicker } from '../components/PortraitPicker'
@@ -80,6 +80,10 @@ export default function Sheet() {
     setAddFeatApplyAsi,
     addFeatClass,
     setAddFeatClass,
+    addFeatKey,
+    setAddFeatKey,
+    addFeatLocked,
+    setAddFeatLocked,
     addFeatGrants,
     setAddFeatGrants,
     newResourceName,
@@ -124,6 +128,8 @@ export default function Sheet() {
     fastMovement,
     speed,
     potionSpeedNotes,
+    raceSpeedNotes,
+    breathRecharge,
     paladinAura,
     classResources,
     resourceTracker,
@@ -354,6 +360,7 @@ export default function Sheet() {
               potionFx.speedMultiplier > 1 ? `×${potionFx.speedMultiplier} ${spellsOnYou.has('haste') ? 'Haste' : 'potion'}`
                 : wildShapeForm ? ''
                 : monkMovement ? `+${monkMovement}ft Unarmored Movement` : fastMovement ? `+${fastMovement}ft Fast Movement` : featBonuses.speedBonus ? `+${featBonuses.speedBonus}ft feat` : '',
+              ...raceSpeedNotes,
               ...potionSpeedNotes,
             ].filter(Boolean).join(' · ') || undefined },
             { label: 'Prof. Bonus', value: formatMod(pb) },
@@ -1141,7 +1148,7 @@ export default function Sheet() {
                   patch({
                     hp: { ...char.hp, current: Math.min(maxHp, char.hp.current + totalHeal) },
                     hitDiceUsed: newHitDiceUsed,
-                    classResources: { ...char.classResources, ...resets, 'breath-weapon-used': 0, ...(recoveredSlots && rec ? { [rec.key]: 0 } : {}) },
+                    classResources: { ...char.classResources, ...resets, ...(breathRecharge === 'short' ? { 'breath-weapon-used': 0 } : {}), ...(recoveredSlots && rec ? { [rec.key]: 0 } : {}) },
                     // Wild Shape lasts half the druid level in hours: an hour's rest ends a one-hour form
                     ...(wildShapeForm && Math.floor((char.classes.find(c => c.classSlug === 'druid')?.level ?? 0) / 2) <= 1
                       ? { summons: char.summons.filter(s => s.templateKey !== 'wild-shape') } : {}),
@@ -1169,7 +1176,7 @@ export default function Sheet() {
             <div className="flex items-center justify-between p-4 border-b border-parchment-200">
               <h3 className="font-semibold text-parchment-900">Add Feat</h3>
               <button type="button" className="text-parchment-400 hover:text-parchment-700 text-xl leading-none" aria-label="Close"
-                onClick={() => setAddFeatOpen(false)}>✕</button>
+                onClick={() => { setAddFeatOpen(false); setAddFeatKey(null); setAddFeatLocked(false) }}>✕</button>
             </div>
             <div className="p-3 border-b border-parchment-200">
               <input
@@ -1187,7 +1194,7 @@ export default function Sheet() {
               if (!pending) return null
               const pick = featAbilityPick(pending, addFeatAbility)
               const confirmAdd = () => {
-                const key = `feat-manual-${Date.now()}`
+                const key = addFeatKey ?? `feat-manual-${Date.now()}`
                 const grantPatch = { spells: [...char.spells], freeSpellUses: { ...char.freeSpellUses } }
                 const resolved = addFeatClass ? withFeatClassChoice(pending, addFeatClass) : pending
                 for (const p of resolveFeatGrants(resolved, content.spells)) {
@@ -1195,7 +1202,7 @@ export default function Sheet() {
                   if (picks.length > 0) applyGrantPicks(grantPatch, p, picks, pending)
                 }
                 patch({
-                  featuresChosen: [...char.featuresChosen, { key, value: pending.slug }],
+                  featuresChosen: [...char.featuresChosen, ...featEntries(key, pending, addFeatClass)],
                   ...grantPatch,
                   ...(pending.abilityScoreIncrease ? (() => {
                     const inc = applyFeatAbilityIncrease(char, pending, addFeatAbility)
@@ -1203,7 +1210,7 @@ export default function Sheet() {
                     return addFeatApplyAsi ? { ...inc, ...shiftBaselines(char, inc) } : shiftBaselines(char, inc)
                   })() : {}),
                 })
-                setAddFeatPending(null); setAddFeatAbility(''); setAddFeatOpen(false)
+                setAddFeatPending(null); setAddFeatAbility(''); setAddFeatOpen(false); setAddFeatKey(null); setAddFeatLocked(false)
               }
               return (
                 <div className="p-3 bg-parchment-50 overflow-y-auto flex-1 min-h-0">
@@ -1217,10 +1224,10 @@ export default function Sheet() {
                     </>
                   )}
                   <FeatGrantsBlock feat={pending} spells={content.spells} classChoice={addFeatClass} setClassChoice={setAddFeatClass}
-                    picks={addFeatGrants} setPicks={setAddFeatGrants} />
+                    picks={addFeatGrants} setPicks={setAddFeatGrants} locked={addFeatLocked} />
                   <div className="flex justify-end gap-2 mt-3">
-                    <button type="button" className="btn-secondary text-sm" onClick={() => { setAddFeatPending(null); setAddFeatAbility('') }}>Back</button>
-                    <button type="button" className="btn-primary text-sm disabled:opacity-50" disabled={!!pending.abilityScoreIncrease && addFeatApplyAsi && !pick} onClick={confirmAdd}>Add {pending.name}</button>
+                    {!addFeatKey && <button type="button" className="btn-secondary text-sm" onClick={() => { setAddFeatPending(null); setAddFeatAbility('') }}>Back</button>}
+                    <button type="button" className="btn-primary text-sm disabled:opacity-50" disabled={(!!pending.abilityScoreIncrease && addFeatApplyAsi && !pick) || (!!pending.choice && !addFeatClass)} onClick={confirmAdd}>Add {pending.name}</button>
                   </div>
                 </div>
               )
@@ -1229,7 +1236,9 @@ export default function Sheet() {
               {content.feats
                 .filter(f => {
                   if (addFeatSearch && !f.name.toLowerCase().includes(addFeatSearch.toLowerCase())) return false
-                  return true
+                  // The background's feat: only the ones it offers (Rewarded: Lucky, Magic Initiate or Skilled)
+                  const only = addFeatKey === 'feat-background' ? content.backgrounds.find(b => b.slug === char.backgroundSlug)?.grantsFeat?.slugs : undefined
+                  return !only || only.includes(f.slug)
                 })
                 .sort((a, b) => a.name.localeCompare(b.name))
                 .map(f => {
@@ -1249,14 +1258,14 @@ export default function Sheet() {
                       }`}
                       onClick={() => {
                         if (alreadyHas) return
-                        if (f.abilityScoreIncrease || f.grantsSpells) {
+                        if (f.abilityScoreIncrease || f.grantsSpells || f.choice) {
                           setAddFeatPending(f.slug); setAddFeatAbility(''); setAddFeatApplyAsi(true)
                           setAddFeatClass(''); setAddFeatGrants({})
                           return
                         }
-                        const key = `feat-manual-${Date.now()}`
+                        const key = addFeatKey ?? `feat-manual-${Date.now()}`
                         patch({ featuresChosen: [...char.featuresChosen, { key, value: f.slug }] })
-                        setAddFeatOpen(false)
+                        setAddFeatOpen(false); setAddFeatKey(null)
                       }}
                     >
                       <div className="flex items-center gap-2">

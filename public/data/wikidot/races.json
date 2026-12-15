@@ -1739,5 +1739,82 @@
       "license": "CC BY-SA 3.0",
       "url": "https://dnd5e.wikidot.com/lineage:kender"
     }
+  },
+  {
+    "slug": "custom-lineage",
+    "name": "Custom Lineage",
+    "abilityBonuses": {},
+    "size": "Small",
+    "speed": 30,
+    "traits": [
+      "Creature type.",
+      "Ability Score Increase.",
+      "Feat.",
+      "Variable Trait."
+    ],
+    "languages": [
+      "Common"
+    ],
+    "proficiencies": [],
+    "subraces": [],
+    "source": {
+      "site": "dnd5e.wikidot.com",
+      "license": "CC BY-SA 3.0",
+      "url": "https://dnd5e.wikidot.com/lineage:custom"
+    }
+  },
+  {
+    "slug": "astral-elf",
+    "name": "Astral Elf",
+    "abilityBonuses": {},
+    "size": "Medium",
+    "speed": 30,
+    "traits": [
+      "Ability Score Increase.",
+      "Creature Type.",
+      "Astral Fire.",
+      "Darkvision.",
+      "Fey Ancestry.",
+      "Keen Senses.",
+      "Starlight Step.",
+      "Astral Trance."
+    ],
+    "languages": [
+      "Common"
+    ],
+    "proficiencies": [],
+    "subraces": [],
+    "source": {
+      "site": "dnd5e.wikidot.com",
+      "license": "CC BY-SA 3.0",
+      "url": "https://dnd5e.wikidot.com/lineage:elf-astral"
+    }
+  },
+  {
+    "slug": "grung",
+    "name": "Grung (OGA)",
+    "abilityBonuses": {},
+    "size": "Small",
+    "speed": 30,
+    "traits": [
+      "Ability Score Increase.",
+      "Alignment.",
+      "Arboreal Alertness.",
+      "Amphibious.",
+      "Poison Immunity.",
+      "Poisonous Skin.",
+      "Standing Leap.",
+      "Water Dependency."
+    ],
+    "languages": [
+      "Common"
+    ],
+    "proficiencies": [],
+    "subraces": [],
+    "source": {
+      "site": "dnd5e.wikidot.com",
+      "license": "CC BY-SA 3.0",
+      "url": "https://dnd5e.wikidot.com/lineage:grung"
+    }
   }
 ]

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useContent } from '../content/ContentProvider'
 import { newCharacter, touchUpdated } from '../character/create'
@@ -8,16 +8,19 @@ import { Character, EquipmentItem, SpellEntry, SKILLS, SKILL_LABELS, AbilityScor
 import { abilityMod, hpMax } from '../character/derive'
 import { sumFeatBonuses } from '../character/featBonuses'
 import { v4 as uuidv4 } from 'uuid'
-import { DRACONIC_ANCESTRIES, RaceCategory, LANGUAGES_STANDARD, LANGUAGES_EXOTIC, splitRaceLanguages } from '../data/raceData'
-import { CLASS_OPTIONS, INITIAL_SPELL_SLOTS, PACT_SLOT_TABLE, FAVORED_ENEMY_TYPES, FAVORED_TERRAINS } from '../data/classData'
-import { STRIXHAVEN_COLLEGES } from '../data/strixhavenSpells'
+import { DRACONIC_ANCESTRIES, RaceCategory, LANGUAGES_STANDARD, LANGUAGES_EXOTIC, splitRaceLanguages, languageChoicePlaceholder } from '../data/raceData'
+import { CLASS_OPTIONS, INITIAL_SPELL_SLOTS, PACT_SLOT_TABLE, FAVORED_ENEMY_TYPES, FAVORED_TERRAINS, OPTIONAL_FEATURES_KEY, subclassExpandedSpells } from '../data/classData'
 import { CLASS_STARTING_GEAR, gearPickOptions, type GearItem, type GearPick } from '../data/startingGear'
-import { ARTISAN_TOOLS, MUSICAL_INSTRUMENTS, GAMING_SETS } from '../character/proficiencies'
-import { FeatPicker } from '../components/FeatPicker'
+import { ARTISAN_TOOLS, MUSICAL_INSTRUMENTS, GAMING_SETS, ALL_TOOLS, WEAPON_NAMES } from '../character/proficiencies'
+import { FeatPicker, cleanFeatDesc } from '../components/FeatPicker'
 import { FeatGrantsBlock } from '../components/FeatGrantsBlock'
 import { InlinePicker } from '../components/InlinePicker'
-import { resolveFeatGrants, applyGrantPicks, withFeatClassChoice, featAbilityPick } from '../character/grants'
+import { resolveFeatGrants, applyGrantPicks, withFeatClassChoice, featAbilityPick, featEntries } from '../character/grants'
 import { FeatAbilityPicker } from '../components/FeatAbilityPicker'
+import { RACE_VARIANTS, type RaceVariantGroup, type RaceVariantOption } from '../data/raceVariants'
+import { ORIGIN_SWAPS_KEY, RACE_VARIANT_KEY, applyOriginSwaps, applyRaceVariants, chosenRaceVariants, originExpandedSpells, originSwapEntries, raceVariantGroups, type OriginSwapKind } from '../character/race'
+import type { SpellDef } from '../content/loaders'
+import { BACKGROUND_VARIANT_KEY, applyBackgroundVariant } from '../character/background'
 
 const STEPS = ['Race', 'Class', 'Background', 'Abilities', 'Skills', 'Equipment', 'Details', 'Review']
 
@@ -28,6 +31,11 @@ const CLASS_SECRET_LANGUAGE: Record<string, string> = { druid: 'Druidic', rogue:
 function raceSkillChoicesFor(race: { skillChoices?: { count: number; from: string[] }; bonusSkills?: number } | undefined) {
   if (race?.skillChoices) return race.skillChoices
   return race?.bonusSkills ? { count: race.bonusSkills, from: [...SKILLS] as string[] } : undefined
+}
+
+/** Whether a half-elf still has their own +2 CHA and +1 to two scores (a dragonmark replaces it) */
+function isHalfElfAsi(raceSlug: string, options: RaceVariantOption[]): boolean {
+  return raceSlug === 'half-elf' && !options.some(o => o.abilityBonuses)
 }
 
 /** What a class calls the subclass it picks at level 1. */
@@ -100,6 +108,31 @@ function Picked({ on, small }: { on: boolean; small?: boolean }) {
   return on ? <span aria-hidden className={`pick-tick ${small ? 'w-3.5 h-3.5' : 'w-5 h-5'}`} /> : null
 }
 
+/** One choice among a race's or background's variants: its name and what you keep, get or give up */
+function variantCard(o: { key: string; name: ReactNode; picked: boolean; wide: boolean; onPick: () => void; lines: [string, string[], string][] }) {
+  return (
+    <button
+      key={o.key || 'standard'}
+      type="button"
+      onClick={o.onPick} aria-pressed={o.picked}
+      className={`w-full flex flex-col text-left p-3 rounded border transition-colors ${o.wide ? 'sm:col-span-2' : ''} ${o.picked ? 'border-parchment-600 bg-parchment-100' : 'border-parchment-200 hover:border-parchment-400'}`}
+    >
+      <div className="font-medium flex items-start justify-between gap-2">
+        <span>{o.name}</span>
+        <Picked on={o.picked} />
+      </div>
+      <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+        {o.lines.filter(([, items]) => items.length > 0).map(([label, items, tone]) => (
+          <Fragment key={label}>
+            <dt className={`text-[10px] uppercase tracking-wide whitespace-nowrap pt-0.5 ${tone}`}>{label}</dt>
+            <dd className="text-parchment-700">{items.map(item => <div key={item}>{item}</div>)}</dd>
+          </Fragment>
+        ))}
+      </dl>
+    </button>
+  )
+}
+
 export default function Creator() {
   const navigate = useNavigate()
   const content = useContent()
@@ -110,8 +143,8 @@ export default function Creator() {
   const [standardAssigned, setStandardAssigned] = useState<Record<string, number>>({})
   const [errors, setErrors] = useState<string[]>([])
 
-  // Race option state
-  const [humanVariant, setHumanVariant] = useState(false)
+  // Race option state. Variant picks are group key → option slug (none: the standard trait)
+  const [raceVariants, setRaceVariants] = useState<Record<string, string>>({})
   const [variantAbility1, setVariantAbility1] = useState('')
   const [variantAbility2, setVariantAbility2] = useState('')
   const [variantSkill, setVariantSkill] = useState('')
@@ -119,12 +152,22 @@ export default function Creator() {
   const [variantFeatGrants, setVariantFeatGrants] = useState<Record<string, string[]>>({})
   const [variantFeatClass, setVariantFeatClass] = useState('')
   const [variantFeatAbility, setVariantFeatAbility] = useState('')  // half-feat +1 target
+  // The feat a background gives (Wildspacer's Tough; Rewarded's pick of three) and its option and spells
+  const [bgVariant, setBgVariant] = useState('')  // background variant slug ('' = standard)
+  const [bgSkillPicks, setBgSkillPicks] = useState<string[]>([])  // a background's skills of choice (Investigator)
+  // Customizing Your Origin (Tasha's): "asi:dex" → "con", "skill:perception" → "stealth", …
+  const [customOrigin, setCustomOrigin] = useState(false)
+  const [originSwapPicks, setOriginSwapPicks] = useState<Record<string, string>>({})
+  const [bgFeat, setBgFeat] = useState('')
+  const [bgFeatChoice, setBgFeatChoice] = useState('')
+  const [bgFeatGrants, setBgFeatGrants] = useState<Record<string, string[]>>({})
   const [selectedSubrace, setSelectedSubrace] = useState('')
   const [halfElfAbilities, setHalfElfAbilities] = useState<string[]>([])
   const [flexAbility, setFlexAbility] = useState('')
   const [flexAbility2, setFlexAbility2] = useState('')
   const [dragonAncestry, setDragonAncestry] = useState('')
-  const [highElfCantrip, setHighElfCantrip] = useState('')
+  const [raceCantrip, setRaceCantrip] = useState('')  // High Elf, a half-elf's High Elf heritage, Draconic Sorcery
+  const [raceToolPick, setRaceToolPick] = useState('')  // Mark of Making's artisan's tools
 
   // Search filters for selection steps
   const [raceSearch, setRaceSearch]   = useState('')
@@ -162,36 +205,70 @@ export default function Creator() {
   const [subclass, setSubclass] = useState('')  // only for classes that choose one at level 1
   const [favoredEnemy, setFavoredEnemy] = useState('')      // Ranger level 1
   const [favoredTerrain, setFavoredTerrain] = useState('')  // Ranger level 1
+  // Tasha's optional ranger features taken instead (Favored Foe, Deft Explorer)
+  const [rangerOptional, setRangerOptional] = useState<string[]>([])
 
   // Ability scores are kept as pre-racial base values (standard array / point buy / manual)
   // and combined with every racial bonus in one place. char.abilityScores mirrors the result.
   const [baseScores, setBaseScores] = useState<AbilityScores>(() => newCharacter().abilityScores)
 
+  // The race with its chosen variant traits applied: what they replace (Skill Versatility, the
+  // tiefling's ability increase…) is gone and what they give is added
+  const raceBase = races.find(r => r.slug === char.raceSlug)
+  // The background with its variant (the city watch's Investigator has Investigation, not Athletics)
+  const bgBase = backgrounds.find(b => b.slug === char.backgroundSlug)
+  const bgEff = bgBase && applyBackgroundVariant(bgBase, bgVariant)
+  const variantOptions = chosenRaceVariants(char.raceSlug, selectedSubrace, raceVariants)
+  const raceVaried = raceBase && applyRaceVariants(raceBase, selectedSubrace, variantOptions)
+  // Tasha's Customizing Your Origin: the increases moved and proficiencies and languages swapped
+  const raceOpts = raceVaried && (customOrigin ? applyOriginSwaps(raceVaried, selectedSubrace, originSwapPicks) : raceVaried)
+  const humanVariant = char.raceSlug === 'human' && raceVariants.human === 'variant'
+  // A feat at 1st level: Variant Human's, or a race that always gives one (Custom Lineage)
+  const raceGivesFeat = humanVariant || !!raceOpts?.grantsFeat
+  // A cantrip the race lets the player pick (from this class's list): the High Elf's, or a
+  // half-elf's High Elf heritage
+  const cantripSubrace = raceOpts?.subraces?.find(s => s.slug === selectedSubrace && s.grantedCantrip)
+  const cantripVariant = variantOptions.find(o => o.grantedCantrip)
+  const raceCantripFrom = cantripSubrace?.grantedCantrip ?? cantripVariant?.grantedCantrip
+  const raceCantripSource = cantripSubrace?.name ?? raceOpts?.name ?? ''
+  // The half-elf's own +1 to two scores, unless a dragonmark replaced it; otherwise the race's free
+  // increases (a fixed +2 and one more +1, or +2 and +1 anywhere)
+  const halfElfAsi = isHalfElfAsi(char.raceSlug, variantOptions)
+  const flexCount = halfElfAsi ? 0 : raceOpts?.chooseAbilityBonuses ?? 0
+  // A tool the variant lets the player pick (Mark of Making's artisan's tools)
+  const raceToolChoice = variantOptions.find(o => o.toolChoice)?.toolChoice
+  // Fizban's dragonborn come from one family of dragons, and their breath's shape is the variant's
+  const dragonFamily = variantOptions.find(o => o.dragonFamily)?.dragonFamily
+  const fizbanBreathShape = variantOptions.find(o => o.breath)?.breath?.shape
+
   const racialBonuses = useMemo(() => {
-    const race = races.find(r => r.slug === char.raceSlug)
+    const base = races.find(r => r.slug === char.raceSlug)
     const out: Record<string, number> = {}
     const add = (ability: string, n: number) => { if (ability) out[ability] = (out[ability] ?? 0) + n }
-    if (!race) return out
-    const isVariantHuman = !!race.hasVariant && humanVariant
-    if (!isVariantHuman) for (const [k, v] of Object.entries(race.abilityBonuses ?? {})) add(k, v ?? 0)
+    if (!base) return out
+    // A variant that changes the increase (Feral, Draconblood, Variant Human) replaces the race's and subrace's
+    const varied = applyRaceVariants(base, selectedSubrace, chosenRaceVariants(base.slug, selectedSubrace, raceVariants))
+    const race = customOrigin ? applyOriginSwaps(varied, selectedSubrace, originSwapPicks) : varied
+    for (const [k, v] of Object.entries(race.abilityBonuses ?? {})) add(k, v ?? 0)
     const subrace = race.subraces?.find(s => s.slug === selectedSubrace)
     for (const [k, v] of Object.entries(subrace?.abilityBonuses ?? {})) add(k, v ?? 0)
-    if (isVariantHuman) {
+    if (humanVariant) {
       add(variantAbility1, 1)
       if (variantAbility2 !== variantAbility1) add(variantAbility2, 1)
     }
-    if (char.raceSlug === 'half-elf') {
+    if (isHalfElfAsi(base.slug, chosenRaceVariants(base.slug, selectedSubrace, raceVariants))) {
       halfElfAbilities.forEach(a => add(a, 1))
-    } else if (!race.hasVariant && race.chooseAbilityBonuses) {
-      if (race.chooseAbilityBonuses >= 2) {
+    } else if (race.chooseAbilityBonuses) {
+      // 1: +1 to another score; 2: +2 to one (Custom Lineage); 3: +2 and +1 (Monsters of the Multiverse)
+      if (race.chooseAbilityBonuses >= 3) {
         add(flexAbility, 2)
         if (flexAbility2 !== flexAbility) add(flexAbility2, 1)
       } else {
-        add(flexAbility, 1)
+        add(flexAbility, race.chooseAbilityBonuses)
       }
     }
     return out
-  }, [races, char.raceSlug, selectedSubrace, humanVariant, variantAbility1, variantAbility2, halfElfAbilities, flexAbility, flexAbility2])
+  }, [races, char.raceSlug, selectedSubrace, raceVariants, humanVariant, variantAbility1, variantAbility2, halfElfAbilities, flexAbility, flexAbility2, customOrigin, originSwapPicks])
 
   const scoresBeforeFeat = useMemo(() => {
     const scores = { ...baseScores } as Record<string, number>
@@ -200,7 +277,7 @@ export default function Creator() {
   }, [baseScores, racialBonuses])
 
   // Variant Human's bonus feat may be a half-feat (+1 to an ability)
-  const variantFeatDef = humanVariant ? feats.find(f => f.slug === variantFeat) : undefined
+  const variantFeatDef = raceGivesFeat ? feats.find(f => f.slug === variantFeat) : undefined
   const variantFeatPick = featAbilityPick(variantFeatDef, variantFeatAbility)
 
   const finalScores = useMemo(() => {
@@ -229,15 +306,33 @@ export default function Creator() {
     const errs: string[] = []
     if (step === 0) {
       if (!char.raceSlug) errs.push('Select a race.')
-      const opts = races.find(r => r.slug === char.raceSlug)
+      const opts = raceOpts
       if (opts?.subraces?.length && !selectedSubrace) errs.push('Choose a subrace.')
-      if (opts?.hasVariant && humanVariant) {
+      if (humanVariant) {
         if (!variantAbility1 || !variantAbility2) errs.push('Choose two ability scores for +1 (Variant Human).')
         if (!variantSkill) errs.push('Choose a bonus skill (Variant Human).')
-        if (variantFeatDef?.abilityScoreIncrease && !variantFeatPick) errs.push(`Choose which ability ${variantFeatDef.name} increases.`)
       }
-      if (char.raceSlug === 'half-elf' && halfElfAbilities.length < 2) errs.push('Choose 2 ability scores for +1 (Half-Elf).')
+      if (raceGivesFeat) {
+        if (!variantFeatDef) errs.push(`Choose your bonus feat (${humanVariant ? 'Variant Human' : raceOpts?.name}).`)
+        if (variantFeatDef?.abilityScoreIncrease && !variantFeatPick) errs.push(`Choose which ability ${variantFeatDef.name} increases.`)
+        if (variantFeatDef?.choice && !variantFeatClass) errs.push(`Choose ${variantFeatDef.name}'s ${variantFeatDef.choice.label.toLowerCase()}.`)
+      }
+      if (halfElfAsi && halfElfAbilities.length < 2) errs.push('Choose 2 ability scores for +1 (Half-Elf).')
+      if (flexCount >= 3 && (!flexAbility || !flexAbility2)) errs.push('Choose where your race’s +2 and +1 go.')
+      if (flexCount === 2 && !flexAbility) errs.push('Choose which ability score gets your race’s +2.')
+      if (flexCount === 1 && !flexAbility) errs.push('Choose which ability score gets your race’s +1.')
+      if (customOrigin) {
+        // Each fixed increase goes to a different score
+        const fixed = [...Object.keys(raceVaried?.abilityBonuses ?? {}), ...Object.keys(raceVaried?.subraces?.find(sr => sr.slug === selectedSubrace)?.abilityBonuses ?? {})]
+        const targets = fixed.map(a => originSwapPicks[`asi:${a}`] || a)
+        if (new Set(targets).size < targets.length) errs.push('Each of your race’s ability score increases must go to a different score.')
+      }
+      for (const g of raceVariantGroups(char.raceSlug, selectedSubrace)) {
+        if (g.required && !raceVariants[g.key]) errs.push(`Choose your ${g.title}.`)
+      }
       if (char.raceSlug === 'dragonborn' && !dragonAncestry) errs.push('Choose a Draconic Ancestry.')
+      if (raceCantripFrom && !raceCantrip) errs.push(`Choose your ${raceCantripSource} cantrip.`)
+      if (raceToolChoice && !raceToolPick) errs.push(`Choose your ${raceToolChoice.label.split(':')[0]} tool.`)
       const raceSkillDef = raceSkillChoicesFor(opts)
       if (raceSkillDef && raceSkillChoices.length < raceSkillDef.count) {
         errs.push(`Choose ${raceSkillDef.count} skill${raceSkillDef.count > 1 ? 's' : ''} from your race trait.`)
@@ -253,8 +348,8 @@ export default function Creator() {
       }
       if (opts?.subclasses[0]?.level === 1 && !subclass) errs.push(`Choose your ${level1SubclassLabel(slug)}.`)
       if (STYLE_AT_LEVEL_1.has(slug) && opts?.fightingStyles?.length && !fightingStyle) errs.push('Choose a fighting style.')
-      if (slug === 'ranger' && !favoredEnemy) errs.push('Choose a favored enemy.')
-      if (slug === 'ranger' && !favoredTerrain) errs.push('Choose a favored terrain.')
+      if (slug === 'ranger' && !favoredEnemy && !rangerOptional.includes('favored-foe')) errs.push('Choose a favored enemy.')
+      if (slug === 'ranger' && !favoredTerrain && !rangerOptional.includes('deft-explorer')) errs.push('Choose a favored terrain.')
       const onList = (lvl: number) => spells.filter(sp => sp.level === lvl && (sp.classLists ?? []).includes(slug)).length
       const cantripsNeeded = Math.min(opts?.cantripsKnown ?? 0, onList(0))
       if (selectedCantrips.length < cantripsNeeded) errs.push(`Choose ${cantripsNeeded} cantrips (${selectedCantrips.length} chosen).`)
@@ -263,6 +358,14 @@ export default function Creator() {
     }
     if (step === 2 && !char.backgroundSlug) errs.push('Select a background.')
     if (step === 2 && char.backgroundSlug && bgToolChoiceLabel && !bgToolChoice) errs.push('Choose the tool your background gives you.')
+    if (step === 2 && bgEff?.skillChoices && bgSkillPicks.length < bgEff.skillChoices.count) {
+      errs.push(`Choose ${bgEff.skillChoices.count} skill${bgEff.skillChoices.count > 1 ? 's' : ''} your background gives you.`)
+    }
+    if (step === 2 && backgrounds.find(b => b.slug === char.backgroundSlug)?.grantsFeat) {
+      const def = feats.find(f => f.slug === bgFeat)
+      if (!def) errs.push('Choose the feat your background gives you.')
+      else if ((def.choice || def.grantsSpells?.fromClassChoice?.length) && !bgFeatChoice) errs.push(`Choose ${def.name}'s ${def.choice?.label.toLowerCase() ?? 'spell list'}.`)
+    }
     if (step === 4) {
       const cls = classes.find(c => c.slug === char.classes[0]?.classSlug)
       const locked = lockedSkills()
@@ -308,9 +411,7 @@ export default function Creator() {
 
   /** Skills the character has from their background and race rather than their class picks. */
   function lockedSkills(): Set<string> {
-    const bg = backgrounds.find(b => b.slug === char.backgroundSlug)
-    const race = races.find(r => r.slug === char.raceSlug)
-    return new Set([...(bg?.skillProficiencies ?? []), ...(race?.grantedSkills ?? []), ...raceSkillChoices])
+    return new Set([...(bgEff?.skillProficiencies ?? []), ...bgSkillPicks, ...(raceOpts?.grantedSkills ?? []), ...raceSkillChoices])
   }
 
   function back() {
@@ -320,7 +421,9 @@ export default function Creator() {
 
   function selectRace(slug: string) {
     setSelectedSubrace('')
-    setHumanVariant(false)
+    setRaceVariants({})
+    setCustomOrigin(false)
+    setOriginSwapPicks({})
     setVariantAbility1('')
     setVariantAbility2('')
     setVariantSkill('')
@@ -329,14 +432,15 @@ export default function Creator() {
     setFlexAbility('')
     setFlexAbility2('')
     setDragonAncestry('')
-    setHighElfCantrip('')
+    setRaceCantrip('')
+    setRaceToolPick('')
     setRaceSkillChoices([])
 
     const opts = races.find(r => r.slug === slug)
     const autoSkills = opts?.grantedSkills ?? []
     // Skills the previous race gave (granted or picked) go away, unless the background also gives them
-    const prevRace = races.find(r => r.slug === char.raceSlug)
-    const bgSkills = backgrounds.find(b => b.slug === char.backgroundSlug)?.skillProficiencies ?? []
+    const prevRace = raceOpts
+    const bgSkills = bgEff?.skillProficiencies ?? []
     const dropped = new Set([...(prevRace?.grantedSkills ?? []), ...raceSkillChoices].filter(sk => !bgSkills.includes(sk)))
     // Only the fixed languages; "one language of your choice" is picked on the Details step
     const { fixed: raceLangs } = splitRaceLanguages(opts?.grantedLanguages)
@@ -350,10 +454,84 @@ export default function Creator() {
   }
 
   function selectSubrace(subraceSlug: string) {
+    clearOriginSwaps()
     setSelectedSubrace(subraceSlug)
-    // Check for high elf cantrip
-    if (subraceSlug !== 'high-elf') setHighElfCantrip('')
+    if (!raceBase?.subraces?.find(s => s.slug === subraceSlug)?.grantedCantrip) setRaceCantrip('')
+    // Variants of one bloodline (Feral, Winged…) don't carry over to another
+    const offered = new Set(raceVariantGroups(char.raceSlug, subraceSlug).map(g => g.key))
+    setRaceVariants(prev => Object.fromEntries(Object.entries(prev).filter(([key]) => offered.has(key))))
     update({ subraceSlug })
+  }
+
+  /** Swap one of the race's increases, skills, weapons, tools or languages (Customizing Your Origin);
+   *  the skills and languages already on the character move with it */
+  function setOriginSwap(kind: OriginSwapKind, from: string, to: string) {
+    const key = `${kind}:${from}`
+    const was = originSwapPicks[key] || from
+    const next = { ...originSwapPicks }
+    if (to === from) delete next[key]
+    else next[key] = to
+    setOriginSwapPicks(next)
+    const bgSkills = bgEff?.skillProficiencies ?? []
+    if (kind === 'skill') update({ skillProficiencies: [...new Set([...char.skillProficiencies.filter(sk => sk !== was || bgSkills.includes(sk)), to])] })
+    if (kind === 'lang') update({ languages: [...new Set([...char.languages.filter(l => l !== was), to])] })
+  }
+
+  /** Put the race back as it was before Customizing Your Origin (its skills and languages too) */
+  function clearOriginSwaps(keepOn = true) {
+    if (Object.keys(originSwapPicks).length) {
+      const bgSkills = bgEff?.skillProficiencies ?? []
+      let skills = char.skillProficiencies
+      let languages = char.languages
+      for (const [key, to] of Object.entries(originSwapPicks)) {
+        const [kind, from] = key.split(':')
+        if (kind === 'skill') skills = [...new Set([...skills.filter(sk => sk !== to || bgSkills.includes(sk)), from])]
+        if (kind === 'lang') languages = [...new Set([...languages.filter(l => l !== to), from])]
+      }
+      update({ skillProficiencies: skills, languages })
+      setOriginSwapPicks({})
+    }
+    if (!keepOn) setCustomOrigin(false)
+  }
+
+  /** Take a variant option ('' keeps the standard trait), clearing picks the old choice needed */
+  function pickVariant(group: RaceVariantGroup, slug: string) {
+    clearOriginSwaps()
+    const picks = { ...raceVariants }
+    if (slug) picks[group.key] = slug
+    else delete picks[group.key]
+    const before = group.options.find(o => o.slug === raceVariants[group.key])
+    const after = group.options.find(o => o.slug === slug)
+    setRaceVariants(picks)
+    if (before?.abilityBonuses || after?.abilityBonuses) { setFlexAbility(''); setFlexAbility2(''); setHalfElfAbilities([]) }
+    if (before?.skillChoices || after?.skillChoices || after?.dropBonusSkills) setRaceSkillChoices([])
+    if (before?.grantedCantrip !== after?.grantedCantrip) setRaceCantrip('')
+    if (!after?.toolChoice) setRaceToolPick('')
+    const ancestry = DRACONIC_ANCESTRIES.find(a => a.slug === dragonAncestry)
+    if (ancestry && (after?.dragonFamily ? ancestry.family !== after.dragonFamily : ancestry.family === 'gem')) setDragonAncestry('')
+    if (before?.slug === 'variant' && group.key === 'human') {
+      setVariantAbility1('')
+      setVariantAbility2('')
+      setVariantSkill('')
+      setVariantFeat('')
+      setVariantFeatGrants({})
+      setVariantFeatClass('')
+      setVariantFeatAbility('')
+    }
+    // The skills and languages a race gives straight away follow the variant (a Mark of Finding
+    // half-orc speaks Goblin instead of Orc and loses Menacing's Intimidation)
+    if (raceBase) {
+      const was = applyRaceVariants(raceBase, selectedSubrace, chosenRaceVariants(char.raceSlug, selectedSubrace, raceVariants))
+      const now = applyRaceVariants(raceBase, selectedSubrace, chosenRaceVariants(char.raceSlug, selectedSubrace, picks))
+      const bgSkills = bgEff?.skillProficiencies ?? []
+      const lostSkills = (was.grantedSkills ?? []).filter(sk => !(now.grantedSkills ?? []).includes(sk) && !bgSkills.includes(sk))
+      const wasLangs = splitRaceLanguages(was.grantedLanguages).fixed
+      const nowLangs = splitRaceLanguages(now.grantedLanguages).fixed
+      update({
+        skillProficiencies: [...new Set([...char.skillProficiencies.filter(sk => !lostSkills.includes(sk)), ...(now.grantedSkills ?? [])])],
+        languages: [...new Set([...char.languages.filter(l => !wasLangs.includes(l) || nowLangs.includes(l)), ...nowLangs])],
+      })
+    }
   }
 
   function selectClass(slug: string) {
@@ -387,22 +565,31 @@ export default function Creator() {
     })
   }
 
-  function selectBackground(slug: string) {
+  /** Choose a background, or (same slug) one of its variants: the skills and tools the previous
+   *  choice gave go away and the new one's arrive (race skills stay) */
+  function selectBackground(slug: string, variant = '') {
     const bg = backgrounds.find(b => b.slug === slug)
     if (!bg) return
+    const next = applyBackgroundVariant(bg, variant)
     const isChoiceTool = (t: string) => /^one\b|^any\b/i.test(t.trim())
-    const concreteTools = bg.toolProficiencies.filter(t => !isChoiceTool(t))
-    const choiceTool = bg.toolProficiencies.find(isChoiceTool) ?? ''
+    const concreteTools = next.toolProficiencies.filter(t => !isChoiceTool(t))
+    const choiceTool = next.toolProficiencies.find(isChoiceTool) ?? ''
     setBgToolChoiceLabel(choiceTool)
-    setBgToolChoice('')
-    // Skills and tools from a previously selected background go away (race skills stay)
-    const prev = backgrounds.find(b => b.slug === char.backgroundSlug)
-    const raceSkills = new Set([...(races.find(r => r.slug === char.raceSlug)?.grantedSkills ?? []), ...raceSkillChoices])
-    const prevSkills = new Set((prev?.skillProficiencies ?? []).filter(sk => !raceSkills.has(sk)))
+    if (choiceTool !== bgToolChoiceLabel || slug !== char.backgroundSlug) setBgToolChoice('')
+    setBgVariant(variant)
+    if (slug !== char.backgroundSlug) {
+      setBgSkillPicks([])
+      setBgFeat(bg.grantsFeat?.slugs.length === 1 ? bg.grantsFeat.slugs[0] : '')
+      setBgFeatChoice(bg.grantsFeat?.choice ?? '')
+      setBgFeatGrants({})
+    }
+    const prev = bgEff
+    const raceSkills = new Set([...(raceOpts?.grantedSkills ?? []), ...raceSkillChoices])
+    const prevSkills = new Set([...(prev?.skillProficiencies ?? []), ...(slug !== char.backgroundSlug ? bgSkillPicks : [])].filter(sk => !raceSkills.has(sk)))
     const prevTools = new Set(prev?.toolProficiencies ?? [])
     update({
       backgroundSlug: slug,
-      skillProficiencies: [...new Set([...char.skillProficiencies.filter(sk => !prevSkills.has(sk)), ...bg.skillProficiencies])],
+      skillProficiencies: [...new Set([...char.skillProficiencies.filter(sk => !prevSkills.has(sk)), ...next.skillProficiencies])],
       toolProficiencies: [...new Set([...char.toolProficiencies.filter(t => !prevTools.has(t)), ...concreteTools])],
     })
   }
@@ -437,13 +624,21 @@ export default function Creator() {
       finalChar.skillProficiencies = [...skills]
     }
 
+    // Variant traits taken in place of standard ones (Drow Magic, Feral, Variant Human…)
+    for (const g of raceVariantGroups(char.raceSlug, selectedSubrace)) {
+      if (raceVariants[g.key]) finalChar.featuresChosen = [...finalChar.featuresChosen, { key: `${RACE_VARIANT_KEY}${g.key}`, value: raceVariants[g.key] }]
+    }
+
     // Apply variant human choices (its +1/+1 is already in finalScores)
-    if (char.raceSlug === 'human' && humanVariant) {
+    if (humanVariant) {
       const skills = new Set(finalChar.skillProficiencies)
       if (variantSkill) skills.add(variantSkill)
       finalChar.skillProficiencies = [...skills]
-      if (variantFeat) {
-        finalChar.featuresChosen = [...finalChar.featuresChosen, { key: 'feat-l1', value: variantFeat }]
+    }
+    // The race's feat (Variant Human, Custom Lineage)
+    if (raceGivesFeat) {
+      if (variantFeatDef) {
+        finalChar.featuresChosen = [...finalChar.featuresChosen, ...featEntries('feat-l1', variantFeatDef, variantFeatClass)]
       }
       // Half-feat +1 is already in finalScores; Resilient also grants that ability's save
       if (variantFeatPick && variantFeatDef?.grantsProficiencies?.saves) {
@@ -451,14 +646,19 @@ export default function Creator() {
       }
     }
 
+    // Customizing Your Origin
+    if (customOrigin && originSwapEntries(originSwapPicks).length) {
+      finalChar.featuresChosen = [...finalChar.featuresChosen, { key: ORIGIN_SWAPS_KEY, value: originSwapEntries(originSwapPicks) }]
+    }
+
     // Record dragonborn ancestry
     if (dragonAncestry) {
       finalChar.featuresChosen = [...finalChar.featuresChosen, { key: 'dragonborn-ancestry', value: dragonAncestry }]
     }
 
-    // Class tool proficiencies (fixed ones + the player's picks)
+    // Class tool proficiencies (fixed ones + the player's picks), and a variant's (Mark of Making)
     const classTools = classToolSplit(classes.find(c => c.slug === finalChar.classes[0]?.classSlug)?.toolProficiencies ?? [])
-    finalChar.toolProficiencies = [...new Set([...finalChar.toolProficiencies, ...classTools.fixed, ...classToolPicks])]
+    finalChar.toolProficiencies = [...new Set([...finalChar.toolProficiencies, ...classTools.fixed, ...classToolPicks, ...(raceToolChoice && raceToolPick ? [raceToolPick] : [])])]
 
     // Subclass chosen at level 1 (Cleric, Sorcerer, Warlock) and the proficiencies it grants
     if (subclass && finalChar.classes[0]) {
@@ -466,9 +666,9 @@ export default function Creator() {
       finalChar = applySubclassProficiencies(finalChar, finalChar.classes[0].classSlug, subclass)
     }
 
-    // Weapon, armor and tool training from the race and subrace (Dwarven Combat Training, …)
+    // Weapon, armor and tool training from the race, subrace and variant (Dwarven Combat Training, …)
     {
-      const race = races.find(r => r.slug === finalChar.raceSlug)
+      const race = raceOpts
       const sub = race?.subraces?.find(sr => sr.slug === finalChar.subraceSlug)
       const add = (have: string[], more: string[]) => [...new Set([...have, ...more])]
       finalChar.weaponProficiencies = add(finalChar.weaponProficiencies, [...(race?.grantedWeapons ?? []), ...(sub?.grantedWeapons ?? [])])
@@ -478,8 +678,13 @@ export default function Creator() {
 
     // Ranger level 1: Favored Enemy and Natural Explorer (same keys the Level Up wizard uses)
     if (finalChar.classes[0]?.classSlug === 'ranger') {
-      if (favoredEnemy) finalChar.featuresChosen = [...finalChar.featuresChosen, { key: 'favored-enemy-1', value: favoredEnemy }]
-      if (favoredTerrain) finalChar.featuresChosen = [...finalChar.featuresChosen, { key: 'favored-terrain-1', value: favoredTerrain }]
+      if (favoredEnemy && !rangerOptional.includes('favored-foe')) finalChar.featuresChosen = [...finalChar.featuresChosen, { key: 'favored-enemy-1', value: favoredEnemy }]
+      if (favoredTerrain && !rangerOptional.includes('deft-explorer')) finalChar.featuresChosen = [...finalChar.featuresChosen, { key: 'favored-terrain-1', value: favoredTerrain }]
+      if (rangerOptional.length) {
+        finalChar.featuresChosen = [...finalChar.featuresChosen, { key: OPTIONAL_FEATURES_KEY, value: rangerOptional.map(o => `ranger:${o}`) }]
+        // Deft Explorer's Canny: two more languages (its expertise is picked on the Features tab)
+        if (rangerOptional.includes('deft-explorer')) finalChar.languages = [...finalChar.languages, languageChoicePlaceholder(2)!]
+      }
     }
 
     // Record fighting style
@@ -493,10 +698,11 @@ export default function Creator() {
       const def = spells.find(s => s.slug === slug)
       return { spellSlug: slug, name: def?.name ?? slug, classSlug, prepared: true, isHomebrew: false }
     })
-    // Add high elf cantrip
-    if (highElfCantrip) {
-      const def = spells.find(s => s.slug === highElfCantrip)
-      cantripEntries.push({ spellSlug: highElfCantrip, name: def?.name ?? highElfCantrip, classSlug: 'wizard', prepared: true, isHomebrew: false, grantedBy: 'race:high-elf' })
+    // The race's cantrip (High Elf, or a half-elf's High Elf heritage)
+    if (raceCantrip && raceCantripFrom) {
+      const def = spells.find(s => s.slug === raceCantrip)
+      const from = cantripSubrace ? selectedSubrace : char.raceSlug
+      cantripEntries.push({ spellSlug: raceCantrip, name: def?.name ?? raceCantrip, classSlug: raceCantripFrom, prepared: true, isHomebrew: false, grantedBy: `race:${from}` })
     }
     // Add known L1 spells
     const l1Entries = selectedL1Spells.map(slug => {
@@ -519,6 +725,17 @@ export default function Creator() {
             applyGrantPicks(finalChar, p, picks, featDef)
           }
         }
+      }
+    }
+
+    // The background's feat (feat-background) and the spells picked for it
+    const bgFeatDef = feats.find(f => f.slug === bgFeat)
+    if (bgFeatDef && backgrounds.find(b => b.slug === finalChar.backgroundSlug)?.grantsFeat?.slugs.includes(bgFeat)) {
+      finalChar.featuresChosen = [...finalChar.featuresChosen, ...featEntries('feat-background', bgFeatDef, bgFeatChoice)]
+      const resolved = bgFeatChoice ? withFeatClassChoice(bgFeatDef, bgFeatChoice) : bgFeatDef
+      for (const p of resolveFeatGrants(resolved, spells)) {
+        const picks = bgFeatGrants[p.storageKey] ?? []
+        if (picks.length > 0) applyGrantPicks(finalChar, p, picks, bgFeatDef)
       }
     }
 
@@ -555,8 +772,9 @@ export default function Creator() {
       finalChar.equipment = [...finalChar.equipment, ...merged]
     }
 
-    // Apply background starting equipment and gold
-    const bgDef = backgrounds.find(b => b.slug === finalChar.backgroundSlug)
+    // Apply background starting equipment and gold (a variant's swaps: the gladiator's unusual weapon)
+    const bgDef = bgEff
+    if (bgVariant) finalChar.featuresChosen = [...finalChar.featuresChosen, { key: BACKGROUND_VARIANT_KEY, value: bgVariant }]
     if (bgDef) {
       const bgItems = parseBgItems(bgDef.startingEquipment)
       const existingNames = new Set(finalChar.equipment.map(e => e.name))
@@ -657,7 +875,6 @@ export default function Creator() {
 
   if (loading) return <div className="text-center py-20 text-parchment-500">Loading content...</div>
 
-  const raceOpts = races.find(r => r.slug === char.raceSlug)
   const raceSkillDef = raceSkillChoicesFor(raceOpts)
   const currentClassSlug = char.classes[0]?.classSlug ?? ''
   const currentClass = classes.find(c => c.slug === currentClassSlug)
@@ -665,10 +882,418 @@ export default function Creator() {
   const cantripMax = classOpts?.cantripsKnown ?? 0
   const l1SpellMax = classOpts?.spellsKnownAtL1 ?? 0
 
-  // A cantrip already known from the High Elf trait isn't offered again (it would be a wasted pick)
-  const classCantrips = spells.filter(s => s.level === 0 && (s.classLists ?? []).includes(currentClassSlug) && s.slug !== highElfCantrip)
-  const classL1Spells = spells.filter(s => s.level === 1 && (s.classLists ?? []).includes(currentClassSlug))
-  const wizardCantrips = spells.filter(s => s.level === 0 && (s.classLists ?? []).includes('wizard'))
+  // A dragonmark's Spells of the Mark and a guild's or college's spells join a spellcaster's list
+  // (and a warlock patron's Expanded Spell List)
+  const originSpells = new Set([...originExpandedSpells(raceOpts, selectedSubrace, backgrounds.find(b => b.slug === char.backgroundSlug)), ...subclassExpandedSpells(currentClassSlug, subclass)])
+  const onClassList = (s: SpellDef) => (s.classLists ?? []).includes(currentClassSlug) || originSpells.has(s.slug)
+  // A cantrip already known from the race isn't offered again (it would be a wasted pick)
+  const classCantrips = spells.filter(s => s.level === 0 && onClassList(s) && s.slug !== raceCantrip)
+  const classL1Spells = spells.filter(s => s.level === 1 && onClassList(s))
+  const raceCantrips = raceCantripFrom ? spells.filter(s => s.level === 0 && (s.classLists ?? []).includes(raceCantripFrom)) : []
+
+  /** One set of variant traits: keep the standard one or take a variant, each saying what you get and give up */
+  /** The feat a race gives at 1st level (Variant Human, Custom Lineage), its +1 and its spells */
+  const raceFeatPicker = () => (
+    <div>
+      <label className="label">Bonus feat</label>
+      <FeatPicker
+        feats={feats}
+        value={variantFeat}
+        onChange={slug => {
+          setVariantFeat(slug)
+          setVariantFeatGrants({})
+          setVariantFeatClass('')
+          setVariantFeatAbility('')
+        }}
+        maxHeightClass="max-h-72"
+      />
+      {variantFeatDef && (
+        <>
+          <FeatAbilityPicker feat={variantFeatDef} scores={scoresBeforeFeat} value={variantFeatAbility} onChange={setVariantFeatAbility} />
+          <FeatGrantsBlock
+            feat={variantFeatDef}
+            spells={spells}
+            classChoice={variantFeatClass}
+            setClassChoice={setVariantFeatClass}
+            picks={variantFeatGrants}
+            setPicks={setVariantFeatGrants}
+          />
+        </>
+      )}
+    </div>
+  )
+
+  const variantSection = (group: RaceVariantGroup) => {
+    const picked = raceVariants[group.key] ?? ''
+    // A group that mixes books (Sword Coast and Eberron half-elves) names each option's
+    const sources = [...new Set(group.options.map(o => o.source ?? group.source ?? ''))].filter(Boolean)
+    const choice = (slug: string, name: string, heritage: string | undefined, lines: [string, string[], string][], wide: boolean, source?: string) => variantCard({
+      key: slug, picked: picked === slug, wide, lines, onPick: () => pickVariant(group, slug),
+      name: (
+        <>
+          {name}{heritage && <span className="font-normal text-sm text-parchment-500"> · {heritage}</span>}
+          {source && sources.length > 1 && <span className="block font-normal text-xs italic text-parchment-500">{source}</span>}
+        </>
+      ),
+    })
+    return (
+      <div key={group.key} className="py-4 first:pt-0 last:pb-0">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 mb-1">
+          <h3 className="font-bold">{group.title}</h3>
+          <span className="text-xs italic text-parchment-500">{sources.join(' · ')}</span>
+        </div>
+        <p className="text-sm text-parchment-500 mb-3">{group.intro}{group.changeable && ` ${group.changeable}`}</p>
+        <div className="grid sm:grid-cols-2 gap-2">
+          {/* A choice the race always makes (Kobold Legacy) has no standard to keep */}
+          {!group.required && choice('', `Standard ${raceBase?.name ?? ''}`, undefined, [['You keep', [group.standard], 'text-parchment-500']], true)}
+          {group.options.map(o => choice(o.slug, o.name, o.heritage, [['You get', o.gains, 'text-green-700'], ['You give up', o.givesUp, 'text-red-700']], !group.required && group.options.length === 1, o.source ?? group.source))}
+        </div>
+        {group.key === 'human' && humanVariant && (
+          <div className="mt-3 space-y-3 pl-2 border-l-2 border-parchment-300">
+            <div>
+              <label className="label">First +1 ability score</label>
+              <InlinePicker
+                options={ABILITIES.map(a => ({ value: a, label: ABILITY_LABELS[a], sub: String(char.abilityScores[a as keyof typeof char.abilityScores]) }))}
+                value={variantAbility1}
+                onChange={setVariantAbility1}
+                columns={3}
+              />
+            </div>
+            <div>
+              <label className="label">Second +1 ability score</label>
+              <InlinePicker
+                options={ABILITIES.filter(a => a !== variantAbility1).map(a => ({ value: a, label: ABILITY_LABELS[a], sub: String(char.abilityScores[a as keyof typeof char.abilityScores]) }))}
+                value={variantAbility2}
+                onChange={setVariantAbility2}
+                columns={3}
+              />
+            </div>
+            <div>
+              <label className="label">Bonus skill proficiency</label>
+              <div className="grid grid-cols-2 gap-1 max-h-48 overflow-y-auto">
+                {SKILLS.map(s => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => setVariantSkill(variantSkill === s ? '' : s)} aria-pressed={variantSkill === s}
+                    className={`flex items-center justify-between gap-1.5 text-left px-2.5 py-1.5 rounded border text-sm transition-colors ${variantSkill === s ? 'border-parchment-600 bg-parchment-100 font-medium' : 'border-parchment-100 hover:border-parchment-400'}`}
+                  >
+                    {SKILL_LABELS[s as keyof typeof SKILL_LABELS] ?? s}
+                    <Picked on={variantSkill === s} small />
+                  </button>
+                ))}
+              </div>
+            </div>
+            {raceFeatPicker()}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  /**
+   * Everything the chosen race asks for, opened under its row in the race list. `column` is the
+   * card it points up at (0 left, 1 right, -1 none).
+   */
+  function raceOptionsPanel(column: number) {
+    if (!raceOpts) return null
+    // Variants a different subrace would offer (the Sword Coast tiefling variants are Asmodeus's)
+    const otherSubraceVariants = (RACE_VARIANTS[char.raceSlug] ?? []).filter(g => g.subraces && !g.subraces.includes(selectedSubrace))
+    return (
+      <div key="race-options" ref={raceDetails} className="col-span-2 relative scroll-mt-24 my-1 rounded-lg border border-parchment-600 bg-parchment-50 shadow p-3 sm:p-4">
+        {column >= 0 && (
+          <span aria-hidden className={`absolute -top-[7px] h-3 w-3 rotate-45 border-l border-t border-parchment-600 bg-parchment-50 ${column ? 'left-3/4' : 'left-1/4'}`} />
+        )}
+        <div className="divide-y divide-parchment-200">
+          {/* Subrace selection */}
+          {raceOpts?.subraces && raceOpts.subraces.length > 0 && (
+            <div className="py-4 first:pt-0 last:pb-0">
+              <h3 className="font-bold mb-3">Choose Subrace</h3>
+              <div className="space-y-2">
+                {raceOpts.subraces.map(sub => (
+                  <button
+                    key={sub.slug}
+                    onClick={() => selectSubrace(sub.slug)} aria-pressed={selectedSubrace === sub.slug}
+                    className={`w-full text-left p-3 rounded border transition-colors ${selectedSubrace === sub.slug ? 'border-parchment-600 bg-parchment-100' : 'border-parchment-200 hover:border-parchment-400'}`}
+                  >
+                    <div className="font-medium flex items-start justify-between gap-2">{sub.name}<Picked on={selectedSubrace === sub.slug} /></div>
+                    <div className="text-sm text-parchment-500">
+                      {Object.entries(sub.abilityBonuses ?? {}).filter(([,v]) => v && (v as number) > 0).map(([k,v]) => `+${v} ${ABILITY_LABELS[k] ?? k}`).join(', ')}
+                      {sub.traits.length > 0 && ` · ${sub.traits.slice(0,2).join(' · ')}`}
+                    </div>
+                  </button>
+                ))}
+              </div>
+              {/* Subrace innate spells (e.g. Dark Elf, Tiefling variants) */}
+              {selectedSubrace && (() => {
+                const sub = raceOpts?.subraces?.find(s => s.slug === selectedSubrace)
+                if (!sub?.grantedSpells?.length) return null
+                return (
+                  <div className="mt-3 rounded border border-indigo-200 bg-indigo-50 p-3">
+                    <div className="font-semibold text-sm mb-1.5">{sub.name} — Innate Spells</div>
+                    <div className="flex flex-wrap gap-1">
+                      {sub.grantedSpells.map(s => (
+                        <span key={s.slug} className="text-xs bg-indigo-100 text-indigo-700 rounded px-2 py-0.5">
+                          {s.name}{s.usesPerLongRest ? ` (${s.usesPerLongRest}/LR)` : s.level === 0 ? '' : ' (at will)'}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )
+              })()}
+
+            </div>
+          )}
+
+          {otherSubraceVariants.length > 0 && (
+            <p className="py-3 first:pt-0 last:pb-0 text-sm text-parchment-500">
+              The {[...new Set(otherSubraceVariants.map(g => g.source))].join(' and ')} variants
+              ({otherSubraceVariants.flatMap(g => g.options.map(o => o.name)).join(', ')}) are for
+              the {[...new Set(otherSubraceVariants.flatMap(g => g.subraces ?? []))].map(slug => raceOpts.subraces?.find(sr => sr.slug === slug)?.name ?? slug).join(' or ')} subrace.
+            </p>
+          )}
+
+          {/* Variant traits (Variant Human, the Sword Coast half-elf and tiefling, Wildemount dragonborn) */}
+          {raceVariantGroups(char.raceSlug, selectedSubrace).map(variantSection)}
+
+          {/* A race that always gives a feat (Custom Lineage) */}
+          {raceOpts.grantsFeat && (
+            <div className="py-4 first:pt-0 last:pb-0">
+              <h3 className="font-bold mb-1">Feat</h3>
+              <p className="text-sm text-parchment-500 mb-3">You gain one feat of your choice for which you qualify.</p>
+              {raceFeatPicker()}
+            </div>
+          )}
+
+          {/* A cantrip of choice (High Elf, or a half-elf's High Elf heritage) */}
+          {raceCantripFrom && (
+            <div className="py-4 first:pt-0 last:pb-0">
+              <h3 className="font-bold mb-1">Cantrip</h3>
+              <p className="text-sm text-parchment-500 mb-3">One cantrip from the {raceCantripFrom} spell list. {cantripVariant?.cantripAbility ?? 'Intelligence'} is your spellcasting ability for it.</p>
+              <div className="grid grid-cols-2 gap-1 max-h-52 overflow-y-auto">
+                {raceCantrips.filter(s => !selectedCantrips.includes(s.slug)).map(s => (
+                  <button
+                    key={s.slug}
+                    type="button"
+                    onClick={() => setRaceCantrip(raceCantrip === s.slug ? '' : s.slug)} aria-pressed={raceCantrip === s.slug}
+                    className={`flex items-center justify-between gap-1.5 text-left px-2.5 py-1.5 rounded border text-sm transition-colors ${raceCantrip === s.slug ? 'border-parchment-600 bg-parchment-100 font-medium' : 'border-parchment-100 hover:border-parchment-400'}`}
+                  >
+                    {s.name}
+                    <Picked on={raceCantrip === s.slug} small />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* A tool of choice (Mark of Making's Artisan's Gift) */}
+          {raceToolChoice && (
+            <div className="py-4 first:pt-0 last:pb-0">
+              <h3 className="font-bold mb-1">Tool Proficiency</h3>
+              <p className="text-sm text-parchment-500 mb-3">{raceToolChoice.label}.</p>
+              <InlinePicker
+                options={ARTISAN_TOOLS.map(t => ({ value: t, label: t }))}
+                value={raceToolPick}
+                onChange={setRaceToolPick}
+                columns={2}
+              />
+            </div>
+          )}
+
+          {/* Race skill choices (Kenku Training, Orc Primal Intuition, etc.) */}
+          {raceSkillDef && (
+            <div className="py-4 first:pt-0 last:pb-0">
+              <h3 className="font-bold mb-1">
+                Race Skill Proficiencies — Choose {raceSkillDef.count}
+              </h3>
+              <p className="text-xs text-parchment-500 mb-3">{raceSkillChoices.length}/{raceSkillDef.count} selected</p>
+              <div className="grid grid-cols-2 gap-1">
+                {raceSkillDef.from.map(s => {
+                  const selected = raceSkillChoices.includes(s)
+                  const atMax = raceSkillChoices.length >= raceSkillDef.count
+                  return (
+                    <label
+                      key={s}
+                      className={`flex items-center gap-2 p-2 rounded border cursor-pointer text-sm
+                        ${selected ? 'border-parchment-600 bg-parchment-100' : 'border-parchment-100'}
+                        ${!selected && atMax ? 'opacity-40 cursor-not-allowed' : ''}`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selected}
+                        disabled={!selected && atMax}
+                        onChange={() => {
+                          const next = selected
+                            ? raceSkillChoices.filter(x => x !== s)
+                            : raceSkillChoices.length < raceSkillDef.count
+                              ? [...raceSkillChoices, s]
+                              : raceSkillChoices
+                          setRaceSkillChoices(next)
+                        }}
+                      />
+                      {SKILL_LABELS[s as keyof typeof SKILL_LABELS] ?? s}
+                    </label>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Race-granted skills preview */}
+          {raceOpts?.grantedSkills && raceOpts.grantedSkills.length > 0 && (
+            <div className="py-4 first:pt-0 last:pb-0">
+              <h3 className="font-bold text-sm mb-1">Auto-granted Skill Proficiencies</h3>
+              <div className="flex flex-wrap gap-1">
+                {raceOpts.grantedSkills.map(s => (
+                  <span key={s} className="text-xs bg-green-100 text-green-700 rounded px-2 py-0.5">
+                    ✓ {SKILL_LABELS[s as keyof typeof SKILL_LABELS] ?? s}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Base race innate spells (e.g. Hexblood) */}
+          {raceOpts?.grantedSpells && raceOpts.grantedSpells.length > 0 && (
+            <div className="py-4 first:pt-0 last:pb-0">
+              <h3 className="font-bold text-sm mb-1">Innate Spells</h3>
+              <div className="flex flex-wrap gap-1">
+                {raceOpts.grantedSpells.map(s => (
+                  <span key={s.slug} className="text-xs bg-indigo-100 text-indigo-700 rounded px-2 py-0.5">
+                    {s.name}{s.usesPerLongRest ? ` (${s.usesPerLongRest}/LR)` : s.level === 0 ? '' : ' (at will)'}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Half-Elf: choose +1 to 2 abilities (unless a dragonmark replaced them) */}
+          {halfElfAsi && (
+            <div className="py-4 first:pt-0 last:pb-0">
+              <h3 className="font-bold mb-2">Half-Elf Ability Bonuses</h3>
+              <p className="text-sm text-parchment-500 mb-3">Choose 2 ability scores to each get +1 (you already get +2 CHA).</p>
+              <div className="grid grid-cols-3 gap-2">
+                {ABILITIES.filter(a => a !== 'cha').map(a => (
+                  <label key={a} className={`flex items-center gap-2 p-2 rounded border cursor-pointer ${halfElfAbilities.includes(a) ? 'border-parchment-600 bg-parchment-100' : 'border-parchment-200'}`}>
+                    <input type="checkbox" checked={halfElfAbilities.includes(a)} onChange={() => toggleHalfElfAbility(a)} />
+                    <span className="text-sm">{ABILITY_LABELS[a]}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Flex ability choice */}
+          {flexCount > 0 && (
+            <div className="py-4 first:pt-0 last:pb-0">
+              {flexCount >= 3 ? (
+                <>
+                  <h3 className="font-bold mb-1">Flexible Ability Scores</h3>
+                  <p className="text-sm text-parchment-500 mb-3">Put +2 into one ability score and +1 into a different one.</p>
+                  <label className="label">+2 to</label>
+                  <InlinePicker
+                    options={ABILITIES.map(a => ({ value: a, label: ABILITY_LABELS[a], sub: String(char.abilityScores[a as keyof typeof char.abilityScores]) }))}
+                    value={flexAbility}
+                    onChange={v => { setFlexAbility(v); if (v === flexAbility2) setFlexAbility2('') }}
+                    columns={3}
+                  />
+                  <label className="label mt-3">+1 to</label>
+                  <InlinePicker
+                    options={ABILITIES.filter(a => a !== flexAbility).map(a => ({ value: a, label: ABILITY_LABELS[a], sub: String(char.abilityScores[a as keyof typeof char.abilityScores]) }))}
+                    value={flexAbility2}
+                    onChange={setFlexAbility2}
+                    columns={3}
+                  />
+                </>
+              ) : (
+                <>
+                  <h3 className="font-bold mb-2">Bonus Ability Score</h3>
+                  <p className="text-sm text-parchment-500 mb-3">{flexCount === 2 ? 'Choose 1 ability score to get +2.' : 'Choose 1 other ability score to get +1.'}</p>
+                  <InlinePicker
+                    options={ABILITIES.filter(a => !raceOpts?.abilityBonuses?.[a]).map(a => ({ value: a, label: ABILITY_LABELS[a], sub: String(char.abilityScores[a as keyof typeof char.abilityScores]) }))}
+                    value={flexAbility}
+                    onChange={setFlexAbility}
+                    columns={3}
+                  />
+                </>
+              )}
+            </div>
+          )}
+
+          {/* Tasha's Customizing Your Origin */}
+          {(() => {
+            const sub = raceVaried?.subraces?.find(sr => sr.slug === selectedSubrace)
+            const bonuses = [...Object.entries(raceVaried?.abilityBonuses ?? {}), ...Object.entries(sub?.abilityBonuses ?? {})].filter(([, n]) => n)
+            const skills = raceVaried?.grantedSkills ?? []
+            const weapons = [...(raceVaried?.grantedWeapons ?? []), ...(sub?.grantedWeapons ?? [])]
+            const tools = [...(raceVaried?.grantedTools ?? []), ...(sub?.grantedTools ?? [])].filter(t => !/\bchoice\b/i.test(t))
+            const langs = splitRaceLanguages(raceVaried?.grantedLanguages).fixed
+            if (!bonuses.length && !skills.length && !weapons.length && !tools.length && !langs.length) return null
+            const row = (kind: OriginSwapKind, from: string, label: string, options: { value: string; label: string }[]) => (
+              <label key={`${kind}:${from}`} className="flex items-center gap-2 text-sm">
+                <span className="w-40 shrink-0 text-parchment-700">{label}</span>
+                <span aria-hidden className="text-parchment-400">→</span>
+                <select className="input text-sm py-1" aria-label={`${label} becomes`} value={originSwapPicks[`${kind}:${from}`] || from}
+                  onChange={e => setOriginSwap(kind, from, e.target.value)}>
+                  {[...(options.some(o => o.value === from) ? [] : [{ value: from, label }]), ...options].map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </label>
+            )
+            const abilityOptions = ABILITIES.map(a => ({ value: a, label: ABILITY_LABELS[a] }))
+            const skillOptions = SKILLS.map(sk => ({ value: sk, label: SKILL_LABELS[sk as keyof typeof SKILL_LABELS] ?? sk }))
+            return (
+              <div className="py-4 first:pt-0 last:pb-0">
+                <label className="flex items-center gap-2 font-bold cursor-pointer">
+                  <input type="checkbox" checked={customOrigin} onChange={e => e.target.checked ? setCustomOrigin(true) : clearOriginSwaps(false)} />
+                  Customize your origin
+                </label>
+                <p className="text-sm text-parchment-500 mt-1">
+                  Tasha&rsquo;s Cauldron of Everything: move your race&rsquo;s ability score increases to other scores (each to a different one),
+                  and swap its skills, weapons, tools and languages for others of the same kind.
+                </p>
+                {customOrigin && (
+                  <div className="mt-3 space-y-2">
+                    {bonuses.map(([a, n]) => row('asi', a, `+${n} ${ABILITY_LABELS[a] ?? a}`, abilityOptions))}
+                    {skills.map(sk => row('skill', sk, SKILL_LABELS[sk as keyof typeof SKILL_LABELS] ?? sk, skillOptions))}
+                    {weapons.map(w => row('weapon', w, w.charAt(0).toUpperCase() + w.slice(1), WEAPON_NAMES.map(n => ({ value: n, label: n }))))}
+                    {tools.map(t => row('tool', t, t, ALL_TOOLS.map(n => ({ value: n, label: n }))))}
+                    {langs.map(l => row('lang', l, l, [...LANGUAGES_STANDARD, ...LANGUAGES_EXOTIC].map(n => ({ value: n, label: n }))))}
+                  </div>
+                )}
+              </div>
+            )
+          })()}
+
+          {/* Dragonborn ancestry */}
+          {char.raceSlug === 'dragonborn' && (
+            <div className="py-4 first:pt-0 last:pb-0">
+              <h3 className="font-bold mb-2">Draconic Ancestry</h3>
+              <p className="text-sm text-parchment-500 mb-3">
+                Determines your breath weapon’s damage type{variantOptions.some(o => o.dropResistances) ? '' : ' and your resistance'}.
+                {fizbanBreathShape && ` Your breath is a ${fizbanBreathShape} whichever you choose.`}
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                {/* Fizban's dragonborn take their family's dragons; the gem dragons are theirs alone */}
+                {DRACONIC_ANCESTRIES.filter(a => dragonFamily ? a.family === dragonFamily : a.family !== 'gem').map(a => (
+                  <button
+                    key={a.slug}
+                    onClick={() => setDragonAncestry(a.slug)} aria-pressed={dragonAncestry === a.slug}
+                    className={`flex items-start justify-between gap-2 text-left p-2 rounded border transition-colors text-sm ${dragonAncestry === a.slug ? 'border-parchment-600 bg-parchment-100' : 'border-parchment-200 hover:border-parchment-400'}`}
+                  >
+                    <span>
+                      <span className="font-medium">{a.name}</span>
+                      <span className="text-parchment-500"> — {a.damageType}{fizbanBreathShape ? '' : ` (${a.breathShape})`}</span>
+                    </span>
+                    <Picked on={dragonAncestry === a.slug} />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="max-w-4xl mx-auto">
@@ -725,7 +1350,7 @@ export default function Creator() {
               grouped.get(race.category ?? 'Other')!.push(race)
             }
 
-            const RaceCard = ({ race }: { race: typeof filtered[0] }) => {
+            const raceCard = (race: typeof filtered[0]) => {
               const bonuses = race.abilityBonuses ?? {}
               const bonusStr = Object.entries(bonuses)
                 .filter(([, v]) => v && v > 0)
@@ -740,10 +1365,20 @@ export default function Creator() {
                   <div className="font-bold flex items-start justify-between gap-2">{race.name}<Picked on={char.raceSlug === race.slug} /></div>
                   <div className="text-sm text-parchment-500">
                     Speed {race.speed}ft{bonusStr ? ` · ${bonusStr}` : ''}
-                    {race.hasVariant ? ' · Standard or Variant' : ''}
                     {race.subraces?.length ? ` · ${race.subraces.length} subraces` : ''}
+                    {RACE_VARIANTS[race.slug]?.some(g => !g.required) ? ' · Variants' : ''}
                   </div>
                 </button>
+              )
+            }
+            // Cards sit two to a row; the chosen race's options open under its row, pointing up at it
+            const raceGrid = (list: typeof filtered) => {
+              const at = list.findIndex(r => r.slug === char.raceSlug)
+              const rowEnd = at < 0 ? -1 : Math.min(at - (at % 2) + 1, list.length - 1)
+              return (
+                <div className="grid grid-cols-2 gap-2">
+                  {list.flatMap((race, i) => i === rowEnd ? [raceCard(race), raceOptionsPanel(at % 2)] : [raceCard(race)])}
+                </div>
               )
             }
 
@@ -758,316 +1393,23 @@ export default function Creator() {
                         <h3 className="font-bold text-parchment-700">{cat}</h3>
                         <span className="text-xs text-parchment-400">{categoryDesc[cat]}</span>
                       </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        {list.map(race => <RaceCard key={race.slug} race={race} />)}
-                      </div>
+                      {raceGrid(list)}
                     </div>
                   )
                 })}
                 {(grouped.get('Other')!.length > 0) && (
                   <div>
                     <h3 className="font-bold text-parchment-700 mb-2">Other</h3>
-                    <div className="grid grid-cols-2 gap-2">
-                      {grouped.get('Other')!.map(race => <RaceCard key={race.slug} race={race} />)}
-                    </div>
+                    {raceGrid(grouped.get('Other')!)}
                   </div>
                 )}
               </div>
             )
           })()}
 
-          {/* Race sub-options */}
-          {char.raceSlug && (
-            <div ref={raceDetails} className="mt-4 space-y-4 scroll-mt-4">
-
-              {/* Variant Human toggle */}
-              {raceOpts?.hasVariant && (
-                <div className="card border-parchment-400">
-                  <h3 className="font-bold mb-3">Human Variant</h3>
-                  <div className="flex gap-4 mb-4">
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input type="radio" checked={!humanVariant} onChange={() => { setHumanVariant(false); selectRace(char.raceSlug) }} />
-                      <span>Standard Human — +1 to all ability scores</span>
-                    </label>
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input type="radio" checked={humanVariant} onChange={() => setHumanVariant(true)} />
-                      <span>Variant Human — +1 to two scores, bonus skill, bonus feat</span>
-                    </label>
-                  </div>
-                  {humanVariant && (
-                    <div className="space-y-3 pl-2 border-l-2 border-parchment-300">
-                      <div>
-                        <label className="label">First +1 ability score</label>
-                        <InlinePicker
-                          options={ABILITIES.map(a => ({ value: a, label: ABILITY_LABELS[a], sub: String(char.abilityScores[a as keyof typeof char.abilityScores]) }))}
-                          value={variantAbility1}
-                          onChange={setVariantAbility1}
-                          columns={3}
-                        />
-                      </div>
-                      <div>
-                        <label className="label">Second +1 ability score</label>
-                        <InlinePicker
-                          options={ABILITIES.filter(a => a !== variantAbility1).map(a => ({ value: a, label: ABILITY_LABELS[a], sub: String(char.abilityScores[a as keyof typeof char.abilityScores]) }))}
-                          value={variantAbility2}
-                          onChange={setVariantAbility2}
-                          columns={3}
-                        />
-                      </div>
-                      <div>
-                        <label className="label">Bonus skill proficiency</label>
-                        <div className="grid grid-cols-2 gap-1 max-h-48 overflow-y-auto">
-                          {SKILLS.map(s => (
-                            <button
-                              key={s}
-                              type="button"
-                              onClick={() => setVariantSkill(variantSkill === s ? '' : s)} aria-pressed={variantSkill === s}
-                              className={`flex items-center justify-between gap-1.5 text-left px-2.5 py-1.5 rounded border text-sm transition-colors ${variantSkill === s ? 'border-parchment-600 bg-parchment-50 font-medium' : 'border-parchment-100 hover:border-parchment-400'}`}
-                            >
-                              {SKILL_LABELS[s as keyof typeof SKILL_LABELS] ?? s}
-                              <Picked on={variantSkill === s} small />
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                      <div>
-                        <label className="label">Bonus feat</label>
-                        <FeatPicker
-                          feats={feats}
-                          value={variantFeat}
-                          onChange={slug => {
-                            setVariantFeat(slug)
-                            setVariantFeatGrants({})
-                            setVariantFeatClass('')
-                            setVariantFeatAbility('')
-                          }}
-                          maxHeightClass="max-h-72"
-                        />
-                        {(() => {
-                          const featDef = feats.find(f => f.slug === variantFeat)
-                          if (!featDef) return null
-                          return (
-                            <>
-                              <FeatAbilityPicker feat={featDef} scores={scoresBeforeFeat} value={variantFeatAbility} onChange={setVariantFeatAbility} />
-                              <FeatGrantsBlock
-                                feat={featDef}
-                                spells={spells}
-                                classChoice={variantFeatClass}
-                                setClassChoice={setVariantFeatClass}
-                                picks={variantFeatGrants}
-                                setPicks={setVariantFeatGrants}
-                              />
-                            </>
-                          )
-                        })()}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Race skill choices (Kenku Training, Orc Primal Intuition, etc.) */}
-              {raceSkillDef && (
-                <div className="card border-parchment-400">
-                  <h3 className="font-bold mb-1">
-                    Race Skill Proficiencies — Choose {raceSkillDef.count}
-                  </h3>
-                  <p className="text-xs text-parchment-500 mb-3">{raceSkillChoices.length}/{raceSkillDef.count} selected</p>
-                  <div className="grid grid-cols-2 gap-1">
-                    {raceSkillDef.from.map(s => {
-                      const selected = raceSkillChoices.includes(s)
-                      const atMax = raceSkillChoices.length >= raceSkillDef.count
-                      return (
-                        <label
-                          key={s}
-                          className={`flex items-center gap-2 p-2 rounded border cursor-pointer text-sm
-                            ${selected ? 'border-parchment-600 bg-parchment-50' : 'border-parchment-100'}
-                            ${!selected && atMax ? 'opacity-40 cursor-not-allowed' : ''}`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={selected}
-                            disabled={!selected && atMax}
-                            onChange={() => {
-                              const next = selected
-                                ? raceSkillChoices.filter(x => x !== s)
-                                : raceSkillChoices.length < raceSkillDef.count
-                                  ? [...raceSkillChoices, s]
-                                  : raceSkillChoices
-                              setRaceSkillChoices(next)
-                            }}
-                          />
-                          {SKILL_LABELS[s as keyof typeof SKILL_LABELS] ?? s}
-                        </label>
-                      )
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* Race-granted skills preview */}
-              {raceOpts?.grantedSkills && raceOpts.grantedSkills.length > 0 && (
-                <div className="card border-parchment-400 bg-parchment-50">
-                  <h3 className="font-bold text-sm mb-1">Auto-granted Skill Proficiencies</h3>
-                  <div className="flex flex-wrap gap-1">
-                    {raceOpts.grantedSkills.map(s => (
-                      <span key={s} className="text-xs bg-green-100 text-green-700 rounded px-2 py-0.5">
-                        ✓ {SKILL_LABELS[s as keyof typeof SKILL_LABELS] ?? s}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Base race innate spells (e.g. Hexblood) */}
-              {raceOpts?.grantedSpells && raceOpts.grantedSpells.length > 0 && (
-                <div className="card border-parchment-400 bg-indigo-50">
-                  <h3 className="font-bold text-sm mb-1">Innate Spells</h3>
-                  <div className="flex flex-wrap gap-1">
-                    {raceOpts.grantedSpells.map(s => (
-                      <span key={s.slug} className="text-xs bg-indigo-100 text-indigo-700 rounded px-2 py-0.5">
-                        {s.name}{s.usesPerLongRest ? ` (${s.usesPerLongRest}/LR)` : s.level === 0 ? '' : ' (at will)'}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Subrace selection */}
-              {raceOpts?.subraces && raceOpts.subraces.length > 0 && (
-                <div className="card border-parchment-400">
-                  <h3 className="font-bold mb-3">Choose Subrace</h3>
-                  <div className="space-y-2">
-                    {raceOpts.subraces.map(sub => (
-                      <button
-                        key={sub.slug}
-                        onClick={() => selectSubrace(sub.slug)} aria-pressed={selectedSubrace === sub.slug}
-                        className={`w-full text-left p-3 rounded border transition-colors ${selectedSubrace === sub.slug ? 'border-parchment-600 bg-parchment-50' : 'border-parchment-200 hover:border-parchment-400'}`}
-                      >
-                        <div className="font-medium flex items-start justify-between gap-2">{sub.name}<Picked on={selectedSubrace === sub.slug} /></div>
-                        <div className="text-sm text-parchment-500">
-                          {Object.entries(sub.abilityBonuses ?? {}).filter(([,v]) => v && (v as number) > 0).map(([k,v]) => `+${v} ${ABILITY_LABELS[k] ?? k}`).join(', ')}
-                          {sub.traits.length > 0 && ` · ${sub.traits.slice(0,2).join(' · ')}`}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                  {/* Subrace innate spells (e.g. Dark Elf, Tiefling variants) */}
-                  {selectedSubrace && (() => {
-                    const sub = raceOpts?.subraces?.find(s => s.slug === selectedSubrace)
-                    if (!sub?.grantedSpells?.length) return null
-                    return (
-                      <div className="mt-3 rounded border border-indigo-200 bg-indigo-50 p-3">
-                        <div className="font-semibold text-sm mb-1.5">{sub.name} — Innate Spells</div>
-                        <div className="flex flex-wrap gap-1">
-                          {sub.grantedSpells.map(s => (
-                            <span key={s.slug} className="text-xs bg-indigo-100 text-indigo-700 rounded px-2 py-0.5">
-                              {s.name}{s.usesPerLongRest ? ` (${s.usesPerLongRest}/LR)` : s.level === 0 ? '' : ' (at will)'}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )
-                  })()}
-
-                  {/* High Elf cantrip */}
-                  {selectedSubrace === 'high-elf' && (
-                    <div className="mt-3">
-                      <label className="label">Bonus Cantrip (from Wizard list)</label>
-                      <div className="grid grid-cols-2 gap-1 max-h-52 overflow-y-auto">
-                        {wizardCantrips.filter(s => !selectedCantrips.includes(s.slug)).map(s => (
-                          <button
-                            key={s.slug}
-                            type="button"
-                            onClick={() => setHighElfCantrip(highElfCantrip === s.slug ? '' : s.slug)} aria-pressed={highElfCantrip === s.slug}
-                            className={`flex items-center justify-between gap-1.5 text-left px-2.5 py-1.5 rounded border text-sm transition-colors ${highElfCantrip === s.slug ? 'border-parchment-600 bg-parchment-50 font-medium' : 'border-parchment-100 hover:border-parchment-400'}`}
-                          >
-                            {s.name}
-                            <Picked on={highElfCantrip === s.slug} small />
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Half-Elf: choose +1 to 2 abilities */}
-              {char.raceSlug === 'half-elf' && (
-                <div className="card border-parchment-400">
-                  <h3 className="font-bold mb-2">Half-Elf Ability Bonuses</h3>
-                  <p className="text-sm text-parchment-500 mb-3">Choose 2 ability scores to each get +1 (you already get +2 CHA).</p>
-                  <div className="grid grid-cols-3 gap-2">
-                    {ABILITIES.filter(a => a !== 'cha').map(a => (
-                      <label key={a} className={`flex items-center gap-2 p-2 rounded border cursor-pointer ${halfElfAbilities.includes(a) ? 'border-parchment-600 bg-parchment-50' : 'border-parchment-200'}`}>
-                        <input type="checkbox" checked={halfElfAbilities.includes(a)} onChange={() => toggleHalfElfAbility(a)} />
-                        <span className="text-sm">{ABILITY_LABELS[a]}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Flex ability choice */}
-              {raceOpts?.chooseAbilityBonuses && char.raceSlug !== 'half-elf' && !raceOpts.hasVariant && (
-                <div className="card border-parchment-400">
-                  {(raceOpts.chooseAbilityBonuses ?? 0) >= 2 ? (
-                    <>
-                      <h3 className="font-bold mb-1">Flexible Ability Scores</h3>
-                      <p className="text-sm text-parchment-500 mb-3">Put +2 into one ability score and +1 into a different one.</p>
-                      <label className="label">+2 to</label>
-                      <InlinePicker
-                        options={ABILITIES.map(a => ({ value: a, label: ABILITY_LABELS[a], sub: String(char.abilityScores[a as keyof typeof char.abilityScores]) }))}
-                        value={flexAbility}
-                        onChange={v => { setFlexAbility(v); if (v === flexAbility2) setFlexAbility2('') }}
-                        columns={3}
-                      />
-                      <label className="label mt-3">+1 to</label>
-                      <InlinePicker
-                        options={ABILITIES.filter(a => a !== flexAbility).map(a => ({ value: a, label: ABILITY_LABELS[a], sub: String(char.abilityScores[a as keyof typeof char.abilityScores]) }))}
-                        value={flexAbility2}
-                        onChange={setFlexAbility2}
-                        columns={3}
-                      />
-                    </>
-                  ) : (
-                    <>
-                      <h3 className="font-bold mb-2">Bonus Ability Score</h3>
-                      <p className="text-sm text-parchment-500 mb-3">Choose 1 additional ability score to get +1.</p>
-                      <InlinePicker
-                        options={ABILITIES.map(a => ({ value: a, label: ABILITY_LABELS[a], sub: String(char.abilityScores[a as keyof typeof char.abilityScores]) }))}
-                        value={flexAbility}
-                        onChange={setFlexAbility}
-                        columns={3}
-                      />
-                    </>
-                  )}
-                </div>
-              )}
-
-              {/* Dragonborn ancestry */}
-              {char.raceSlug === 'dragonborn' && (
-                <div className="card border-parchment-400">
-                  <h3 className="font-bold mb-2">Draconic Ancestry</h3>
-                  <p className="text-sm text-parchment-500 mb-3">Determines your breath weapon damage type and resistance.</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    {DRACONIC_ANCESTRIES.map(a => (
-                      <button
-                        key={a.slug}
-                        onClick={() => setDragonAncestry(a.slug)} aria-pressed={dragonAncestry === a.slug}
-                        className={`flex items-start justify-between gap-2 text-left p-2 rounded border transition-colors text-sm ${dragonAncestry === a.slug ? 'border-parchment-600 bg-parchment-50' : 'border-parchment-200 hover:border-parchment-400'}`}
-                      >
-                        <span>
-                          <span className="font-medium">{a.name}</span>
-                          <span className="text-parchment-500"> — {a.damageType} ({a.breathShape})</span>
-                        </span>
-                        <Picked on={dragonAncestry === a.slug} />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+          {/* A search that hides the chosen race keeps its options in sight */}
+          {raceOpts && !raceOpts.name.toLowerCase().includes(raceSearch.toLowerCase()) && (
+            <div className="grid grid-cols-2 mt-4">{raceOptionsPanel(-1)}</div>
           )}
         </div>
       )}
@@ -1182,19 +1524,41 @@ export default function Creator() {
                   <h3 className="font-bold mb-3">Favored Enemy &amp; Natural Explorer</h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="label">Favored enemy</label>
-                      <select className="input text-sm" value={favoredEnemy} onChange={e => setFavoredEnemy(e.target.value)}>
-                        <option value="">— choose a creature type —</option>
-                        {FAVORED_ENEMY_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
-                      </select>
+                      {rangerOptional.includes('favored-foe') ? (
+                        <p className="text-sm text-parchment-600"><strong>Favored Foe</strong> instead: mark a creature you hit for extra damage, PB times per long rest.</p>
+                      ) : (
+                        <>
+                          <label className="label">Favored enemy</label>
+                          <select className="input text-sm" value={favoredEnemy} onChange={e => setFavoredEnemy(e.target.value)}>
+                            <option value="">— choose a creature type —</option>
+                            {FAVORED_ENEMY_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+                          </select>
+                        </>
+                      )}
                     </div>
                     <div>
-                      <label className="label">Favored terrain</label>
-                      <select className="input text-sm" value={favoredTerrain} onChange={e => setFavoredTerrain(e.target.value)}>
-                        <option value="">— choose a terrain —</option>
-                        {FAVORED_TERRAINS.map(t => <option key={t} value={t}>{t}</option>)}
-                      </select>
+                      {rangerOptional.includes('deft-explorer') ? (
+                        <p className="text-sm text-parchment-600"><strong>Deft Explorer</strong> instead: Canny gives expertise in one skill (picked on the sheet) and two more languages; Roving and Tireless come later.</p>
+                      ) : (
+                        <>
+                          <label className="label">Favored terrain</label>
+                          <select className="input text-sm" value={favoredTerrain} onChange={e => setFavoredTerrain(e.target.value)}>
+                            <option value="">— choose a terrain —</option>
+                            {FAVORED_TERRAINS.map(t => <option key={t} value={t}>{t}</option>)}
+                          </select>
+                        </>
+                      )}
                     </div>
+                  </div>
+                  <div className="mt-3 space-y-1">
+                    <div className="text-xs font-semibold text-parchment-600">Tasha's optional features (with your DM's permission)</div>
+                    {([['favored-foe', 'Favored Foe instead of Favored Enemy'], ['deft-explorer', 'Deft Explorer instead of Natural Explorer']] as const).map(([slug, label]) => (
+                      <label key={slug} className="flex items-center gap-2 text-sm cursor-pointer">
+                        <input type="checkbox" checked={rangerOptional.includes(slug)}
+                          onChange={e => setRangerOptional(prev => e.target.checked ? [...prev, slug] : prev.filter(x => x !== slug))} />
+                        {label}
+                      </label>
+                    ))}
                   </div>
                 </div>
               )}
@@ -1315,11 +1679,11 @@ export default function Creator() {
           >
             <div className="font-bold flex items-start justify-between gap-2">{bg.name}<Picked on={char.backgroundSlug === bg.slug} /></div>
             <div className="text-sm text-parchment-500">
-              Skills: {bg.skillProficiencies.map(s => SKILL_LABELS[s as keyof typeof SKILL_LABELS] ?? s).join(', ')}
+              Skills: {[...bg.skillProficiencies.map(s => SKILL_LABELS[s as keyof typeof SKILL_LABELS] ?? s), ...(bg.skillChoices ? [`${bg.skillChoices.count === 1 ? 'one' : 'two'} of your choice`] : [])].join(', ')}
             </div>
             <div className="text-xs text-parchment-400 mt-1">{bg.feature.name}</div>
-            {STRIXHAVEN_COLLEGES[bg.slug] && (
-              <div className="text-xs text-violet-600 mt-1">Strixhaven Initiate: grants {STRIXHAVEN_COLLEGES[bg.slug].college} cantrip + 1st-level spell</div>
+            {bg.grantsFeat && (
+              <div className="text-xs text-violet-600 mt-1">Feat: {bg.grantsFeat.slugs.map(sl => feats.find(f => f.slug === sl)?.name ?? sl).join(' or ')}</div>
             )}
           </button>
         )
@@ -1340,6 +1704,84 @@ export default function Creator() {
           </div>
         ) : null
 
+        // Skills the background lets the player choose (the Investigator's two of three)
+        const toggleBgSkill = (sk: string) => {
+          const on = bgSkillPicks.includes(sk)
+          if (!on && bgSkillPicks.length >= (bgEff?.skillChoices?.count ?? 0)) return
+          setBgSkillPicks(on ? bgSkillPicks.filter(x => x !== sk) : [...bgSkillPicks, sk])
+          update({ skillProficiencies: on ? char.skillProficiencies.filter(x => x !== sk) : [...new Set([...char.skillProficiencies, sk])] })
+        }
+        const BgSkillPicker = bgEff?.skillChoices ? (
+          <div className="mt-4 p-3 rounded border border-amber-200 bg-amber-50">
+            <div className="text-xs font-bold text-amber-800 uppercase tracking-wider mb-1">Skill Proficiency Choice</div>
+            <p className="text-sm text-parchment-600 mb-2">Choose {bgEff.skillChoices.count} ({bgSkillPicks.length}/{bgEff.skillChoices.count} chosen).</p>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1">
+              {bgEff.skillChoices.from.map(sk => {
+                const has = bgSkillPicks.includes(sk)
+                const taken = !has && (char.skillProficiencies.includes(sk) || bgSkillPicks.length >= bgEff.skillChoices!.count)
+                return (
+                  <button key={sk} type="button" disabled={taken} aria-pressed={has} onClick={() => toggleBgSkill(sk)}
+                    className={`flex items-center justify-between gap-1.5 text-left px-2.5 py-1.5 rounded border text-sm transition-colors disabled:opacity-40 ${has ? 'border-parchment-600 bg-parchment-100 font-medium' : 'border-parchment-200 bg-parchment-50 hover:border-parchment-400'}`}>
+                    {SKILL_LABELS[sk as keyof typeof SKILL_LABELS] ?? sk}
+                    <Picked on={has} small />
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        ) : null
+
+        // A background's variants (the criminal's Spy, the noble's Retainers): keep it or take one
+        const BgVariantPicker = bgBase?.variants?.length ? (
+          <div className="mt-4">
+            <div className="text-xs font-bold text-parchment-700 uppercase tracking-wider mb-1">Variant</div>
+            <p className="text-sm text-parchment-500 mb-2">Keep the {bgBase.name} background as it is, or take a variant.</p>
+            <div className="grid sm:grid-cols-2 gap-2">
+              {variantCard({
+                key: '', name: `Standard ${bgBase.name}`, picked: !bgVariant, wide: false,
+                onPick: () => selectBackground(bgBase.slug, ''),
+                lines: [['You keep', [bgBase.feature.name], 'text-parchment-500']],
+              })}
+              {bgBase.variants.map(v => variantCard({
+                key: v.slug, name: v.name, picked: bgVariant === v.slug, wide: false,
+                onPick: () => selectBackground(bgBase.slug, v.slug),
+                lines: [['You get', v.gains, 'text-green-700'], ['You give up', v.givesUp, 'text-red-700']],
+              }))}
+            </div>
+          </div>
+        ) : null
+
+        // The feat the background gives: which one (when it offers several) and its option and spells
+        const bgDef = bgBase
+        const bgFeatDef = feats.find(f => f.slug === bgFeat)
+        const BgFeatPicker = bgDef?.grantsFeat ? (
+          <div className="mt-4 p-3 rounded border border-violet-200 bg-violet-50">
+            <div className="text-xs font-bold text-violet-800 uppercase tracking-wider mb-1">Background Feat · {bgDef.feature.name}</div>
+            {bgDef.grantsFeat.slugs.length > 1 ? (
+              <>
+                <p className="text-sm text-parchment-600 mb-2">Choose one of these feats.</p>
+                <div className="grid sm:grid-cols-3 gap-1.5">
+                  {bgDef.grantsFeat.slugs.map(sl => (
+                    <button key={sl} type="button" aria-pressed={bgFeat === sl}
+                      onClick={() => { setBgFeat(sl); setBgFeatChoice(bgDef.grantsFeat?.choice ?? ''); setBgFeatGrants({}) }}
+                      className={`flex items-center justify-between gap-1.5 text-left px-2.5 py-1.5 rounded border text-sm transition-colors ${bgFeat === sl ? 'border-parchment-600 bg-parchment-100 font-medium' : 'border-parchment-200 bg-parchment-50 hover:border-parchment-400'}`}>
+                      {feats.find(f => f.slug === sl)?.name ?? sl}
+                      <Picked on={bgFeat === sl} small />
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <p className="text-sm text-parchment-600">You gain the <strong>{bgFeatDef?.name ?? bgFeat}</strong> feat.</p>
+            )}
+            {bgFeatDef && <p className="text-xs text-parchment-500 mt-2 line-clamp-3">{cleanFeatDesc(bgFeatDef.description)}</p>}
+            {bgFeatDef && (
+              <FeatGrantsBlock feat={bgFeatDef} spells={spells} classChoice={bgFeatChoice} setClassChoice={setBgFeatChoice}
+                picks={bgFeatGrants} setPicks={setBgFeatGrants} locked={!!bgDef.grantsFeat.choice} />
+            )}
+          </div>
+        ) : null
+
         // Flat filtered list when searching
         if (bgSearch) {
           const filtered = backgrounds.filter(bgMatchFilter)
@@ -1349,7 +1791,7 @@ export default function Creator() {
               {filtered.length > 0
                 ? <div className="grid grid-cols-2 gap-2">{filtered.map(bg => BgCard(bg))}</div>
                 : <p className="text-parchment-400 text-sm text-center py-4">No backgrounds match "{bgSearch}"</p>}
-              <div ref={bgDetails} className="scroll-mt-4">{ToolChoicePicker}</div>
+              <div ref={bgDetails} className="scroll-mt-4">{BgVariantPicker}{BgSkillPicker}{ToolChoicePicker}{BgFeatPicker}</div>
             </div>
           )
         }
@@ -1380,7 +1822,7 @@ export default function Creator() {
                 </div>
               )
             })}
-            <div ref={bgDetails} className="scroll-mt-4">{ToolChoicePicker}</div>
+            <div ref={bgDetails} className="scroll-mt-4">{BgVariantPicker}{BgSkillPicker}{ToolChoicePicker}{BgFeatPicker}</div>
           </div>
         )
       })()}
@@ -1484,9 +1926,8 @@ export default function Creator() {
 
       {/* ── Step 4: Skills ── */}
       {step === 4 && (() => {
-        const bg = backgrounds.find(b => b.slug === char.backgroundSlug)
-        const bgSkills = new Set(bg?.skillProficiencies ?? [])
-        const raceGrants = new Set(races.find(r => r.slug === char.raceSlug)?.grantedSkills ?? [])
+        const bgSkills = new Set(bgEff?.skillProficiencies ?? [])
+        const raceGrants = new Set(raceOpts?.grantedSkills ?? [])
         const raceChoicesSet = new Set(raceSkillChoices)
         const locked = new Set([...bgSkills, ...raceGrants, ...raceChoicesSet])
 
@@ -1686,9 +2127,8 @@ export default function Creator() {
           <div>
             <label className="label">Languages</label>
             {(() => {
-              const bgDef = backgrounds.find(b => b.slug === char.backgroundSlug)
-              const bgLangCount = bgDef?.languages ?? 0
-              const langRace = races.find(r => r.slug === char.raceSlug)
+              const bgLangCount = bgEff?.languages ?? 0
+              const langRace = raceOpts
               const raceLangCount = splitRaceLanguages(langRace?.grantedLanguages).choices
                 + (langRace?.subraces?.find(sr => sr.slug === char.subraceSlug)?.extraLanguages ?? 0)
               const total = raceLangCount + bgLangCount
@@ -1771,12 +2211,13 @@ export default function Creator() {
           <div className="card">
             <div className="text-xl font-bold">{char.name || 'Unnamed'}</div>
             <div className="text-sm text-parchment-500 mt-1">
-              {humanVariant ? 'Variant ' : ''}{races.find(r => r.slug === char.raceSlug)?.name ?? '—'}
+              {humanVariant ? 'Variant ' : ''}{raceBase?.name ?? '—'}
               {selectedSubrace ? ` (${raceOpts?.subraces?.find(s => s.slug === selectedSubrace)?.name})` : ''}
+              {variantOptions.filter(o => o.slug !== 'variant').map(o => ` · ${o.name}`).join('')}
               {char.raceSlug === 'dragonborn' && dragonAncestry ? ` · ${DRACONIC_ANCESTRIES.find(a => a.slug === dragonAncestry)?.name} Dragon` : ''}
               {' · '}Level 1 {classes.find(c => c.slug === currentClassSlug)?.name ?? '—'}
               {subclass ? ` (${classOpts?.subclasses.find(sc => sc.slug === subclass)?.name})` : ''}
-              {' · '}{backgrounds.find(b => b.slug === char.backgroundSlug)?.name ?? '—'}
+              {' · '}{bgEff?.name ?? '—'}{bgVariant ? ` (${bgBase?.variants?.find(v => v.slug === bgVariant)?.name})` : ''}
               {char.alignment ? ` · ${char.alignment}` : ''}
             </div>
           </div>
@@ -1792,12 +2233,12 @@ export default function Creator() {
               ))}
             </div>
           </div>
-          {(selectedCantrips.length > 0 || highElfCantrip) && (
+          {(selectedCantrips.length > 0 || raceCantrip) && (
             <div className="card">
               <h3 className="section-header">Cantrips</h3>
               <div className="text-sm text-parchment-600">{[
                 ...selectedCantrips.map(slug => spells.find(s => s.slug === slug)?.name ?? slug),
-                ...(highElfCantrip ? [`${spells.find(s => s.slug === highElfCantrip)?.name ?? highElfCantrip} (High Elf)`] : []),
+                ...(raceCantrip ? [`${spells.find(s => s.slug === raceCantrip)?.name ?? raceCantrip} (${raceCantripSource})`] : []),
               ].join(', ')}</div>
             </div>
           )}
@@ -1813,10 +2254,11 @@ export default function Creator() {
               <div className="text-sm text-parchment-600">{classOpts?.fightingStyles?.find(f => f.slug === fightingStyle)?.name}</div>
             </div>
           )}
-          {variantFeat && (
+          {(variantFeat || bgFeat) && (
             <div className="card">
-              <h3 className="section-header">Feat</h3>
-              <div className="text-sm text-parchment-600">{feats.find(f => f.slug === variantFeat)?.name}</div>
+              <h3 className="section-header">Feat{variantFeat && bgFeat ? 's' : ''}</h3>
+              {variantFeat && <div className="text-sm text-parchment-600">{feats.find(f => f.slug === variantFeat)?.name}</div>}
+              {bgFeat && <div className="text-sm text-parchment-600">{feats.find(f => f.slug === bgFeat)?.name} <span className="text-parchment-400">(background)</span></div>}
             </div>
           )}
           <div className="card">

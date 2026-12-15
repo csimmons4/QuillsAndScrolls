@@ -1,0 +1,156 @@
+import type { Character } from './model'
+import type { BackgroundDef, FeatSpell, RaceDef } from '../content/loaders'
+import { RACE_VARIANTS, type RaceVariantGroup, type RaceVariantOption } from '../data/raceVariants'
+import { DRACONIC_ANCESTRIES } from '../data/raceData'
+
+/** featuresChosen key prefix for a variant pick: `race-variant-<group key>` → option slug */
+export const RACE_VARIANT_KEY = 'race-variant-'
+
+/** The variant groups a race offers with this subrace */
+export function raceVariantGroups(raceSlug: string | undefined, subraceSlug?: string): RaceVariantGroup[] {
+  return (RACE_VARIANTS[raceSlug ?? ''] ?? []).filter(g => !g.subraces || (!!subraceSlug && g.subraces.includes(subraceSlug)))
+}
+
+/** The chosen options (group key → option slug), leaving out picks the race or subrace doesn't offer */
+export function chosenRaceVariants(raceSlug: string | undefined, subraceSlug: string | undefined, picks: Record<string, string>): RaceVariantOption[] {
+  return raceVariantGroups(raceSlug, subraceSlug).flatMap(g => g.options.filter(o => o.slug === picks[g.key]))
+}
+
+/**
+ * A character's variant picks. A human with a 1st-level feat is a Variant Human made before
+ * the pick was saved.
+ */
+export function raceVariantPicks(char: Pick<Character, 'raceSlug' | 'featuresChosen'>): Record<string, string> {
+  const picks: Record<string, string> = {}
+  for (const f of char.featuresChosen) {
+    if (f.key.startsWith(RACE_VARIANT_KEY) && typeof f.value === 'string') picks[f.key.slice(RACE_VARIANT_KEY.length)] = f.value
+  }
+  if (char.raceSlug === 'human' && !picks.human && char.featuresChosen.some(f => f.key === 'feat-l1')) picks.human = 'variant'
+  return picks
+}
+
+/**
+ * A race with variant options applied: the traits, skills, ability increases and innate spells
+ * they replace are gone and what they give is added. The chosen subrace inside `subraces` is
+ * changed too, so code that finds it there sees the same thing.
+ */
+export function applyRaceVariants(race: RaceDef, subraceSlug: string | undefined, options: RaceVariantOption[]): RaceDef {
+  if (options.length === 0) return race
+  const dropped = (trait: string) => options.some(o => o.dropTraits?.some(d => trait.startsWith(d)))
+  const dropSpells = options.map(o => o.dropSpells).filter(d => d !== undefined)
+  const keepSpell = (s: FeatSpell) => !dropSpells.some(d => d === 'all' || d.includes(s.slug))
+  // An option that changes the ability scores replaces the race's fixed and free increases both
+  const asi = options.find(o => o.abilityBonuses)
+  const abilityBonuses = asi?.abilityBonuses
+  const speed = options.find(o => o.speed)?.speed
+  const add = <T,>(have: T[] | undefined, pick: (o: RaceVariantOption) => T[] | undefined) => [...(have ?? []), ...options.flatMap(o => pick(o) ?? [])]
+  return {
+    ...race,
+    traits: [...race.traits.filter(t => !dropped(t)), ...options.flatMap(o => o.traits)],
+    subraces: race.subraces?.map(s => s.slug !== subraceSlug ? s : {
+      ...s,
+      traits: s.traits.filter(t => !dropped(t)),
+      grantedSpells: s.grantedSpells?.filter(keepSpell),
+      ...(abilityBonuses ? { abilityBonuses: {} } : {}),
+      ...(speed ? { speed } : {}),
+    }),
+    abilityBonuses: abilityBonuses ?? race.abilityBonuses,
+    chooseAbilityBonuses: asi ? asi.chooseAbilityBonuses : race.chooseAbilityBonuses,
+    speed: speed ?? race.speed,
+    bonusSkills: options.some(o => o.dropBonusSkills) ? undefined : race.bonusSkills,
+    grantedSkills: options.some(o => o.dropGrantedSkills) ? [] : race.grantedSkills,
+    skillChoices: options.find(o => o.skillChoices)?.skillChoices ?? race.skillChoices,
+    grantedLanguages: options.find(o => o.grantedLanguages)?.grantedLanguages ?? race.grantedLanguages,
+    grantedSpells: add(race.grantedSpells?.filter(keepSpell), o => o.grantedSpells),
+    grantedWeapons: add(race.grantedWeapons, o => o.grantedWeapons),
+    extraSpeeds: add(race.extraSpeeds, o => o.extraSpeeds),
+    advantages: add(race.advantages, o => o.advantages),
+    resistances: add(race.resistances, o => o.resistances),
+    expandedSpells: add(race.expandedSpells, o => o.expandedSpells),
+  }
+}
+
+/** featuresChosen key for Tasha's Customizing Your Origin: swaps like "asi:dex>con", "skill:perception>stealth" */
+export const ORIGIN_SWAPS_KEY = 'origin-swaps'
+export type OriginSwapKind = 'asi' | 'skill' | 'weapon' | 'tool' | 'lang'
+
+/** A character's origin swaps ("skill:perception" → "stealth") */
+export function originSwaps(char: Pick<Character, 'featuresChosen'>): Record<string, string> {
+  const v = char.featuresChosen.find(f => f.key === ORIGIN_SWAPS_KEY)?.value
+  const out: Record<string, string> = {}
+  for (const entry of Array.isArray(v) ? v : []) {
+    const [from, to] = entry.split('>')
+    if (from && to) out[from] = to
+  }
+  return out
+}
+
+/** Origin swaps as featuresChosen stores them */
+export function originSwapEntries(swaps: Record<string, string>): string[] {
+  return Object.entries(swaps).filter(([k, to]) => to && k.split(':')[1] !== to).map(([k, to]) => `${k}>${to}`)
+}
+
+const ABILITY_NAME: Record<string, string> = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' }
+
+/**
+ * Tasha's Customizing Your Origin: the race's (and subrace's) fixed ability score increases moved
+ * to other scores, and its skills, weapons, tools and languages swapped for others of the same kind
+ */
+export function applyOriginSwaps(race: RaceDef, subraceSlug: string | undefined, swaps: Record<string, string>): RaceDef {
+  const entries = originSwapEntries(swaps)
+  if (entries.length === 0) return race
+  const to = (kind: OriginSwapKind, from: string) => swaps[`${kind}:${from}`] || from
+  const moveBonuses = (b: Record<string, number> | undefined): Record<string, number> | undefined =>
+    b && Object.fromEntries(Object.entries(b).map(([k, n]) => [to('asi', k), n]))
+  const list = (kind: OriginSwapKind, items: string[] | undefined) => items?.map(i => to(kind, i))
+  const label = (k: string, t: string) => {
+    const [kind, from] = k.split(':')
+    if (kind === 'asi') return `+${race.abilityBonuses?.[from] ?? race.subraces?.find(s => s.slug === subraceSlug)?.abilityBonuses?.[from] ?? ''} ${ABILITY_NAME[from] ?? from} → ${ABILITY_NAME[t] ?? t}`
+    return `${from} → ${t}`
+  }
+  return {
+    ...race,
+    abilityBonuses: moveBonuses(race.abilityBonuses) ?? {},
+    grantedSkills: list('skill', race.grantedSkills),
+    grantedWeapons: list('weapon', race.grantedWeapons),
+    grantedTools: list('tool', race.grantedTools),
+    grantedLanguages: list('lang', race.grantedLanguages),
+    traits: [...race.traits, `Customized origin (Tasha's): ${Object.entries(swaps).filter(([k, t]) => t && k.split(':')[1] !== t).map(([k, t]) => label(k, t)).join('; ')}`],
+    subraces: race.subraces?.map(s => s.slug !== subraceSlug ? s : {
+      ...s,
+      abilityBonuses: moveBonuses(s.abilityBonuses) ?? {},
+      grantedWeapons: list('weapon', s.grantedWeapons),
+      grantedTools: list('tool', s.grantedTools),
+    }),
+  }
+}
+
+/**
+ * Spells a character's origin adds to their spellcasting class's list: a dragonmark's Spells of the
+ * Mark (race or subrace), a Ravnica guild's or Strixhaven college's spells (background)
+ */
+export function originExpandedSpells(race: RaceDef | undefined, subraceSlug: string | undefined, background?: BackgroundDef): Set<string> {
+  return new Set([
+    ...(race?.expandedSpells ?? []),
+    ...(race?.subraces?.find(s => s.slug === subraceSlug)?.expandedSpells ?? []),
+    ...(background?.expandedSpells ?? []).flatMap(l => l.spells),
+  ])
+}
+
+/** A Fizban's dragonborn's breath weapon (shape), if the character has one */
+export function fizbanBreath(char: Pick<Character, 'raceSlug' | 'subraceSlug' | 'featuresChosen'>): RaceVariantOption['breath'] {
+  return chosenRaceVariants(char.raceSlug, char.subraceSlug, raceVariantPicks(char)).find(o => o.breath)?.breath
+}
+
+/** The race as it applies to this character: their variant traits, and a dragonborn's resistance from their ancestry */
+export function characterRace(races: RaceDef[], char: Pick<Character, 'raceSlug' | 'subraceSlug' | 'featuresChosen'>): RaceDef | undefined {
+  const race = races.find(r => r.slug === char.raceSlug)
+  if (!race) return undefined
+  const options = chosenRaceVariants(race.slug, char.subraceSlug, raceVariantPicks(char))
+  const applied = applyOriginSwaps(applyRaceVariants(race, char.subraceSlug, options), char.subraceSlug, originSwaps(char))
+  if (!race.hasDraconicAncestry || options.some(o => o.dropResistances)) return applied
+  const pick = char.featuresChosen.find(f => f.key === 'dragonborn-ancestry')?.value
+  const dragon = DRACONIC_ANCESTRIES.find(d => d.slug === pick)
+  if (!dragon) return applied
+  return { ...applied, resistances: [...new Set([...(applied.resistances ?? []), dragon.damageType.toLowerCase()])] }
+}

@@ -1,4 +1,6 @@
 import type { FeatSpell } from '../content/loaders'
+import { DRAGONMARKS, type Dragonmark } from './dragonmarks'
+import type { DragonFamily } from './raceVariants'
 
 export interface SubraceDef {
   slug: string
@@ -13,6 +15,7 @@ export interface SubraceDef {
   grantedArmor?: string[]
   grantedTools?: string[]
   extraLanguages?: number  // languages of the player's choice (High Elf's Extra Language)
+  expandedSpells?: string[]  // a dragonmark's Spells of the Mark, added to a spellcaster's class list
 }
 
 export type RaceCategory = 'Common' | 'Uncommon' | 'Exotic'
@@ -33,6 +36,8 @@ export interface RaceOptionsDef {
   grantedWeapons?: string[]  // weapon training (proficiency strings like 'longswords')
   grantedArmor?: string[]
   grantedLanguages?: string[]
+  speed?: number  // replaces the scraped walking speed (Grung 25)
+  extraSpeeds?: { mode: 'fly' | 'swim' | 'climb'; feet: number; notInHeavyArmor?: boolean }[]
   naturalArmor?: { base: number; addDex: boolean }
   resistances?: string[]
   immunities?: string[]
@@ -40,6 +45,38 @@ export interface RaceOptionsDef {
   advantages?: string[]
   grantedSpells?: FeatSpell[]
   hpBonusPerLevel?: number
+}
+
+const SPELL_NAMES: Record<string, string> = {
+  'thaumaturgy': 'Thaumaturgy', 'friends': 'Friends', 'minor-illusion': 'Minor Illusion', 'ray-of-frost': 'Ray of Frost', 'mage-hand': 'Mage Hand',
+  'hellish-rebuke': 'Hellish Rebuke', 'ray-of-sickness': 'Ray of Sickness', 'disguise-self': 'Disguise Self', 'charm-person': 'Charm Person',
+  'armor-of-agathys': 'Armor of Agathys', 'tensers-floating-disk': "Tenser's Floating Disk", 'burning-hands': 'Burning Hands', 'searing-smite': 'Searing Smite',
+  'darkness': 'Darkness', 'crown-of-madness': 'Crown of Madness', 'detect-thoughts': 'Detect Thoughts', 'suggestion': 'Suggestion',
+  'invisibility': 'Invisibility', 'arcane-lock': 'Arcane Lock', 'flame-blade': 'Flame Blade', 'branding-smite': 'Branding Smite',
+}
+
+/**
+ * A tiefling bloodline: +1 to one score (on top of the race's +2 CHA) and its legacy, a cantrip,
+ * a 1st-level spell cast as a 2nd-level one from 3rd level and a 2nd-level spell from 5th
+ * (Mephistopheles and Zariel cast theirs as 3rd-level spells), each once per long rest, with CHA.
+ */
+function tieflingBloodline(slug: string, name: string, ability: string, legacy: string, cantrip: string, first: string, second: string, secondCastLevel?: number): SubraceDef {
+  const spell = (s: string) => SPELL_NAMES[s] ?? s
+  return {
+    slug, name,
+    abilityBonuses: { [ability]: 1 },
+    traits: [`${legacy}: ${spell(cantrip)} cantrip → ${spell(first)} (L3) → ${spell(second)} (L5), CHA-based`],
+    grantedSpells: [
+      { slug: cantrip, name: spell(cantrip), level: 0 },
+      { slug: first,   name: spell(first),   level: 1, usesPerLongRest: 1, minLevel: 3, castLevel: 2 },
+      { slug: second,  name: spell(second),  level: 2, usesPerLongRest: 1, minLevel: 5, ...(secondCastLevel ? { castLevel: secondCastLevel } : {}) },
+    ],
+  }
+}
+
+/** A dragonmark as a subrace (Eberron: Rising from the Last War): its +1, traits and spells */
+function markSubrace(slug: string, mark: Dragonmark, abilityBonuses: Partial<Record<string, number>>): SubraceDef {
+  return { slug, name: mark.name, abilityBonuses, traits: mark.traits, grantedSpells: mark.grantedSpells, expandedSpells: mark.expandedSpells }
 }
 
 export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
@@ -111,6 +148,18 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
         abilityBonuses: { int: 1 },
         traits: ['Fey Step (bonus action teleport 30ft, 1/SR)'],
       },
+      {
+        slug: 'pallid-elf',
+        name: 'Pallid Elf',
+        abilityBonuses: { wis: 1 },
+        traits: ['Incisive Sense (advantage on Investigation and Insight checks)', 'Blessing of the Moonweaver (Light cantrip → Sleep (L3) → Invisibility on yourself (L5), WIS-based)'],
+        grantedSpells: [
+          { slug: 'light',        name: 'Light',        level: 0 },
+          { slug: 'sleep',        name: 'Sleep',        level: 1, usesPerLongRest: 1, minLevel: 3 },
+          { slug: 'invisibility', name: 'Invisibility', level: 2, usesPerLongRest: 1, minLevel: 5 },
+        ],
+      },
+      markSubrace('mark-of-shadow', DRAGONMARKS.shadow, { cha: 1 }),
     ],
   },
   dwarf: {
@@ -142,6 +191,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
         abilityBonuses: { str: 1 },
         traits: ['Superior Darkvision 120ft', 'Duergar Resilience (adv vs illusions, charm, paralysis)', 'Duergar Magic (Enlarge/Reduce self, Invisibility 1/LR)', 'Sunlight Sensitivity'],
       },
+      markSubrace('mark-of-warding', DRAGONMARKS.warding, { int: 1 }),
     ],
   },
   gnome: {
@@ -169,6 +219,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
         abilityBonuses: { dex: 1 },
         traits: ['Superior Darkvision 120ft', 'Stone Camouflage (adv on Stealth in rocky terrain)', 'Extra Language (Undercommon)'],
       },
+      markSubrace('mark-of-scribing', DRAGONMARKS.scribing, { cha: 1 }),
     ],
   },
   halfling: {
@@ -189,48 +240,45 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
         abilityBonuses: { con: 1 },
         traits: ['Stout Resilience (poison resistance & adv on poison saves)'],
       },
+      {
+        slug: 'ghostwise',
+        name: 'Ghostwise Halfling',
+        abilityBonuses: { wis: 1 },
+        traits: ['Silent Speech (speak telepathically to one creature within 30ft that shares a language with you)'],
+      },
+      {
+        slug: 'lotusden',
+        name: 'Lotusden Halfling',
+        abilityBonuses: { wis: 1 },
+        traits: ['Children of the Woods (Druidcraft cantrip → Entangle (L3) → Spike Growth (L5), WIS-based)', 'Timberwalk (checks to track you have disadvantage; nonmagical plants and undergrowth cost no extra movement)'],
+        grantedSpells: [
+          { slug: 'druidcraft',   name: 'Druidcraft',   level: 0 },
+          { slug: 'entangle',     name: 'Entangle',     level: 1, usesPerLongRest: 1, minLevel: 3 },
+          { slug: 'spike-growth', name: 'Spike Growth', level: 2, usesPerLongRest: 1, minLevel: 5 },
+        ],
+      },
+      markSubrace('mark-of-healing', DRAGONMARKS.healing, { wis: 1 }),
+      markSubrace('mark-of-hospitality', DRAGONMARKS.hospitality, { cha: 1 }),
     ],
   },
   tiefling: {
     category: 'Common',
     grantedLanguages: ['Common', 'Infernal'],
-    abilityBonuses: { int: 1, cha: 2 },
+    abilityBonuses: { cha: 2 },
     resistances: ['fire'],
     traits: ['Darkvision 60ft', 'Hellish Resistance (fire damage resistance)'],
+    // Each bloodline has its own +1 and legacy (Player's Handbook: Asmodeus; the rest Mordenkainen's Tome of Foes)
     subraces: [
-      {
-        slug: 'standard',
-        name: 'Standard (Asmodeus)',
-        abilityBonuses: {},
-        traits: ['Infernal Legacy: Thaumaturgy cantrip → Hellish Rebuke (L3) → Darkness (L5), CHA-based'],
-        grantedSpells: [
-          { slug: 'thaumaturgy',   name: 'Thaumaturgy',   level: 0 },
-          { slug: 'hellish-rebuke',name: 'Hellish Rebuke', level: 1, usesPerLongRest: 1, minLevel: 3, castLevel: 2 },
-          { slug: 'darkness',      name: 'Darkness',       level: 2, usesPerLongRest: 1, minLevel: 5 },
-        ],
-      },
-      {
-        slug: 'asmodeus',
-        name: 'Asmodeus Tiefling',
-        abilityBonuses: {},
-        traits: ['Infernal Legacy: Thaumaturgy cantrip → Hellish Rebuke (L3) → Darkness (L5), CHA-based'],
-        grantedSpells: [
-          { slug: 'thaumaturgy',   name: 'Thaumaturgy',   level: 0 },
-          { slug: 'hellish-rebuke',name: 'Hellish Rebuke', level: 1, usesPerLongRest: 1, minLevel: 3, castLevel: 2 },
-          { slug: 'darkness',      name: 'Darkness',       level: 2, usesPerLongRest: 1, minLevel: 5 },
-        ],
-      },
-      {
-        slug: 'zariel',
-        name: 'Zariel Tiefling',
-        abilityBonuses: { str: 1, cha: 1, int: 0 },
-        traits: ['Infernal Legacy: Thaumaturgy cantrip → Searing Smite (L3) → Branding Smite (L5), CHA-based'],
-        grantedSpells: [
-          { slug: 'thaumaturgy',   name: 'Thaumaturgy',    level: 0 },
-          { slug: 'searing-smite', name: 'Searing Smite',  level: 1, usesPerLongRest: 1, minLevel: 3, castLevel: 2 },
-          { slug: 'branding-smite',name: 'Branding Smite', level: 2, usesPerLongRest: 1, minLevel: 5 },
-        ],
-      },
+      tieflingBloodline('standard', 'Standard (Asmodeus)', 'int', 'Infernal Legacy', 'thaumaturgy', 'hellish-rebuke', 'darkness'),
+      tieflingBloodline('asmodeus', 'Asmodeus Tiefling', 'int', 'Infernal Legacy', 'thaumaturgy', 'hellish-rebuke', 'darkness'),
+      tieflingBloodline('baalzebul', 'Baalzebul Tiefling', 'int', 'Legacy of Maladomini', 'thaumaturgy', 'ray-of-sickness', 'crown-of-madness'),
+      tieflingBloodline('dispater', 'Dispater Tiefling', 'dex', 'Legacy of Dis', 'thaumaturgy', 'disguise-self', 'detect-thoughts'),
+      tieflingBloodline('fierna', 'Fierna Tiefling', 'wis', 'Legacy of Phlegethos', 'friends', 'charm-person', 'suggestion'),
+      tieflingBloodline('glasya', 'Glasya Tiefling', 'dex', 'Legacy of Malbolge', 'minor-illusion', 'disguise-self', 'invisibility'),
+      tieflingBloodline('levistus', 'Levistus Tiefling', 'con', 'Legacy of Stygia', 'ray-of-frost', 'armor-of-agathys', 'darkness'),
+      tieflingBloodline('mammon', 'Mammon Tiefling', 'int', 'Legacy of Minauros', 'mage-hand', 'tensers-floating-disk', 'arcane-lock'),
+      tieflingBloodline('mephistopheles', 'Mephistopheles Tiefling', 'int', 'Legacy of Cania', 'mage-hand', 'burning-hands', 'flame-blade', 3),
+      tieflingBloodline('zariel', 'Zariel Tiefling', 'str', 'Legacy of Avernus', 'thaumaturgy', 'searing-smite', 'branding-smite', 3),
     ],
   },
   aasimar: {
@@ -286,14 +334,15 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     advantages: ['Saving throws vs charm'],
     traits: ['Darkvision 60ft', 'Fey Ancestry', 'Necrotic Resistance', 'Blessing of the Raven Queen (teleport 30ft + resistance to all damage until next turn, 1/LR)'],
   },
+  // Monsters of the Multiverse; the season is a choice in raceVariants.ts
   eladrin: {
     category: 'Uncommon',
-    grantedLanguages: ['Common', 'Elvish'],
-    abilityBonuses: { dex: 2, int: 1 },
+    grantedLanguages: ['Common', 'one language of your choice'],
+    chooseAbilityBonuses: 3,
     grantedSkills: ['perception'],
     conditionImmunities: ['magical sleep'],
     advantages: ['Saving throws vs charm'],
-    traits: ['Darkvision 60ft', 'Fey Ancestry', 'Trance', 'Fey Step (bonus action teleport 30ft, 1/SR)', 'Keen Senses'],
+    traits: ['Darkvision 60ft', 'Fey Ancestry (advantage on saves against being charmed)', 'Fey Step (bonus action: teleport 30ft, PB uses per long rest; your season adds an effect from 3rd level)', 'Keen Senses (Perception proficiency)', 'Trance (long rest in 4 hours; after it you can change your season and gain two weapon or tool proficiencies until your next long rest)'],
   },
   'deep-gnome': {
     category: 'Uncommon',
@@ -421,11 +470,11 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     skillChoices: { count: 2, from: ['acrobatics', 'deception', 'stealth', 'sleightOfHand'] },
     traits: ['Expert Forgery (adv on checks to produce written fakes)', 'Kenku Training (2 skills from Acrobatics/Deception/Stealth/Sleight of Hand)', 'Mimicry (perfectly copy sounds & voices heard)'],
   },
+  // Monsters of the Multiverse; the Kobold Legacy is a choice in raceVariants.ts
   kobold: {
     category: 'Exotic',
-    abilityBonuses: { dex: 2 },
-    chooseAbilityBonuses: 1,
-    traits: ['Darkvision 60ft', 'Draconic Cry (bonus action: enemies in 10ft disadv on saves vs you until next turn, 1/SR)', 'Kobold Legacy (choose: Cunning Instinct / Draconic Sorcery / Pack Tactics)'],
+    chooseAbilityBonuses: 3,
+    traits: ['Darkvision 60ft', 'Draconic Cry (bonus action: you and allies have advantage on attacks against enemies within 10ft that can hear you, until your next turn; PB uses per long rest)'],
   },
   lizardfolk: {
     category: 'Uncommon',
@@ -463,11 +512,12 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     grantedSkills: ['performance', 'persuasion'],
     traits: ['Fey (creature type — magic resistance vs spells)', 'Ram (1d4 bludgeoning unarmed)', 'Magic Resistance (adv on saves vs spells & magical effects)', 'Mirthful Leaps (roll 1d8 on jump & add to jump distance)', 'Reveler (Performance & Persuasion proficiency)'],
   },
+  // Monsters of the Multiverse; the Shifting option is a choice in raceVariants.ts
   shifter: {
     category: 'Uncommon',
-    abilityBonuses: { dex: 2 },
-    chooseAbilityBonuses: 1,
-    traits: ['Darkvision 60ft', 'Shifting (bonus action: temporary HP = PB + CON mod; gain subrace trait for 1 min, 1/SR)'],
+    chooseAbilityBonuses: 3,
+    skillChoices: { count: 1, from: ['acrobatics', 'athletics', 'intimidation', 'survival'] },
+    traits: ['Darkvision 60ft', 'Bestial Instincts (one of Acrobatics, Athletics, Intimidation or Survival)', 'Shifting (bonus action, 1 minute: temporary HP equal to twice your PB; PB uses per long rest)'],
   },
   tabaxi: {
     category: 'Uncommon',
@@ -608,6 +658,39 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     conditionImmunities: ['magical sleep'],
   },
 
+  // Spelljammer: Astral Adventurer's Guide; the Astral Fire cantrip is a choice in raceVariants.ts
+  'astral-elf': {
+    category: 'Exotic',
+    chooseAbilityBonuses: 3,
+    grantedLanguages: ['Common', 'one language of your choice'],
+    grantedSkills: ['perception'],
+    conditionImmunities: ['magical sleep'],
+    advantages: ['Saving throws vs charm'],
+    traits: ['Darkvision 60ft', 'Fey Ancestry (advantage on saves against being charmed)', 'Keen Senses (Perception proficiency)', 'Starlight Step (bonus action: teleport 30ft, PB uses per long rest)', "Astral Trance (no sleep; long rest in 4 hours, after it gain one skill and one weapon or tool proficiency until your next long rest)", 'Counts as an elf for prerequisites'],
+  },
+
+  // One Grung Above
+  grung: {
+    category: 'Exotic',
+    abilityBonuses: { dex: 2, con: 1 },
+    speed: 25,
+    extraSpeeds: [{ mode: 'climb', feet: 25 }],
+    grantedLanguages: ['Grung'],
+    grantedSkills: ['perception'],
+    immunities: ['poison'],
+    conditionImmunities: ['poisoned'],
+    traits: ['Arboreal Alertness (Perception proficiency)', 'Amphibious (breathe air and water)', 'Poison Immunity (poison damage and the poisoned condition)', 'Poisonous Skin (a creature touching you: DC 12 CON save or poisoned 1 minute; a piercing weapon you poison: DC 12 CON or 2d4 poison)', 'Standing Leap (long jump 25ft, high jump 15ft)', 'Water Dependency (immerse for 1 hour a day or gain a level of exhaustion)', 'Climb speed 25ft'],
+  },
+
+  // Tasha's Cauldron of Everything; the Variable Trait is a choice in raceVariants.ts
+  'custom-lineage': {
+    category: 'Common',
+    chooseAbilityBonuses: 2,
+    grantsFeat: true,
+    grantedLanguages: ['Common', 'one language of your choice'],
+    traits: ['Humanoid; Small or Medium (your choice)', 'Ability Score Increase (+2 to one score of your choice)', 'Feat (one of your choice)'],
+  },
+
   // ── Mythic Odysseys of Theros ───────────────────────────────────────────────
   leonin: {
     category: 'Uncommon',
@@ -627,17 +710,23 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
   },
 }
 
-export const DRACONIC_ANCESTRIES = [
-  { slug: 'black',  name: 'Black',  damageType: 'Acid',      breathShape: '5×30ft line', saveType: 'DEX' },
-  { slug: 'blue',   name: 'Blue',   damageType: 'Lightning', breathShape: '5×30ft line', saveType: 'DEX' },
-  { slug: 'brass',  name: 'Brass',  damageType: 'Fire',      breathShape: '5×30ft line', saveType: 'DEX' },
-  { slug: 'bronze', name: 'Bronze', damageType: 'Lightning', breathShape: '5×30ft line', saveType: 'DEX' },
-  { slug: 'copper', name: 'Copper', damageType: 'Acid',      breathShape: '5×30ft line', saveType: 'DEX' },
-  { slug: 'gold',   name: 'Gold',   damageType: 'Fire',      breathShape: '15ft cone',   saveType: 'DEX' },
-  { slug: 'green',  name: 'Green',  damageType: 'Poison',    breathShape: '15ft cone',   saveType: 'CON' },
-  { slug: 'red',    name: 'Red',    damageType: 'Fire',      breathShape: '15ft cone',   saveType: 'DEX' },
-  { slug: 'silver', name: 'Silver', damageType: 'Cold',      breathShape: '15ft cone',   saveType: 'CON' },
-  { slug: 'white',  name: 'White',  damageType: 'Cold',      breathShape: '15ft cone',   saveType: 'CON' },
+/** Dragon ancestries; the gem dragons are Fizban's Treasury of Dragons' (gem dragonborn only, breath shape set by the variant) */
+export const DRACONIC_ANCESTRIES: { slug: string; name: string; damageType: string; breathShape: string; saveType: string; family: DragonFamily }[] = [
+  { slug: 'black',  name: 'Black',  damageType: 'Acid',      breathShape: '5×30ft line', saveType: 'DEX', family: 'chromatic' },
+  { slug: 'blue',   name: 'Blue',   damageType: 'Lightning', breathShape: '5×30ft line', saveType: 'DEX', family: 'chromatic' },
+  { slug: 'brass',  name: 'Brass',  damageType: 'Fire',      breathShape: '5×30ft line', saveType: 'DEX', family: 'metallic' },
+  { slug: 'bronze', name: 'Bronze', damageType: 'Lightning', breathShape: '5×30ft line', saveType: 'DEX', family: 'metallic' },
+  { slug: 'copper', name: 'Copper', damageType: 'Acid',      breathShape: '5×30ft line', saveType: 'DEX', family: 'metallic' },
+  { slug: 'gold',   name: 'Gold',   damageType: 'Fire',      breathShape: '15ft cone',   saveType: 'DEX', family: 'metallic' },
+  { slug: 'green',  name: 'Green',  damageType: 'Poison',    breathShape: '15ft cone',   saveType: 'CON', family: 'chromatic' },
+  { slug: 'red',    name: 'Red',    damageType: 'Fire',      breathShape: '15ft cone',   saveType: 'DEX', family: 'chromatic' },
+  { slug: 'silver', name: 'Silver', damageType: 'Cold',      breathShape: '15ft cone',   saveType: 'CON', family: 'metallic' },
+  { slug: 'white',  name: 'White',  damageType: 'Cold',      breathShape: '15ft cone',   saveType: 'CON', family: 'chromatic' },
+  { slug: 'amethyst', name: 'Amethyst', damageType: 'Force',     breathShape: '15ft cone',   saveType: 'DEX', family: 'gem' },
+  { slug: 'crystal',  name: 'Crystal',  damageType: 'Radiant',   breathShape: '15ft cone',   saveType: 'DEX', family: 'gem' },
+  { slug: 'emerald',  name: 'Emerald',  damageType: 'Psychic',   breathShape: '15ft cone',   saveType: 'DEX', family: 'gem' },
+  { slug: 'sapphire', name: 'Sapphire', damageType: 'Thunder',   breathShape: '15ft cone',   saveType: 'DEX', family: 'gem' },
+  { slug: 'topaz',    name: 'Topaz',    damageType: 'Necrotic',  breathShape: '15ft cone',   saveType: 'DEX', family: 'gem' },
 ]
 
 // ── Languages ──────────────────────────────────────────────────────────────

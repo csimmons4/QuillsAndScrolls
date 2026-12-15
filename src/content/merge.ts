@@ -144,13 +144,36 @@ export function mergeClasses(rawOfficial: unknown[], rawHomebrew: unknown[] = []
 
 // ── Backgrounds ──────────────────────────────────────────────────────────────
 
+// "Feature: Down Low", "Variant Feature: Retainers", "Alternative: Bad Reputation" → the feature's name
+const sectionKey = (name: string) => name.toLowerCase()
+  .replace(/^(?:(?:variant|alternate|alternative)\s*)?(?:feature\s*)?:\s*/, '')
+  .replace(/[’‘]/g, "'").replace(/[!.:]+$/, '').trim()
+
+/** The feature the overlay names (and any further ones), with their text from the page's sections */
+export function withBackgroundFeatures(bg: BackgroundDef): BackgroundDef {
+  const section = (name: string) => bg.sections.find(s => sectionKey(s.name) === sectionKey(name))
+  const name = bg.featureName ?? bg.feature.name
+  const description = section(name)?.description
+    ?? (sectionKey(bg.feature.name) === sectionKey(name) ? bg.feature.description : '')
+  return {
+    ...bg,
+    feature: { name, description },
+    extraFeatures: (bg.alsoFeatures ?? []).map(n => ({ name: n, description: section(n)?.description ?? '' })),
+    variants: bg.variants?.map(v => ({
+      ...v,
+      description: v.description ?? (v.section ? section(v.section)?.description : undefined),
+      feature: v.feature ?? (v.featureName ? { name: v.featureName, description: section(v.featureName)?.description ?? '' } : undefined),
+    })),
+  }
+}
+
 export function mergeBackgrounds(
   rawOfficial: unknown[],
   rawHomebrew: unknown[],
   overlay: Record<string, Partial<BackgroundDef>> = {},
 ): BackgroundDef[] {
   const official = safeParseArray(BackgroundSchema, rawOfficial, 'background')
-  const officialWithOverlay = applyOverlay(official, overlay)
+  const officialWithOverlay = applyOverlay(official, overlay).map(withBackgroundFeatures)
 
   const homebrewStamped = rawHomebrew.map(h => {
     const raw = h as Partial<BackgroundDef> & { name?: string }

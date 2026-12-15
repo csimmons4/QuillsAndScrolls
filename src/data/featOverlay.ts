@@ -214,6 +214,7 @@ export const FEAT_OVERLAY: Record<string, Partial<FeatDef>> = {
   },
 
   'lucky': {
+    uses: [{ key: 'luck-points', name: 'Luck Points', max: 3, recharge: 'long' }],
     notes: [
       "3 luck points per long rest.",
       "Before a roll: spend a point to roll an extra d20, choose which result to use.",
@@ -579,17 +580,7 @@ export const FEAT_OVERLAY: Record<string, Partial<FeatDef>> = {
     ],
   },
 
-  // Dual Wielder isn't in the scraped feat list, so this overlay entry is added
-  // as a standalone feat (via applyOverlay). It must therefore carry the required
-  // FeatDef fields (name, description) — not just enrichment — or it becomes a
-  // nameless phantom that crashes name-based search. See merge.ts#applyOverlay.
   'dual-wielder': {
-    name: 'Dual Wielder',
-    description:
-      "You master fighting with two weapons, gaining the following benefits: " +
-      "You gain a +1 bonus to AC while you are wielding a separate melee weapon in each hand. " +
-      "You can use two-weapon fighting even when the one-handed melee weapons you are wielding aren't light. " +
-      "You can draw or stow two one-handed weapons when you would normally be able to draw or stow only one.",
     notes: [
       "+1 to AC while wielding a weapon in each hand.",
       "Can use two-weapon fighting even if weapons aren't light.",
@@ -610,6 +601,381 @@ export const FEAT_OVERLAY: Record<string, Partial<FeatDef>> = {
     notes: [
       "Wearing medium armor doesn't impose disadvantage on Stealth checks.",
       "DEX bonus to AC from medium armor increases to a maximum of +3 (instead of +2).",
+    ],
+  },
+
+  // ── Racial feats from later books ─────────────────────────────────────────
+
+  'dwarven-fortitude': {
+    abilityScoreIncrease: { choose: 1, from: ['con'], max: 20 },
+    notes: [
+      "When you take the Dodge action in combat, you can spend one Hit Die to heal: roll it and add your CON modifier (minimum 1).",
+    ],
+  },
+
+  'revenant-blade': {
+    abilityScoreIncrease: { choose: 1, from: ['dex', 'str'], max: 20 },
+    notes: [
+      "+1 AC while you hold a double-bladed scimitar with two hands.",
+      "A double-bladed scimitar has the finesse property for you.",
+    ],
+  },
+
+  'svirfneblin-magic': {
+    grantedSpells: [
+      { slug: 'nondetection', name: 'Nondetection', level: 3 },
+      { slug: 'blindness-deafness', name: 'Blindness/Deafness', level: 2, usesPerLongRest: 1 },
+      { slug: 'blur', name: 'Blur', level: 2, usesPerLongRest: 1 },
+      { slug: 'disguise-self', name: 'Disguise Self', level: 1, usesPerLongRest: 1 },
+    ],
+    notes: [
+      "Nondetection on yourself at will, without its material component.",
+      "Blindness/Deafness, Blur and Disguise Self once each per long rest.",
+      "Intelligence is your spellcasting ability for these spells.",
+    ],
+  },
+
+  // ── Eberron: Rising from the Last War ─────────────────────────────────────
+
+  'aberrant-dragonmark': {
+    abilityScoreIncrease: { choose: 1, from: ['con'], max: 20 },
+    grantsSpells: { fromList: 'sorcerer', cantripsCount: 1, count: 1, maxLevel: 1, usesPerLongRest: 1 },
+    notes: [
+      "Learn a sorcerer cantrip and a 1st-level sorcerer spell. Cast the spell through your mark once per short or long rest (Constitution is your spellcasting ability for both).",
+      "When you cast it through the mark, you can spend a Hit Die: an even roll gives you that many temporary hit points; an odd roll deals that much force damage to a random creature within 30 ft (you, if there's none).",
+      "You develop a flaw (Aberrant Dragonmark Flaws table).",
+    ],
+  },
+
+  // ── Fizban's Treasury of Dragons ──────────────────────────────────────────
+
+  'gift-of-the-chromatic-dragon': {
+    uses: [
+      { key: 'chromatic-infusion', name: 'Chromatic Infusion', max: 1, recharge: 'long' },
+      { key: 'reactive-resistance', name: 'Reactive Resistance', max: 'pb', recharge: 'long' },
+    ],
+    notes: [
+      "Chromatic Infusion (bonus action, 1/LR): a simple or martial weapon you touch deals an extra 1d4 acid, cold, fire, lightning or poison damage (your choice) for 1 minute.",
+      "Reactive Resistance (reaction, PB/LR): when you take acid, cold, fire, lightning or poison damage, you have resistance to that instance of it.",
+    ],
+  },
+
+  'gift-of-the-gem-dragon': {
+    abilityScoreIncrease: { choose: 1, from: ['int', 'wis', 'cha'], max: 20 },
+    uses: [{ key: 'telekinetic-reprisal', name: 'Telekinetic Reprisal', max: 'pb', recharge: 'long' }],
+    notes: [
+      "Telekinetic Reprisal (reaction, PB/LR): when a creature within 10 ft damages you, it makes a STR save (DC 8 + PB + the increased ability's modifier): 2d8 force damage and pushed 10 ft on a failure, half and not pushed on a success.",
+    ],
+  },
+
+  'gift-of-the-metallic-dragon': {
+    grantedSpells: [{ slug: 'cure-wounds', name: 'Cure Wounds', level: 1, usesPerLongRest: 1 }],
+    uses: [{ key: 'protective-wings', name: 'Protective Wings', max: 'pb', recharge: 'long' }],
+    notes: [
+      "Draconic Healing: Cure Wounds once per long rest without a slot, or with your slots (INT, WIS or CHA, chosen when you take the feat).",
+      "Protective Wings (reaction, PB/LR): when you or a creature you can see within 5 ft is hit by an attack roll, add your proficiency bonus to its AC against that attack.",
+    ],
+  },
+
+  // ── Strixhaven: A Curriculum of Chaos ─────────────────────────────────────
+
+  'strixhaven-initiate': {
+    choice: {
+      label: 'College',
+      options: [
+        { key: 'lorehold', name: 'Lorehold', summary: 'Two of Light, Sacred Flame and Thaumaturgy; a 1st-level cleric or wizard spell',
+          grantsSpells: { cantripsFrom: ['light', 'sacred-flame', 'thaumaturgy'], cantripsCount: 2, fromLists: ['cleric', 'wizard'], count: 1, maxLevel: 1, usesPerLongRest: 1 } },
+        { key: 'prismari', name: 'Prismari', summary: 'Two of Fire Bolt, Prestidigitation and Ray of Frost; a 1st-level bard or sorcerer spell',
+          grantsSpells: { cantripsFrom: ['fire-bolt', 'prestidigitation', 'ray-of-frost'], cantripsCount: 2, fromLists: ['bard', 'sorcerer'], count: 1, maxLevel: 1, usesPerLongRest: 1 } },
+        { key: 'quandrix', name: 'Quandrix', summary: 'Two of Druidcraft, Guidance and Mage Hand; a 1st-level druid or wizard spell',
+          grantsSpells: { cantripsFrom: ['druidcraft', 'guidance', 'mage-hand'], cantripsCount: 2, fromLists: ['druid', 'wizard'], count: 1, maxLevel: 1, usesPerLongRest: 1 } },
+        { key: 'silverquill', name: 'Silverquill', summary: 'Two of Sacred Flame, Thaumaturgy and Vicious Mockery; a 1st-level bard or cleric spell',
+          grantsSpells: { cantripsFrom: ['sacred-flame', 'thaumaturgy', 'vicious-mockery'], cantripsCount: 2, fromLists: ['bard', 'cleric'], count: 1, maxLevel: 1, usesPerLongRest: 1 } },
+        { key: 'witherbloom', name: 'Witherbloom', summary: 'Two of Chill Touch, Druidcraft and Spare the Dying; a 1st-level druid or wizard spell',
+          grantsSpells: { cantripsFrom: ['chill-touch', 'druidcraft', 'spare-the-dying'], cantripsCount: 2, fromLists: ['druid', 'wizard'], count: 1, maxLevel: 1, usesPerLongRest: 1 } },
+      ],
+    },
+    notes: [
+      "Cast the 1st-level spell once per long rest without a slot, or with your slots.",
+      "Your spellcasting ability for these spells is INT, WIS or CHA (chosen when you take the feat).",
+    ],
+  },
+
+  'strixhaven-mascot': {
+    uses: [{ key: 'mascot-swap', name: 'Mascot Swap', max: 1, recharge: 'long' }],
+    notes: [
+      "Cast Find Familiar as a ritual; your familiar can take your college's mascot form.",
+      "When you take the Attack action, you can forgo one attack to let your mascot make one attack with its reaction.",
+      "As an action, swap places with your mascot within 60 ft (1/LR, or spend a 2nd-level or higher slot to do it again).",
+    ],
+  },
+
+  // ── Dragonlance: Shadow of the Dragon Queen ───────────────────────────────
+
+  'initiate-of-high-sorcery': {
+    choice: {
+      label: 'Moon',
+      options: [
+        { key: 'nuitari', name: 'Nuitari (black)', summary: 'Two of Dissonant Whispers, False Life, Hex and Ray of Sickness',
+          grantsSpells: { cantripsFromList: 'wizard', cantripsCount: 1, spellsFrom: ['dissonant-whispers', 'false-life', 'hex', 'ray-of-sickness'], count: 2, maxLevel: 1, usesPerLongRest: 1 } },
+        { key: 'lunitari', name: 'Lunitari (red)', summary: 'Two of Color Spray, Disguise Self, Feather Fall and Longstrider',
+          grantsSpells: { cantripsFromList: 'wizard', cantripsCount: 1, spellsFrom: ['color-spray', 'disguise-self', 'feather-fall', 'longstrider'], count: 2, maxLevel: 1, usesPerLongRest: 1 } },
+        { key: 'solinari', name: 'Solinari (white)', summary: 'Two of Comprehend Languages, Detect Evil and Good, Protection from Evil and Good and Shield',
+          grantsSpells: { cantripsFromList: 'wizard', cantripsCount: 1, spellsFrom: ['comprehend-languages', 'detect-evil-and-good', 'protection-from-evil-and-good', 'shield'], count: 2, maxLevel: 1, usesPerLongRest: 1 } },
+      ],
+    },
+    notes: [
+      "Learn a wizard cantrip and two 1st-level spells of your moon. Cast each 1st-level spell once per long rest without a slot, or with your slots.",
+      "Your spellcasting ability for these spells is INT, WIS or CHA (chosen when you take the feat).",
+    ],
+  },
+
+  'adept-of-the-black-robes': {
+    grantsSpells: { fromSchool: ['enchantment', 'necromancy'], count: 1, minLevel: 2, maxLevel: 2, usesPerLongRest: 1 },
+    notes: [
+      "Ambitious Magic: a 2nd-level Enchantment or Necromancy spell, once per long rest without a slot (or with your slots).",
+      "Life Channel: when a creature within 60 ft fails a save against a damaging spell you cast, spend Hit Dice equal to the spell's level, roll them and add the total to the damage it takes.",
+    ],
+  },
+
+  'adept-of-the-red-robes': {
+    grantsSpells: { fromSchool: ['illusion', 'transmutation'], count: 1, minLevel: 2, maxLevel: 2, usesPerLongRest: 1 },
+    uses: [{ key: 'magical-balance', name: 'Magical Balance', max: 'pb', recharge: 'long' }],
+    notes: [
+      "Insightful Magic: a 2nd-level Illusion or Transmutation spell, once per long rest without a slot (or with your slots).",
+      "Magical Balance (PB/LR): when an attack roll or ability check's d20 shows 9 or lower, treat it as a 10.",
+    ],
+  },
+
+  'adept-of-the-white-robes': {
+    grantsSpells: { fromSchool: ['abjuration', 'divination'], count: 1, minLevel: 2, maxLevel: 2, usesPerLongRest: 1 },
+    notes: [
+      "Protective Magic: a 2nd-level Abjuration or Divination spell, once per long rest without a slot (or with your slots).",
+      "Protective Ward (reaction, spend a slot): when you or a creature within 30 ft takes damage, reduce it by that many d6 (the slot's level) + your spellcasting ability modifier.",
+    ],
+  },
+
+  'divinely-favored': {
+    grantedSpells: [{ slug: 'augury', name: 'Augury', level: 2, usesPerLongRest: 1 }],
+    choice: {
+      label: 'Alignment',
+      options: [
+        { key: 'good', name: 'Good', summary: 'A cleric cantrip and a 1st-level cleric spell',
+          grantsSpells: { cantripsFromList: 'cleric', cantripsCount: 1, fromList: 'cleric', count: 1, maxLevel: 1, usesPerLongRest: 1 } },
+        { key: 'neutral', name: 'Neutral', summary: 'A cleric cantrip and a 1st-level druid spell',
+          grantsSpells: { cantripsFromList: 'cleric', cantripsCount: 1, fromList: 'druid', count: 1, maxLevel: 1, usesPerLongRest: 1 } },
+        { key: 'evil', name: 'Evil', summary: 'A cleric cantrip and a 1st-level warlock spell',
+          grantsSpells: { cantripsFromList: 'cleric', cantripsCount: 1, fromList: 'warlock', count: 1, maxLevel: 1, usesPerLongRest: 1 } },
+      ],
+    },
+    notes: [
+      "Cast the 1st-level spell and Augury once per long rest each without a slot, or with your slots.",
+      "Your spellcasting ability for these spells is INT, WIS or CHA (chosen when you take the feat); a holy symbol can be your spellcasting focus for spells using it.",
+    ],
+  },
+
+  'squire-of-solamnia': {
+    uses: [{ key: 'precise-strike', name: 'Precise Strike', max: 'pb', recharge: 'long' }],
+    notes: [
+      "Mount Up: mounting or dismounting costs only 5 ft of movement.",
+      "Precise Strike (once per turn): give a weapon attack roll advantage; if it hits, add 1d8 to the damage. A use is spent only on a hit (PB/LR).",
+    ],
+  },
+
+  'knight-of-the-crown': {
+    abilityScoreIncrease: { choose: 1, from: ['str', 'dex', 'con'], max: 20 },
+    uses: [{ key: 'commanding-rally', name: 'Commanding Rally', max: 'pb', recharge: 'long' }],
+    notes: [
+      "Commanding Rally (bonus action, PB/LR): an ally within 30 ft who can see or hear you makes one weapon attack with its reaction, adding 1d8 to the damage if it hits.",
+    ],
+  },
+
+  'knight-of-the-rose': {
+    abilityScoreIncrease: { choose: 1, from: ['con', 'wis', 'cha'], max: 20 },
+    uses: [{ key: 'bolstering-rally', name: 'Bolstering Rally', max: 'pb', recharge: 'long' }],
+    notes: [
+      "Bolstering Rally (bonus action, PB/LR): a creature within 30 ft (you included) gains 1d8 + PB + the increased ability's modifier temporary hit points.",
+    ],
+  },
+
+  'knight-of-the-sword': {
+    abilityScoreIncrease: { choose: 1, from: ['int', 'wis', 'cha'], max: 20 },
+    uses: [{ key: 'demoralizing-strike', name: 'Demoralizing Strike', max: 'pb', recharge: 'long' }],
+    notes: [
+      "Demoralizing Strike (once per turn, PB/LR): when you hit with a weapon attack, the target makes a WIS save (DC 8 + PB + the increased ability's modifier) or is frightened of you until the end of your next turn; on a success it has disadvantage on its next attack roll.",
+    ],
+  },
+
+  // ── Bigby Presents: Glory of the Giants ───────────────────────────────────
+
+  'strike-of-the-giants': {
+    uses: [{ key: 'giants-strike', name: 'Strike of the Giants', max: 'pb', recharge: 'long' }],
+    choice: {
+      label: 'Strike',
+      options: [
+        { key: 'cloud', name: 'Cloud Strike', summary: '+1d4 thunder; you turn invisible to it',
+          notes: ["Cloud Strike: +1d4 thunder damage; on a failed WIS save you're invisible to the target until the start of your next turn, or until you attack or cast a spell."] },
+        { key: 'fire', name: 'Fire Strike', summary: '+1d10 fire',
+          notes: ['Fire Strike: +1d10 fire damage.'] },
+        { key: 'frost', name: 'Frost Strike', summary: '+1d6 cold; its speed drops to 0',
+          notes: ["Frost Strike: +1d6 cold damage; on a failed CON save the target's speed is 0 until the start of your next turn."] },
+        { key: 'hill', name: 'Hill Strike', summary: "+1d6 of the weapon's type; knocked prone",
+          notes: ["Hill Strike: +1d6 damage of the weapon's type; on a failed STR save the target is knocked prone."] },
+        { key: 'stone', name: 'Stone Strike', summary: '+1d6 force; pushed 10 ft',
+          notes: ['Stone Strike: +1d6 force damage; on a failed STR save the target is pushed 10 ft away from you.'] },
+        { key: 'storm', name: 'Storm Strike', summary: '+1d6 lightning; disadvantage on its attacks',
+          notes: ['Storm Strike: +1d6 lightning damage; on a failed CON save the target has disadvantage on attack rolls until the start of your next turn.'] },
+      ],
+    },
+    notes: [
+      "Once per turn, when you hit with a melee weapon attack or a thrown weapon (PB/LR). Save DC 8 + PB + your STR or CON modifier.",
+    ],
+  },
+
+  'ember-of-the-fire-giant': {
+    abilityScoreIncrease: { choose: 1, from: ['str', 'con', 'wis'], max: 20 },
+    resistances: ['fire'],
+    uses: [{ key: 'searing-ignition', name: 'Searing Ignition', max: 'pb', recharge: 'long' }],
+    notes: [
+      "Born of Flame: resistance to fire damage.",
+      "Searing Ignition (replaces an attack, once per turn, PB/LR): creatures you choose within 15 ft make a DEX save (DC 8 + PB + the increased ability's modifier): 1d8 + PB fire damage and blinded until the start of your next turn, or half damage on a success.",
+    ],
+  },
+
+  'fury-of-the-frost-giant': {
+    abilityScoreIncrease: { choose: 1, from: ['str', 'con', 'wis'], max: 20 },
+    resistances: ['cold'],
+    uses: [{ key: 'frigid-retaliation', name: 'Frigid Retaliation', max: 'pb', recharge: 'long' }],
+    notes: [
+      "Born of Ice: resistance to cold damage.",
+      "Frigid Retaliation (reaction, PB/LR): when a creature within 30 ft hits and damages you, it makes a CON save (DC 8 + PB + the increased ability's modifier) or takes 1d8 + PB cold damage and its speed is 0 until the end of its next turn.",
+    ],
+  },
+
+  'guile-of-the-cloud-giant': {
+    abilityScoreIncrease: { choose: 1, from: ['str', 'con', 'cha'], max: 20 },
+    uses: [{ key: 'cloudy-escape', name: 'Cloudy Escape', max: 'pb', recharge: 'long' }],
+    notes: [
+      "Cloudy Escape (reaction, PB/LR): when a creature hits you with an attack roll, you have resistance to its damage, then teleport up to 30 ft to a space you can see.",
+    ],
+  },
+
+  'keenness-of-the-stone-giant': {
+    abilityScoreIncrease: { choose: 1, from: ['str', 'con', 'wis'], max: 20 },
+    uses: [{ key: 'stone-throw', name: 'Stone Throw', max: 'pb', recharge: 'long' }],
+    notes: [
+      "Cavernous Sight: darkvision 60 ft (or 60 ft more if you already have it).",
+      "Stone Throw (bonus action, PB/LR): a ranged spell attack (60 ft, the increased ability) with a rock: 1d10 force damage, and a STR save (DC 8 + PB + that modifier) or it's knocked prone.",
+    ],
+  },
+
+  'soul-of-the-storm-giant': {
+    abilityScoreIncrease: { choose: 1, from: ['str', 'wis', 'cha'], max: 20 },
+    uses: [{ key: 'maelstrom-aura', name: 'Maelstrom Aura', max: 'pb', recharge: 'long' }],
+    notes: [
+      "Maelstrom Aura (bonus action, PB/LR, until the start of your next turn): a 10-ft aura; you have resistance to lightning and thunder damage and attacks against you have disadvantage; a creature starting its turn in it makes a STR save (DC 8 + PB + the increased ability's modifier) or its speed is halved.",
+    ],
+  },
+
+  'vigor-of-the-hill-giant': {
+    abilityScoreIncrease: { choose: 1, from: ['str', 'con', 'wis'], max: 20 },
+    notes: [
+      "Bulwark (reaction): when an effect would move you 5 ft or more or knock you prone, you aren't moved and don't fall prone.",
+      "Iron Stomach: when you eat during a short rest and spend Hit Dice, regain extra hit points equal to your CON modifier + PB.",
+    ],
+  },
+
+  'rune-shaper': {
+    grantedSpells: [{ slug: 'comprehend-languages', name: 'Comprehend Languages', level: 1, usesPerLongRest: 1 }],
+    notes: [
+      "Comprehend Languages once per long rest without a slot, or with your slots.",
+      "Rune Magic: you know runes equal to half your PB (rounded down). After a long rest, inscribe each on an object; while you carry it you know its spell, can cast it with your slots, and once per long rest without a slot or material components.",
+      "Runes: Cloud (Fog Cloud), Death (Inflict Wounds), Dragon (Chromatic Orb), Enemy (Disguise Self), Fire (Burning Hands), Friend (Speak with Animals), Frost (Armor of Agathys), Hill (Goodberry), Journey (Longstrider), King (Command), Mountain (Entangle), Stone (Sanctuary), Storm (Thunderwave).",
+      "Your spellcasting ability for these spells is INT, WIS or CHA (chosen when you take the feat). Each level you can swap one rune.",
+    ],
+  },
+
+  // ── Planescape: Adventures in the Multiverse ──────────────────────────────
+
+  'scion-of-the-outer-planes': {
+    choice: {
+      label: 'Plane',
+      options: [
+        { key: 'chaotic', name: 'Chaotic Outer Plane', summary: 'Poison resistance, Minor Illusion',
+          resistances: ['poison'], grantedCantrips: [{ slug: 'minor-illusion', name: 'Minor Illusion', level: 0 }] },
+        { key: 'evil', name: 'Evil Outer Plane', summary: 'Necrotic resistance, Chill Touch',
+          resistances: ['necrotic'], grantedCantrips: [{ slug: 'chill-touch', name: 'Chill Touch', level: 0 }] },
+        { key: 'good', name: 'Good Outer Plane', summary: 'Radiant resistance, Sacred Flame',
+          resistances: ['radiant'], grantedCantrips: [{ slug: 'sacred-flame', name: 'Sacred Flame', level: 0 }] },
+        { key: 'lawful', name: 'Lawful Outer Plane', summary: 'Force resistance, Guidance',
+          resistances: ['force'], grantedCantrips: [{ slug: 'guidance', name: 'Guidance', level: 0 }] },
+        { key: 'outlands', name: 'The Outlands', summary: 'Psychic resistance, Mage Hand',
+          resistances: ['psychic'], grantedCantrips: [{ slug: 'mage-hand', name: 'Mage Hand', level: 0 }] },
+      ],
+    },
+    notes: [
+      "Cast the cantrip without material components; your spellcasting ability for it is INT, WIS or CHA (chosen when you take the feat).",
+    ],
+  },
+
+  'agent-of-order': {
+    abilityScoreIncrease: { choose: 1, from: ['str', 'dex', 'con', 'int', 'wis', 'cha'], max: 20 },
+    uses: [{ key: 'stasis-strike', name: 'Stasis Strike', max: 'pb', recharge: 'long' }],
+    notes: [
+      "Stasis Strike (once per turn, PB/LR): when you damage a creature within 60 ft, deal an extra 1d8 force damage; it makes a WIS save (DC 8 + PB + your Scion spellcasting modifier) or is restrained until the start of your next turn.",
+    ],
+  },
+
+  'baleful-scion': {
+    abilityScoreIncrease: { choose: 1, from: ['str', 'dex', 'con', 'int', 'wis', 'cha'], max: 20 },
+    uses: [{ key: 'grasp-of-avarice', name: 'Grasp of Avarice', max: 'pb', recharge: 'long' }],
+    notes: [
+      "Grasp of Avarice (once per turn, PB/LR): when you damage a creature within 60 ft, deal an extra 1d6 + PB necrotic damage and regain that many hit points.",
+    ],
+  },
+
+  'cohort-of-chaos': {
+    abilityScoreIncrease: { choose: 1, from: ['str', 'dex', 'con', 'int', 'wis', 'cha'], max: 20 },
+    notes: [
+      "Chaotic Flare: when you roll a 1 or a 20 on an attack roll or saving throw, roll a d4 (lasts until the end of your next turn; one at a time): 1 Battle Fury (a creature you see has advantage on attacks, disadvantage on checks), 2 Disruption Field (1d8 force to creatures starting within 5 ft), 3 Unbound (teleport with your movement), 4 Wailing Winds (disadvantage on WIS saves within 15 ft).",
+    ],
+  },
+
+  'outlands-envoy': {
+    abilityScoreIncrease: { choose: 1, from: ['str', 'dex', 'con', 'int', 'wis', 'cha'], max: 20 },
+    grantedSpells: [
+      { slug: 'misty-step', name: 'Misty Step', level: 2, usesPerLongRest: 1 },
+      { slug: 'tongues', name: 'Tongues', level: 3, usesPerLongRest: 1 },
+    ],
+    notes: [
+      "Crossroads Emissary: Misty Step and Tongues (no material component) once each per long rest without a slot, or with your slots, using your Scion spellcasting ability.",
+    ],
+  },
+
+  'planar-wanderer': {
+    notes: [
+      "Planar Adaptation: after each long rest, resistance to acid, cold or fire (your choice) until your next long rest.",
+      "Portal Cracker (action): open or close a portal within 5 ft for 1 hour with a DC 20 INT (Arcana) check; on a failure take 3d8 psychic and can't try that portal again until a long rest.",
+      "Portal Sense: you know the direction to the last portal you used; as an action (1/LR) sense portals within 30 ft.",
+    ],
+  },
+
+  'righteous-heritor': {
+    abilityScoreIncrease: { choose: 1, from: ['str', 'dex', 'con', 'int', 'wis', 'cha'], max: 20 },
+    uses: [{ key: 'soothe-pain', name: 'Soothe Pain', max: 'pb', recharge: 'long' }],
+    notes: [
+      "Soothe Pain (reaction, PB/LR): when you or a creature within 30 ft takes damage, reduce it by 1d10 + PB.",
+    ],
+  },
+
+  // ── The Book of Many Things ───────────────────────────────────────────────
+
+  'cartomancer': {
+    grantedCantrips: [{ slug: 'prestidigitation', name: 'Prestidigitation', level: 0 }],
+    uses: [{ key: 'hidden-ace', name: 'Hidden Ace', max: 1, recharge: 'long' }],
+    notes: [
+      "A card deck can be your spellcasting focus. Card Tricks: Prestidigitation, its components hidden as conversation and card handling.",
+      "Hidden Ace: after a long rest, imbue a card with a spell from your class list (casting time 1 action, a level you have slots for) for 8 hours; flourish it as a bonus action to cast it.",
     ],
   },
 }

@@ -95,14 +95,19 @@ export function StatsTab() {
               </tr>
             </thead>
             <tbody className="divide-y divide-parchment-100">
-              {attackRows.map(row => row.breath ? (
-                <tr key={row.key} className={row.breath.used ? 'opacity-50' : ''}>
+              {attackRows.map(row => row.breath ? (() => {
+                // Once per short rest, or a Fizban's dragonborn's proficiency bonus uses per long rest
+                const { used, max } = row.breath
+                const left = Math.max(0, max - used)
+                const setUsed = (n: number) => patch({ classResources: { ...char.classResources, 'breath-weapon-used': n } })
+                return (
+                <tr key={row.key} className={left === 0 ? 'opacity-50' : ''}>
                   <td className="py-1.5 pr-4">
                     <div className="flex items-center gap-1.5">
                       <span className="font-medium">{row.name}</span>
-                      {row.breath.used
+                      {left === 0
                         ? <span className="text-[10px] bg-parchment-100 text-parchment-400 rounded px-1.5 py-0.5">Used</span>
-                        : <span className="text-[10px] bg-green-100 text-green-700 rounded px-1.5 py-0.5">Ready</span>}
+                        : <span className="text-[10px] bg-green-100 text-green-700 rounded px-1.5 py-0.5">{max > 1 ? `${left}/${max} left` : 'Ready'}</span>}
                     </div>
                   </td>
                   <td className="py-1.5 pr-4 text-parchment-500">{row.toHit}</td>
@@ -110,15 +115,25 @@ export function StatsTab() {
                   <td className="py-1.5">
                     <div className="flex items-center gap-2">
                       <span className="text-parchment-500">{row.notes}</span>
-                      <button type="button"
-                        className={`text-[10px] rounded px-1.5 py-0.5 border transition-colors ${row.breath.used ? 'border-green-300 text-green-600 hover:bg-green-50' : 'border-parchment-200 text-parchment-500 hover:border-parchment-400'}`}
-                        onClick={() => patch({ classResources: { ...char.classResources, 'breath-weapon-used': row.breath!.used ? 0 : 1 } })}>
-                        {row.breath.used ? 'Restore' : 'Mark Used'}
-                      </button>
+                      {left > 0 && (
+                        <button type="button"
+                          className="text-[10px] rounded px-1.5 py-0.5 border transition-colors border-parchment-200 text-parchment-500 hover:border-parchment-400"
+                          onClick={() => setUsed(used + 1)}>
+                          Mark Used
+                        </button>
+                      )}
+                      {used > 0 && (
+                        <button type="button"
+                          className="text-[10px] rounded px-1.5 py-0.5 border transition-colors border-green-300 text-green-600 hover:bg-green-50"
+                          onClick={() => setUsed(Math.max(0, used - 1))}>
+                          Restore
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
-              ) : (
+                )
+              })() : (
                 <tr key={row.key} className={row.tone === 'attuned' ? 'bg-indigo-50' : row.tone === 'unproficient' ? 'bg-red-50' : ''}>
                   <td className="py-1.5 pr-4 font-medium">{row.name}</td>
                   <td className="py-1.5 pr-4 font-semibold tabular-nums">

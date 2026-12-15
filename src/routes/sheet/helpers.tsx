@@ -8,6 +8,8 @@ import { languageChoicePlaceholder, splitRaceLanguages } from '../../data/raceDa
 import { sumFeatBonuses } from '../../character/featBonuses'
 import { itemIsActive } from '../../character/itemBonuses'
 import { armorKindsOf, type ArmorKind } from '../../character/proficiencies'
+import { characterRace } from '../../character/race'
+import { characterBackground } from '../../character/background'
 import type { WeaponStats, ArmorStats, ItemDef, SpellDef } from '../../content/loaders'
 
 // ── Weapon / armor resolution ─────────────────────────────────────────────
@@ -114,10 +116,10 @@ export function missingProficiencies(char: Character, content: ReturnType<typeof
     if (weapons.length) updates.weaponProficiencies = [...new Set(weapons)]
   }
   if (char.languages.length === 0) {
-    const raceDef = content.races.find(r => r.slug === char.raceSlug)
+    const raceDef = characterRace(content.races, char)
     const race = splitRaceLanguages(raceDef?.grantedLanguages)
     race.choices += raceDef?.subraces?.find(sr => sr.slug === char.subraceSlug)?.extraLanguages ?? 0
-    const bgChoices = content.backgrounds.find(b => b.slug === char.backgroundSlug)?.languages ?? 0
+    const bgChoices = characterBackground(content.backgrounds, char)?.languages ?? 0
     const hasClass = (slug: string) => char.classes.some(c => c.classSlug === slug)
     const secret = [...(hasClass('druid') ? ['Druidic'] : []), ...(hasClass('rogue') ? ["Thieves' Cant"] : [])]
     const toPick = languageChoicePlaceholder(race.choices + bgChoices)
@@ -332,7 +334,7 @@ export function deriveSkillSources(
   }
 
   // Background
-  content.backgrounds.find(b => b.slug === char.backgroundSlug)
+  characterBackground(content.backgrounds, char)
     ?.skillProficiencies.forEach(s => { addProf(s, { label: 'BG', kind: 'bg' }); autoProfs.add(toSlug(s)) })
 
   // Race

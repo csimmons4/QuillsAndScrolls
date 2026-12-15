@@ -1,6 +1,6 @@
 import { Character } from '../../character/model'
 import { abilityModFor, formatMod, spellSaveDC, spellAttackBonus, spellcastingAbilityFor } from '../../character/derive'
-import { CASTER_TYPE, effectiveCasterLevel, spellProgression, cantripsKnownAt, maxSpellLevelAt, MYSTIC_ARCANUM_LEVELS, mysticArcanumKey, mysticArcanumEntry } from '../../data/classData'
+import { CASTER_TYPE, effectiveCasterLevel, spellProgression, cantripsKnownAt, maxSpellLevelAt, MYSTIC_ARCANUM_LEVELS, mysticArcanumKey, mysticArcanumEntry, subclassExpandedSpells } from '../../data/classData'
 import { cleanHigherLevels, levelLine, parseMaterial } from '../../components/SpellStatBlock'
 import { cantripDiceAtLevel } from '../../data/spellMeta'
 import { HourglassIcon, TargetIcon, ClockIcon, FlaskIcon, BookIcon } from '../../components/SheetIcons'
@@ -8,6 +8,7 @@ import type { SpellDef } from '../../content/loaders'
 import { ABILITY_FULL, DAMAGE_TYPE_STYLE, SPELL_ROLE_STYLE, spellRole, spellHealing, computeUpcastDamage, parseUpcastScaling } from './helpers'
 import { SpellRoleIcon } from '../../components/SpellRoleIcon'
 import { useSheet } from './SheetContext'
+import { originExpandedSpells } from '../../character/race'
 
 /** The Spells tab: spellcasting header, spells by level with the spell card panel, and the library */
 export function SpellsTab() {
@@ -44,7 +45,24 @@ export function SpellsTab() {
     multiclassMaxes,
     wildShapeForm,
     spellClassSlug,
+    raceDef,
   } = useSheet()
+
+  /** What gave a spell the class didn't teach: a feat, Strixhaven, or the race (High Elf, a half-elf's heritage) */
+  const grantSource = (grantedBy: string) => {
+    if (grantedBy.startsWith('feat:')) return content.feats.find(f => f.slug === grantedBy.slice(5))?.name ?? 'a feat'
+    if (grantedBy === 'strixhaven') return 'Strixhaven Initiate'
+    if (grantedBy === 'style:druidic-warrior') return 'Druidic Warrior'
+    if (grantedBy === 'style:blessed-warrior') return 'Blessed Warrior'
+    const slug = grantedBy.replace(/^race:/, '')
+    for (const r of content.races) {
+      if (r.slug === slug) return r.name
+      const sub = r.subraces?.find(sr => sr.slug === slug)
+      if (sub) return sub.name
+    }
+    return 'your race'
+  }
+
   return (
     <div className="space-y-4">
       {spellClassSlug ? (() => {
@@ -84,8 +102,14 @@ export function SpellsTab() {
         const maxSlotLevel = maxSpellLevelAt(primarySlug, classLevel,
           content.classes.find(c => c.slug === primarySlug)?.spellSlotTable, primaryClass?.subclassSlug)
         const knownSlugs = new Set(char.spells.map(s => s.spellSlug))
+        // A dragonmark's Spells of the Mark and a guild's or college's spells join the class's list
+        // (and a warlock patron's Expanded Spell List)
+        const originSpells = new Set([
+          ...originExpandedSpells(raceDef, char.subraceSlug, content.backgrounds.find(b => b.slug === char.backgroundSlug)),
+          ...subclassExpandedSpells(primarySlug, primaryClass?.subclassSlug),
+        ])
         const availableSpells = content.spells
-          .filter(s => matchesClassFn(s.classes))
+          .filter(s => matchesClassFn(s.classes) || originSpells.has(s.slug))
           .filter(s => !knownSlugs.has(s.slug))
           .filter(s => s.level === 0 || s.level <= Math.max(maxSlotLevel, 1))
         // Spells ready to cast: prepared ones, every cantrip, and everything a known caster
@@ -212,9 +236,7 @@ export function SpellsTab() {
           const def = content.spells.find(d => d.slug === s.spellSlug)
           const lvl = def?.level ?? 0
           const dice = def?.damage ? (lvl === 0 ? cantripDiceAtLevel(def.slug, level, def.damage.dice) ?? def.damage.dice : def.damage.dice) : undefined
-          const source = !s.grantedBy ? undefined
-            : s.grantedBy.startsWith('feat:') ? content.feats.find(f => f.slug === s.grantedBy!.slice(5))?.name ?? 'a feat'
-            : s.grantedBy === 'strixhaven' ? 'Strixhaven Initiate' : 'High Elf'
+          const source = s.grantedBy ? grantSource(s.grantedBy) : undefined
           const uses = s.usesPerLongRest && s.freeUseKey
             ? { usesMax: s.usesPerLongRest, usesLeft: Math.max(0, s.usesPerLongRest - (char.freeSpellUses?.[s.freeUseKey] ?? 0)), useKey: s.freeUseKey }
             : {}
@@ -1037,9 +1059,58 @@ export function SpellsTab() {
 
           </>
         )
-      })() : (
-        <p className="text-parchment-400">This character doesn't have a spellcasting class.</p>
-      )}
+      })() : (() => {
+        // No spellcasting class, but a race or feat can still give spells (a tiefling fighter's
+        // Hellish Rebuke, a half-elf's Drow Magic or High Elf cantrip)
+        const ordinals = ['Cantrip', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th']
+        const granted = [
+          ...char.spells.filter(s => s.grantedBy || s.freeUseKey).map(s => ({
+            key: `entry:${s.spellSlug}`, slug: s.spellSlug, name: s.name, source: s.grantedBy ? grantSource(s.grantedBy) : 'a feature',
+            usesMax: s.freeUseKey ? s.usesPerLongRest : undefined, useKey: s.freeUseKey, castLevel: undefined as number | undefined,
+          })),
+          ...freeSpells.filter(f => !f.alwaysPrepared).map(f => ({
+            key: f.key, slug: f.slug, name: f.name, source: f.source,
+            usesMax: f.usesPerLongRest, useKey: f.usesPerLongRest !== undefined ? f.key : undefined, castLevel: f.castLevel,
+          })),
+        ]
+        if (granted.length === 0) return <p className="text-parchment-400">This character doesn't have a spellcasting class.</p>
+        return (
+          <div className="card">
+            <h2 className="section-header">Racial &amp; Granted Spells</h2>
+            <p className="text-xs text-parchment-500 mb-2">No spellcasting class, but these come from your race or feats.</p>
+            <div className="divide-y divide-parchment-100">
+              {granted.map(g => {
+                const lvl = content.spells.find(d => d.slug === g.slug)?.level ?? 0
+                const spent = g.useKey ? char.freeSpellUses?.[g.useKey] ?? 0 : 0
+                const left = g.usesMax !== undefined ? Math.max(0, g.usesMax - spent) : undefined
+                return (
+                  <div key={g.key} data-spell-key={g.key} className="py-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="font-medium">{g.name}</span>
+                    <span className="text-xs text-parchment-500">
+                      {lvl ? `${ordinals[lvl]} level` : 'Cantrip'}{g.castLevel ? `, cast at ${ordinals[g.castLevel]} level` : ''} · {g.source}
+                    </span>
+                    <span className="ml-auto flex gap-1.5">
+                      {g.useKey && g.usesMax !== undefined && left !== undefined ? (
+                        <>
+                          <button type="button" disabled={left === 0}
+                            onClick={() => patch({ freeSpellUses: { ...char.freeSpellUses, [g.useKey!]: spent + 1 } })}
+                            className={`px-3 py-1 rounded-full border text-xs font-semibold transition-colors ${left === 0 ? 'opacity-40 cursor-not-allowed border-parchment-200 text-parchment-400' : 'bg-indigo-50 border-indigo-300 text-indigo-700 hover:bg-indigo-100'}`}
+                          >Cast free · {left}/{g.usesMax}</button>
+                          {spent > 0 && (
+                            <button type="button" onClick={() => patch({ freeSpellUses: { ...char.freeSpellUses, [g.useKey!]: Math.max(0, spent - 1) } })}
+                              className="px-2.5 py-1 rounded-full border text-xs text-parchment-500 hover:text-indigo-600 border-parchment-200 hover:border-indigo-300 transition-colors"
+                            >Restore</button>
+                          )}
+                        </>
+                      ) : <span className="text-xs text-parchment-400">at will</span>}
+                    </span>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )
+      })()}
     </div>
   )
 }

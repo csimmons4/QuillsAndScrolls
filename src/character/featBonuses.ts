@@ -1,4 +1,7 @@
 import type { FeatDef, FeatSpell } from '../content/loaders'
+import type { Character } from './model'
+import { profBonus, type ClassResource } from './derive'
+import { FEAT_CHOICE_KEY, withFeatClassChoice } from './grants'
 
 export interface FeatBonuses {
   initiativeBonus: number
@@ -19,7 +22,37 @@ export interface FeatBonuses {
 
 /** Aggregate passive mechanical bonuses from a character's feats. Feats come
  *  pre-merged from `useContent().feats` so the overlay has already been applied. */
-export function sumFeatBonuses(featSlugs: string[], feats: FeatDef[]): FeatBonuses {
+/** The option picked for each choice feat (feat slug → option key) */
+export function featChoicesOf(char: Pick<Character, 'featuresChosen'>): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const f of char.featuresChosen) {
+    if (f.key.startsWith(FEAT_CHOICE_KEY) && typeof f.value === 'string') out[f.key.slice(FEAT_CHOICE_KEY.length)] = f.value
+  }
+  return out
+}
+
+/** A feat as it applies to this character: with the option they picked, if it has one */
+export function featWithChoice(feat: FeatDef, choices: Record<string, string>): FeatDef {
+  return feat.choice && choices[feat.slug] ? withFeatClassChoice(feat, choices[feat.slug]) : feat
+}
+
+/** The limited uses a character's feats give, tracked like class resources (classSlug `feat`) */
+export function featResources(char: Character, featSlugs: string[], feats: FeatDef[]): ClassResource[] {
+  const choices = featChoicesOf(char)
+  const pb = profBonus(char)
+  const out: ClassResource[] = []
+  for (const slug of new Set(featSlugs)) {
+    const f = feats.find(x => x.slug === slug)
+    if (!f) continue
+    for (const u of featWithChoice(f, choices).uses ?? []) {
+      const max = u.max === 'pb' ? pb : u.max
+      out.push({ key: `feat:${u.key}`, name: u.name, current: Math.min(max, char.classResources?.[`feat:${u.key}`] ?? max), max, recharge: u.recharge, classSlug: 'feat' })
+    }
+  }
+  return out
+}
+
+export function sumFeatBonuses(featSlugs: string[], feats: FeatDef[], choices: Record<string, string> = {}): FeatBonuses {
   const out: FeatBonuses = {
     initiativeBonus: 0, speedBonus: 0, passivePerceptionBonus: 0,
     passiveInvestigationBonus: 0, hpBonusPerLevel: 0, naturalArmorBase: 0,
@@ -31,8 +64,9 @@ export function sumFeatBonuses(featSlugs: string[], feats: FeatDef[]): FeatBonus
   }
   const bySlug = new Map(feats.map(f => [f.slug, f] as const))
   for (const slug of featSlugs) {
-    const f = bySlug.get(slug)
-    if (!f) continue
+    const def = bySlug.get(slug)
+    if (!def) continue
+    const f = featWithChoice(def, choices)
     out.initiativeBonus += f.initiativeBonus ?? 0
     out.speedBonus += f.speedBonus ?? 0
     out.passivePerceptionBonus += f.passivePerceptionBonus ?? 0

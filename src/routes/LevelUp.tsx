@@ -4,6 +4,7 @@ import { listCharactersFromDisk, saveCharacterToDisk, takeSnapshot } from '../st
 import { useContent } from '../content/ContentProvider'
 import { applyLevelUp, LevelUpChoices, asiLevelsForClass, shiftBaselines } from '../character/levelUp'
 import { totalLevel, profBonus, hpMax } from '../character/derive'
+import { characterRace, originExpandedSpells } from '../character/race'
 import { sumFeatBonuses } from '../character/featBonuses'
 import { MUSICAL_INSTRUMENTS } from '../character/proficiencies'
 import { ABILITIES, Character, SKILLS, SKILL_LABELS } from '../character/model'
@@ -15,12 +16,12 @@ import {
   TOTEM_ANIMALS, TOTEM_TIER_LEVELS, STORM_AURA_OPTIONS, FOUR_ELEMENTS_DISCIPLINES,
   spellcastingClasses, multiclassSpellSlotsMax,
   spellProgression, cantripsKnownAt, maxSpellLevelAt, hasMagicalSecretsAt, FAVORED_ENEMY_TYPES, FAVORED_TERRAINS,
-  MYSTIC_ARCANUM_LEVELS, mysticArcanumKey, mysticArcanumEntry,
+  MYSTIC_ARCANUM_LEVELS, mysticArcanumKey, mysticArcanumEntry, subclassExpandedSpells, optionalFeaturesTaken,
 } from '../data/classData'
 import { FeatPicker } from '../components/FeatPicker'
 import { FeatGrantsBlock } from '../components/FeatGrantsBlock'
 import { InlinePicker } from '../components/InlinePicker'
-import { resolveFeatGrants, applyGrantPicks, withFeatClassChoice, applyFeatAbilityIncrease, featAbilityPick } from '../character/grants'
+import { resolveFeatGrants, applyGrantPicks, withFeatClassChoice, applyFeatAbilityIncrease, featAbilityPick, FEAT_CHOICE_KEY } from '../character/grants'
 import { FeatAbilityPicker } from '../components/FeatAbilityPicker'
 import { NumberInput } from '../components/NumberInput'
 
@@ -271,6 +272,12 @@ export default function LevelUp() {
   // Spellcasting for this class at its new level (Eldritch Knight / Arcane Trickster cast through
   // their subclass, from the wizard list)
   const progression = spellProgression(selectedClass, effectiveSubclassSlug)
+  // A dragonmark's Spells of the Mark and a guild's or college's spells join the class's list
+  // (and a warlock patron's Expanded Spell List)
+  const originSpells = new Set([
+    ...originExpandedSpells(characterRace(content.races, char), char.subraceSlug, content.backgrounds.find(b => b.slug === char.backgroundSlug)),
+    ...subclassExpandedSpells(selectedClass, effectiveSubclassSlug),
+  ])
   const castsAtNextLevel = !!progression && nextLevel >= progression.startLevel
   const spellLevelOf = (slug: string) => content.spells.find(d => d.slug === slug)?.level ?? 0
   // Spells this class taught: a feat's or race's spell tagged with the class doesn't count or swap
@@ -298,7 +305,7 @@ export default function LevelUp() {
   const arcanumLevel = selectedClass === 'warlock' ? MYSTIC_ARCANUM_LEVELS[nextLevel] : undefined
   const needsArcanum = !!arcanumLevel && !char.spells.some(s => s.freeUseKey === mysticArcanumKey(arcanumLevel))
   const arcanumOptions = needsArcanum
-    ? content.spells.filter(s => s.level === arcanumLevel && (s.classLists ?? []).includes('warlock')).sort((a, b) => a.name.localeCompare(b.name))
+    ? content.spells.filter(s => s.level === arcanumLevel && ((s.classLists ?? []).includes('warlock') || originSpells.has(s.slug))).sort((a, b) => a.name.localeCompare(b.name))
     : []
 
   // Eldritch Invocations (Warlock)
@@ -374,8 +381,10 @@ export default function LevelUp() {
   const rangerFavoredEnemyLevels = [1, 6, 14]
   const rangerTerrainLevels = [1, 6, 10]
   const alreadyFavored = (prefix: string) => char.featuresChosen.filter(f => f.key.startsWith(prefix)).map(f => String(f.value))
-  const needsFavoredEnemy = selectedClass === 'ranger' && rangerFavoredEnemyLevels.includes(nextLevel)
-  const needsFavoredTerrain = selectedClass === 'ranger' && rangerTerrainLevels.includes(nextLevel)
+  // Not when Tasha's Favored Foe or Deft Explorer replaced them
+  const rangerOptional = optionalFeaturesTaken(char)
+  const needsFavoredEnemy = selectedClass === 'ranger' && rangerFavoredEnemyLevels.includes(nextLevel) && !rangerOptional.has('ranger:favored-foe')
+  const needsFavoredTerrain = selectedClass === 'ranger' && rangerTerrainLevels.includes(nextLevel) && !rangerOptional.has('ranger:deft-explorer')
 
   // Fighting Style (Fighter L1, Paladin L2, Ranger L2)
   const FIGHTING_STYLE_LEVEL: Record<string, number> = { fighter: 1, paladin: 2, ranger: 2 }
@@ -586,6 +595,8 @@ export default function LevelUp() {
         }
         updated = { ...updated, spells: patch.spells, freeSpellUses: patch.freeSpellUses }
         updated = { ...updated, ...applyFeatAbilityIncrease(updated, featDef, featAbility) }
+        // The option a choice feat was taken with (Scion of the Outer Planes' plane)
+        if (featDef.choice && featClass) updated = { ...updated, featuresChosen: [...updated.featuresChosen, { key: `${FEAT_CHOICE_KEY}${featDef.slug}`, value: featClass }] }
       }
     }
 
@@ -652,6 +663,7 @@ export default function LevelUp() {
     !useAverage && hpRoll === null ? { msg: 'Enter your hit point roll.', step: 'Hit Points' } : null,
     isAsiLevel && asiChoice === 'feat' && !featDefPicked ? { msg: 'Choose a feat.', step: 'Ability Score Improvement' } : null,
     needsFeatAbility ? { msg: `Choose which ability ${featDefPicked!.name} increases.`, step: 'Ability Score Improvement' } : null,
+    isAsiLevel && asiChoice === 'feat' && featDefPicked?.choice && !featClass ? { msg: `Choose ${featDefPicked.name}'s ${featDefPicked.choice.label.toLowerCase()}.`, step: 'Ability Score Improvement' } : null,
     needsMulticlassSkill && !multiclassSkill ? { msg: 'Choose a multiclass skill.', step: 'Multiclass Skill' } : null,
     needsMulticlassTool && !multiclassTool ? { msg: 'Choose a musical instrument.', step: 'Multiclass Instrument' } : null,
     // These are only offered at this exact level, so they can't be put off
@@ -965,7 +977,7 @@ export default function LevelUp() {
           </p>
           <div className="grid grid-cols-2 gap-1 max-h-60 overflow-y-auto">
             {content.spells
-              .filter(s => s.level === 0 && (s.classLists ?? []).includes(progression?.spellList ?? selectedClass))
+              .filter(s => s.level === 0 && ((s.classLists ?? []).includes(progression?.spellList ?? selectedClass) || originSpells.has(s.slug)))
               .filter(s => !char.spells.find(cs => cs.spellSlug === s.slug))
               .map(s => (
                 <button
@@ -1284,7 +1296,7 @@ export default function LevelUp() {
                 : null
             const available = content.spells
               .filter(s => s.level > 0 && s.level <= maxSpellLevel
-                && ((magicalSecrets && anyClassSpells) || (s.classLists ?? []).includes(progression?.spellList ?? selectedClass)))
+                && ((magicalSecrets && anyClassSpells) || (s.classLists ?? []).includes(progression?.spellList ?? selectedClass) || originSpells.has(s.slug)))
               .filter(s => !char.spells.find(cs => cs.spellSlug === s.slug))
               .filter(s => !schoolFilter || schoolFilter.includes(s.school.toLowerCase()))
             const filtered = newSpellSearch
@@ -1394,6 +1406,7 @@ export default function LevelUp() {
               { slug: 'blade', name: 'Pact of the Blade', desc: 'Summon a pact weapon as an action. You are proficient with it and can use it as a spellcasting focus. Required for many combat-focused invocations.' },
               { slug: 'chain', name: 'Pact of the Chain', desc: 'Learn Find Familiar. Your familiar can take one of 4 special forms (imp, pseudodragon, quasit, sprite). It can attack using its reaction.' },
               { slug: 'tome', name: 'Pact of the Tome', desc: 'Receive a Book of Shadows. Learn 3 cantrips from any class. Required for Book of Ancient Secrets invocation.' },
+              { slug: 'talisman', name: 'Pact of the Talisman', desc: "An amulet: its wearer adds a d4 to a failed ability check (PB times per long rest). Required for the talisman invocations. (Tasha's)" },
             ].map(b => (
               <label key={b.slug} className={`flex items-start gap-3 p-3 rounded border cursor-pointer
                 ${pactBoon === b.slug ? 'border-parchment-500 bg-parchment-50' : 'border-parchment-200 hover:border-parchment-300'}`}>

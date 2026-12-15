@@ -77,7 +77,9 @@ function auditFeats(): { total: number; gaps: Finding[] } {
     const overlay = FEAT_OVERLAY[feat.slug] ?? {}
     const desc = feat.description ?? ''
 
-    if (!overlay.grantsSpells && (FEAT_SPELL_GRANT_RE.test(desc) || FEAT_FROM_LIST_RE.test(desc))) {
+    // A choice feat's spells come from its options (Strixhaven Initiate's college)
+    const optionSpells = overlay.choice?.options.some(o => o.grantsSpells || o.grantedCantrips || o.grantedSpells)
+    if (!overlay.grantsSpells && !optionSpells && (FEAT_SPELL_GRANT_RE.test(desc) || FEAT_FROM_LIST_RE.test(desc))) {
       const fromList = desc.match(FEAT_FROM_LIST_RE)
       const trigger = fromList
         ? `description mentions spell list (\`${fromList[1].toLowerCase()}\`); add \`grantsSpells\``

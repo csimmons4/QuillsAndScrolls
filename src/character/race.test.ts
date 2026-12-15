@@ -1,0 +1,229 @@
+import { describe, it, expect } from 'vitest'
+import { ORIGIN_SWAPS_KEY, applyOriginSwaps, applyRaceVariants, characterRace, fizbanBreath, originExpandedSpells, originSwapEntries, originSwaps, raceVariantGroups, raceVariantPicks } from './race'
+import { RACE_VARIANTS } from '../data/raceVariants'
+import { proficiencySources, profKey } from './proficiencies'
+import { content, makeChar } from '../test/fixtures'
+import type { Character } from './model'
+
+const data = content()
+const char = (raceSlug: string, subraceSlug: string | undefined, picks: Record<string, string> = {}, extra: Partial<Character> = {}) =>
+  makeChar([{ classSlug: 'fighter', level: 5 }], {}, {
+    raceSlug, subraceSlug,
+    featuresChosen: [...Object.entries(picks).map(([key, value]) => ({ key: `race-variant-${key}`, value })), ...(extra.featuresChosen ?? [])],
+  })
+const raceOf = (c: Character) => characterRace(data.races, c)!
+const subraceOf = (c: Character) => raceOf(c).subraces?.find(s => s.slug === c.subraceSlug)
+const spellSlugs = (c: Character) => [...(raceOf(c).grantedSpells ?? []), ...(subraceOf(c)?.grantedSpells ?? [])].map(s => s.slug)
+
+describe('race variants', () => {
+  it('a standard half-elf keeps Skill Versatility (PHB p.39)', () => {
+    const race = raceOf(char('half-elf', undefined))
+    expect(race.bonusSkills).toBe(2)
+    expect(race.traits.some(t => t.startsWith('Skill Versatility'))).toBe(true)
+  })
+
+  it('a half-elf with Drow Magic trades Skill Versatility for the drow spells (SCAG p.116)', () => {
+    const c = char('half-elf', undefined, { 'half-elf': 'drow-magic' })
+    const race = raceOf(c)
+    expect(race.bonusSkills).toBeUndefined()
+    expect(race.traits.some(t => t.startsWith('Skill Versatility'))).toBe(false)
+    expect(race.traits.some(t => t.startsWith('Drow Magic'))).toBe(true)
+    expect(race.grantedSpells?.map(s => [s.slug, s.minLevel ?? 1])).toEqual([['dancing-lights', 1], ['faerie-fire', 3], ['darkness', 5]])
+  })
+
+  it('Fleet of Foot makes a half-elf’s speed 35 ft; Elf Weapon Training lists the weapons as a race grant', () => {
+    expect(raceOf(char('half-elf', undefined, { 'half-elf': 'fleet-of-foot' })).speed).toBe(35)
+    const trained = char('half-elf', undefined, { 'half-elf': 'elf-weapon-training' })
+    expect(raceOf(trained).grantedWeapons).toEqual(['longswords', 'shortswords', 'shortbows', 'longbows'])
+    expect(proficiencySources(trained, data, []).weapons.get(profKey('longswords'))).toEqual(expect.arrayContaining(['Half Elf']))
+  })
+
+  it('a Feral, Winged tiefling has +2 DEX +1 INT, flies 30 ft and loses the Infernal Legacy spells (SCAG p.118)', () => {
+    const c = char('tiefling', 'asmodeus', { 'tiefling-feral': 'feral', 'tiefling-legacy': 'winged' })
+    const race = raceOf(c)
+    expect(race.abilityBonuses).toEqual({ dex: 2, int: 1 })
+    expect(subraceOf(c)?.abilityBonuses).toEqual({})
+    expect(race.extraSpeeds).toEqual([{ mode: 'fly', feet: 30, notInHeavyArmor: true }])
+    expect(spellSlugs(c)).toEqual([])
+    expect([...race.traits, ...subraceOf(c)!.traits].some(t => t.startsWith('Infernal Legacy'))).toBe(false)
+    // Still a tiefling otherwise
+    expect(race.resistances).toEqual(['fire'])
+  })
+
+  it('Hellfire replaces only Hellish Rebuke: Burning Hands as a 2nd-level spell from 3rd level', () => {
+    const c = char('tiefling', 'standard', { 'tiefling-legacy': 'hellfire' })
+    expect(spellSlugs(c).sort()).toEqual(['burning-hands', 'darkness', 'thaumaturgy'])
+    expect(raceOf(c).grantedSpells?.find(s => s.slug === 'burning-hands')).toMatchObject({ minLevel: 3, castLevel: 2, usesPerLongRest: 1 })
+  })
+
+  it('Devil’s Tongue gives Vicious Mockery, Charm Person and Enthrall in place of the legacy', () => {
+    expect(spellSlugs(char('tiefling', 'asmodeus', { 'tiefling-legacy': 'devils-tongue' })).sort()).toEqual(['charm-person', 'enthrall', 'vicious-mockery'])
+  })
+
+  it('the Sword Coast tiefling variants are only for the Asmodeus bloodline', () => {
+    expect(raceVariantGroups('tiefling', 'zariel')).toEqual([])
+    expect(raceVariantGroups('tiefling', 'asmodeus').map(g => g.key)).toEqual(['tiefling-feral', 'tiefling-legacy'])
+    // A pick saved for a bloodline that doesn't offer it changes nothing
+    const c = char('tiefling', 'zariel', { 'tiefling-feral': 'feral', 'tiefling-legacy': 'winged' })
+    expect(raceOf(c).abilityBonuses).toEqual({ cha: 2 })
+    expect(spellSlugs(c)).toEqual(['thaumaturgy', 'searing-smite', 'branding-smite'])
+  })
+
+  it('each tiefling bloodline is +2 CHA from the race and its own +1 (MToF p.21)', () => {
+    const tiefling = data.races.find(r => r.slug === 'tiefling')!
+    const plus = (slug: string) => ({ ...tiefling.abilityBonuses, ...tiefling.subraces!.find(s => s.slug === slug)!.abilityBonuses })
+    expect(plus('asmodeus')).toEqual({ cha: 2, int: 1 })
+    expect(plus('zariel')).toEqual({ cha: 2, str: 1 })
+    expect(plus('fierna')).toEqual({ cha: 2, wis: 1 })
+    expect(plus('levistus')).toEqual({ cha: 2, con: 1 })
+    expect(tiefling.subraces!.find(s => s.slug === 'mephistopheles')!.grantedSpells!.find(s => s.slug === 'flame-blade')!.castLevel).toBe(3)
+  })
+
+  it('a dragonborn resists their ancestry’s damage; a Draconblood or Ravenite doesn’t (EGtW p.168)', () => {
+    const red = { featuresChosen: [{ key: 'dragonborn-ancestry', value: 'red' }] }
+    const standard = char('dragonborn', undefined, {}, red)
+    expect(raceOf(standard).resistances).toEqual(['fire'])
+    const draconblood = char('dragonborn', undefined, { dragonborn: 'draconblood' }, red)
+    expect(raceOf(draconblood).resistances ?? []).toEqual([])
+    expect(raceOf(draconblood).abilityBonuses).toEqual({ int: 2, cha: 1 })
+    expect(raceOf(char('dragonborn', undefined, { dragonborn: 'ravenite' }, red)).abilityBonuses).toEqual({ str: 2, con: 1 })
+  })
+
+  it('a human with a 1st-level feat is a Variant Human from before the pick was saved', () => {
+    const c = makeChar([{ classSlug: 'fighter', level: 1 }], {}, { featuresChosen: [{ key: 'feat-l1', value: 'alert' }] })
+    expect(raceVariantPicks(c)).toEqual({ human: 'variant' })
+    expect(raceOf(c).abilityBonuses).toEqual({})
+  })
+
+  it('a Mark of Finding human trades every human trait for WIS +2, CON +1, darkvision and Goblin (ERLW p.41)', () => {
+    const c = char('human', undefined, { human: 'mark-of-finding' })
+    const race = raceOf(c)
+    expect(race.abilityBonuses).toEqual({ wis: 2, con: 1 })
+    expect(race.grantedLanguages).toEqual(['Common', 'Goblin'])
+    expect(race.traits.some(t => /All Ability Scores|Extra Language/.test(t))).toBe(false)
+    expect(race.traits).toContain('Darkvision 60ft')
+    expect(race.grantedSpells?.map(s => [s.slug, s.minLevel ?? 1])).toEqual([['hunters-mark', 1], ['locate-object', 3]])
+    expect([...originExpandedSpells(race, undefined)]).toEqual(expect.arrayContaining(['longstrider', 'commune-with-nature']))
+  })
+
+  it('a Mark of Finding half-orc loses Menacing’s Intimidation, Relentless Endurance and Savage Attacks', () => {
+    const race = raceOf(char('half-orc', undefined, { 'half-orc': 'mark-of-finding' }))
+    expect(race.grantedSkills).toEqual([])
+    expect(race.traits.some(t => /Menacing|Relentless|Savage/.test(t))).toBe(false)
+    expect(race.traits.filter(t => t.startsWith('Darkvision'))).toHaveLength(1)
+  })
+
+  it('half-elf dragonmarks replace the ability increase and Skill Versatility', () => {
+    const detection = raceOf(char('half-elf', undefined, { 'half-elf': 'mark-of-detection' }))
+    expect(detection.abilityBonuses).toEqual({ wis: 2 })
+    expect(detection.chooseAbilityBonuses).toBe(1)
+    expect(detection.bonusSkills).toBeUndefined()
+    const storm = raceOf(char('half-elf', undefined, { 'half-elf': 'mark-of-storm' }))
+    expect(storm.abilityBonuses).toEqual({ cha: 2, dex: 1 })
+    expect(storm.chooseAbilityBonuses).toBeUndefined()
+    expect(storm.resistances).toEqual(['lightning'])
+  })
+
+  it('a Mark of Warding dwarf keeps the dwarf’s CON +2 and adds the mark’s spells to a caster’s list', () => {
+    const c = char('dwarf', 'mark-of-warding')
+    expect(raceOf(c).abilityBonuses).toEqual({ con: 2 })
+    expect(subraceOf(c)?.abilityBonuses).toEqual({ int: 1 })
+    expect(spellSlugs(c)).toEqual(['alarm', 'mage-armor', 'arcane-lock'])
+    expect(originExpandedSpells(raceOf(c), c.subraceSlug).has('glyph-of-warding')).toBe(true)
+  })
+
+  it('a Fizban’s dragonborn picks their increases and language, keeps the resistance and breathes PB times a long rest', () => {
+    const c = char('dragonborn', undefined, { dragonborn: 'gem' }, { featuresChosen: [{ key: 'dragonborn-ancestry', value: 'amethyst' }] })
+    const race = raceOf(c)
+    expect(race.abilityBonuses).toEqual({})
+    expect(race.chooseAbilityBonuses).toBe(3)
+    expect(race.grantedLanguages).toEqual(['Common', 'one language of your choice'])
+    expect(race.resistances).toEqual(['force'])
+    expect(race.traits.some(t => t.startsWith('Breath Weapon'))).toBe(false)
+    expect(fizbanBreath(c)).toEqual({ shape: '15ft cone' })
+    expect(fizbanBreath(char('dragonborn', undefined, { dragonborn: 'chromatic' }))).toEqual({ shape: '30ft line, 5ft wide' })
+    expect(fizbanBreath(char('dragonborn', undefined))).toBeUndefined()
+  })
+
+  it('Kobold Legacy: Craftiness is a skill pick, Defiance an advantage, Draconic Sorcery a sorcerer cantrip (MotM p.25)', () => {
+    expect(raceOf(char('kobold', undefined, { kobold: 'craftiness' })).skillChoices).toEqual({ count: 1, from: ['arcana', 'investigation', 'medicine', 'sleightOfHand', 'survival'] })
+    expect(raceOf(char('kobold', undefined, { kobold: 'defiance' })).advantages).toEqual(['Saving throws vs frightened'])
+    const kobold = RACE_VARIANTS.kobold[0]
+    expect(kobold.required).toBe(true)
+    expect(kobold.options.find(o => o.slug === 'draconic-sorcery')?.grantedCantrip).toBe('sorcerer')
+  })
+
+  it('shifters, kobolds and eladrin use the Monsters of the Multiverse increases (+2 and +1 anywhere)', () => {
+    for (const slug of ['shifter', 'kobold', 'eladrin']) {
+      const race = data.races.find(r => r.slug === slug)!
+      expect(race.abilityBonuses ?? {}).toEqual({})
+      expect(race.chooseAbilityBonuses).toBe(3)
+    }
+    expect(RACE_VARIANTS.eladrin[0].changeable).toBeTruthy()
+  })
+
+  it('no race, subrace and option together lists a trait twice, and every spell they name exists', () => {
+    const spells = new Set(data.spells.map(s => s.slug))
+    for (const race of data.races) {
+      for (const sub of [undefined, ...(race.subraces ?? []).map(s => s.slug)]) {
+        const groups = raceVariantGroups(race.slug, sub)
+        for (const option of [undefined, ...groups.flatMap(g => g.options)]) {
+          const applied = applyRaceVariants(race, sub, option ? [option] : [])
+          const subrace = applied.subraces?.find(s => s.slug === sub)
+          const where = `${race.slug}/${sub ?? '-'}/${option?.slug ?? '-'}`
+          expect(new Set(applied.traits).size, where).toBe(applied.traits.length)
+          expect(new Set(subrace?.traits ?? []).size, where).toBe((subrace?.traits ?? []).length)
+          for (const s of [...(applied.grantedSpells ?? []), ...(subrace?.grantedSpells ?? [])]) expect(spells.has(s.slug), `${where} ${s.slug}`).toBe(true)
+          for (const s of originExpandedSpells(applied, sub)) expect(spells.has(s), `${where} ${s}`).toBe(true)
+        }
+      }
+    }
+  })
+})
+
+describe("Tasha's Customizing Your Origin", () => {
+  it('moves the increases and swaps skills, weapons and languages for others of the same kind', () => {
+    const elf = data.races.find(r => r.slug === 'elf')!
+    const swapped = applyOriginSwaps(elf, 'high-elf', { 'asi:dex': 'con', 'asi:int': 'wis', 'skill:perception': 'stealth', 'weapon:longswords': 'Rapier', 'lang:Elvish': 'Dwarvish' })
+    expect(swapped.abilityBonuses).toEqual({ con: 2 })
+    expect(swapped.subraces?.find(s => s.slug === 'high-elf')?.abilityBonuses).toEqual({ wis: 1 })
+    expect(swapped.grantedSkills).toEqual(['stealth'])
+    expect(swapped.subraces?.find(s => s.slug === 'high-elf')?.grantedWeapons).toContain('Rapier')
+    expect(swapped.grantedLanguages).toContain('Dwarvish')
+    expect(swapped.grantedLanguages).not.toContain('Elvish')
+    expect(swapped.traits.at(-1)).toMatch(/Customized origin.*Perception → Stealth|Customized origin.*perception → stealth/i)
+  })
+
+  it('the swaps are saved with the character and the sheet uses them', () => {
+    const c = char('elf', 'wood-elf', {}, { featuresChosen: [{ key: ORIGIN_SWAPS_KEY, value: originSwapEntries({ 'skill:perception': 'survival', 'asi:dex': 'str' }) }] })
+    expect(originSwaps(c)).toEqual({ 'skill:perception': 'survival', 'asi:dex': 'str' })
+    const race = characterRace(data.races, c)!
+    expect(race.grantedSkills).toEqual(['survival'])
+    expect(race.abilityBonuses).toEqual({ str: 2 })
+  })
+})
+
+describe('races added later', () => {
+  it('Custom Lineage: +2 to one score, a feat, and a Variable Trait it must choose', () => {
+    const r = data.races.find(x => x.slug === 'custom-lineage')!
+    expect(r.chooseAbilityBonuses).toBe(2)
+    expect(r.grantsFeat).toBe(true)
+    const [trait] = raceVariantGroups('custom-lineage', undefined)
+    expect(trait.required).toBe(true)
+    const skill = applyRaceVariants(r, undefined, trait.options.filter(o => o.slug === 'skill'))
+    expect(skill.skillChoices?.count).toBe(1)
+    const dark = applyRaceVariants(r, undefined, trait.options.filter(o => o.slug === 'darkvision'))
+    expect(dark.traits).toContain('Darkvision 60ft')
+  })
+
+  it('Astral Elf picks its Astral Fire cantrip; the grung climbs and shrugs off poison', () => {
+    const elf = characterRace(data.races, char('astral-elf', undefined, { 'astral-fire': 'sacred-flame' }))!
+    expect(elf.grantedSpells?.map(s => s.slug)).toEqual(['sacred-flame'])
+    expect(elf.grantedSkills).toEqual(['perception'])
+    const grung = data.races.find(x => x.slug === 'grung')!
+    expect(grung.speed).toBe(25)
+    expect(grung.extraSpeeds).toEqual([{ mode: 'climb', feet: 25 }])
+    expect(grung.immunities).toContain('poison')
+    expect(grung.abilityBonuses).toEqual({ dex: 2, con: 1 })
+  })
+})

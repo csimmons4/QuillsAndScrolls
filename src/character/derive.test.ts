@@ -4,6 +4,7 @@ import {
   spellSaveDC, spellAttackBonus, sneakAttackDice, monkSpeedBonus, paladinAuraBonus, deriveClassResources,
 } from './derive'
 import { content, makeChar } from '../test/fixtures'
+import type { Character } from './model'
 
 const resource = (c: ReturnType<typeof makeChar>, key: string) => deriveClassResources(c).find(r => r.key === key)
 
@@ -118,5 +119,35 @@ describe('class resources', () => {
     const spent = makeChar([{ classSlug: 'monk', level: 4 }], {}, { classResources: { 'ki-points': 1 } })
     expect(resource(fresh, 'ki-points')?.current).toBe(4)
     expect(resource(spent, 'ki-points')?.current).toBe(1)
+  })
+})
+
+describe('limited uses from later books', () => {
+  const uses = (c: Character) => Object.fromEntries(deriveClassResources(c).map(r => [r.key, r.max]))
+
+  it("Tasha's optional features count only when taken: Favored Foe PB/LR, Harness Divine Power 1/2/3", () => {
+    const ranger = makeChar([{ classSlug: 'ranger', level: 10 }])
+    expect(uses(ranger)['favored-foe']).toBeUndefined()
+    ranger.featuresChosen = [{ key: 'optional-features', value: ['ranger:favored-foe', 'ranger:natures-veil', 'ranger:deft-explorer'] }]
+    expect(uses(ranger)).toMatchObject({ 'favored-foe': 4, 'natures-veil': 4, tireless: 4 })
+    const cleric = makeChar([{ classSlug: 'cleric', level: 6, subclassSlug: 'life' }], {}, { featuresChosen: [{ key: 'optional-features', value: ['cleric:harness-divine-power'] }] })
+    expect(uses(cleric)['harness-divine-power']).toBe(2)
+    const paladin = makeChar([{ classSlug: 'paladin', level: 15, subclassSlug: 'devotion' }], {}, { featuresChosen: [{ key: 'optional-features', value: ['paladin:harness-divine-power'] }] })
+    expect(uses(paladin)['harness-divine-power']).toBe(3)
+  })
+
+  it('Pact of the Talisman and the talisman invocations use the proficiency bonus', () => {
+    const warlock = makeChar([{ classSlug: 'warlock', level: 12, subclassSlug: 'fiend' }], {}, {
+      featuresChosen: [{ key: 'pact-boon', value: 'talisman' }, { key: 'invocations', value: ['bond-of-the-talisman', 'protection-of-the-talisman', 'tomb-of-levistus'] }],
+    })
+    expect(uses(warlock)).toMatchObject({ 'pact-talisman': 4, 'inv-bond-of-the-talisman': 4, 'inv-protection-of-the-talisman': 4, 'inv-tomb-of-levistus': 1 })
+  })
+
+  it("the new subclasses' uses: Form of Dread, Breath of the Dragon, Drake Companion, Lunar Embodiment", () => {
+    expect(uses(makeChar([{ classSlug: 'warlock', level: 5, subclassSlug: 'undead' }]))['form-of-dread']).toBe(3)
+    expect(uses(makeChar([{ classSlug: 'monk', level: 6, subclassSlug: 'ascendant-dragon' }]))).toMatchObject({ 'breath-of-the-dragon': 3, 'wings-unfurled': 3 })
+    expect(uses(makeChar([{ classSlug: 'ranger', level: 11, subclassSlug: 'drakewarden' }]))).toMatchObject({ 'drake-companion': 1, 'drakes-breath': 1 })
+    expect(uses(makeChar([{ classSlug: 'sorcerer', level: 1, subclassSlug: 'lunar-sorcery' }]))['lunar-embodiment']).toBe(1)
+    expect(uses(makeChar([{ classSlug: 'sorcerer', level: 6, subclassSlug: 'lunar-sorcery' }]))['lunar-embodiment']).toBe(3)
   })
 })

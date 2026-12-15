@@ -116,6 +116,8 @@ export interface SubclassDef {
   level: number
   features?: { level: number; name: string; description: string }[]
   grantedSpells?: SubclassGrantedSpell[]
+  /** Spells added to the class's list for this subclass (a warlock patron's Expanded Spell List), as slugs */
+  expandedSpells?: string[]
   /** Fixed proficiencies a subclass grants (skills as camelCase SKILLS slugs,
    *  tools as display names). Auto-applied when the subclass is chosen.
    *  `languages` is a count of free language choices, surfaced as a note. */
@@ -161,6 +163,62 @@ export function subclassProficiencies(classSlug: string, subclassSlug: string): 
 /** Compact builder for subclass granted spells: `gs(classLevel, spellLevel, name)`.
  *  Slug is derived from the name to match the scraped spell data (kebab-case,
  *  apostrophes dropped, non-alphanumerics collapsed to hyphens). */
+/**
+ * Tasha's Cauldron of Everything's optional class features. A player takes one with their DM's
+ * permission (featuresChosen `optional-features`, a list of `<class>:<slug>`); one that `replaces`
+ * class features (Favored Foe for Favored Enemy) shows them as replaced.
+ */
+export interface OptionalClassFeature {
+  slug: string
+  classSlug: string
+  level: number
+  name: string
+  description: string
+  replaces?: string[]
+}
+
+export const OPTIONAL_FEATURES_KEY = 'optional-features'
+
+export const OPTIONAL_CLASS_FEATURES: OptionalClassFeature[] = [
+  { slug: 'primal-knowledge', classSlug: 'barbarian', level: 3, name: "Primal Knowledge", description: "And again at 10th level, you gain proficiency in one skill of your choice from the list of skills available to barbarians at 1st level." },
+  { slug: 'instinctive-pounce', classSlug: 'barbarian', level: 7, name: "Instinctive Pounce", description: "As part of the bonus action you take to enter your rage, you can move up to half your speed." },
+  { slug: 'magical-inspiration', classSlug: 'bard', level: 2, name: "Magical Inspiration", description: "If a creature has a Bardic Inspiration die from you and casts a spell that restores hit points or deals damage, the creature can roll that die and choose a target affected by the spell. Add the number rolled as a bonus to the hit points regained or the damage dealt. The Bardic Inspiration die is then lost." },
+  { slug: 'bardic-versatility', classSlug: 'bard', level: 4, name: "Bardic Versatility", description: "Whenever you reach a level in this class that grants the Ability Score Improvement feature, you can do one of the following, representing a change in focus as you use your skills and magic: Replace one of the skills you chose for the Expertise feature with one of your other skill proficiencies that isn't benefiting from Expertise. Replace one cantrip you learned from this class's Spellcasting feature with another cantrip from the bard spell list ." },
+  { slug: 'harness-divine-power', classSlug: 'cleric', level: 2, name: "Harness Divine Power", description: "You can expend a use of your Channel Divinity to fuel your spells. As a bonus action, you touch your holy symbol, utter a prayer, and regain one expended spell slot, the level of which can be no higher than half your proficiency bonus (rounded up). The number of times you can use this feature is based on the level you've reached in this class: 2nd level, once; 6th level, twice; and 18th level, thrice. You regain all expended uses when you finish a long rest." },
+  { slug: 'cantrip-versatility', classSlug: 'cleric', level: 4, name: "Cantrip Versatility", description: "Whenever you reach a level in this class that grants the Ability Score Improvement feature, you can replace one cantrip you learned from this class's Spellcasting feature with another cantrip from the cleric spell list ." },
+  { slug: 'blessed-strikes', classSlug: 'cleric', level: 8, name: "Blessed Strikes", replaces: ["Divine Strike", "Potent Spellcasting"], description: "You are blessed with divine might in battle. When a creature takes damage from one of your cantrips or weapon attacks, you can also deal 1d8 radiant damage to that creature. Once you deal this damage, you can't use this feature again until the start of your next turn." },
+  { slug: 'wild-companion', classSlug: 'druid', level: 2, name: "Wild Companion", description: "You gain the ability to summon a spirit that assumes an animal form: as an action, you can expend a use of your Wild Shape feature to cast the Find Familiar spell, without material components. When you cast the spell in this way, the familiar is a fey instead of a beast, and the familiar disappears after a number of hours equal to half your druid level." },
+  { slug: 'cantrip-versatility', classSlug: 'druid', level: 4, name: "Cantrip Versatility", description: "Whenever you reach a level in this class that grants the Ability Score Improvement feature, you can replace one cantrip you learned from this class's Spellcasting feature with another cantrip from the druid spell list." },
+  { slug: 'martial-versatility', classSlug: 'fighter', level: 4, name: "Martial Versatility", description: "Whenever you reach a level in this class that grants the Ability Score Improvement feature, you can do one of the following, as you shift the focus of your martial practice: Replace a fighting style you know with another fighting style available to fighters. If you know any maneuvers from the Battle Master archetype, you can replace one maneuver you know with a different maneuver." },
+  { slug: 'dedicated-weapon', classSlug: 'monk', level: 2, name: "Dedicated Weapon", description: "You train yourself to use a variety of weapons as monk weapons, not just simple melee weapons and shortswords. Whenever you finish a short or long rest, you can touch one weapon, focus your ki on it, and then count that weapon as a monk weapon until you use this feature again. The chosen weapon must meet these criteria: The weapon must be a simple or martial weapon. You must be proficient with it. It must lack the heavy and special properties." },
+  { slug: 'ki-fueled-attack', classSlug: 'monk', level: 3, name: "Ki-Fueled Attack", description: "If you spend 1 ki point or more as part of your action on your turn, you can make one attack with an unarmed strike or a monk weapon as a bonus action before the end of the turn." },
+  { slug: 'quickened-healing', classSlug: 'monk', level: 4, name: "Quickened Healing", description: "As an action, you can spend 2 ki points and roll a Martial Arts die. You regain a number of hit points equal to the number rolled plus your proficiency bonus." },
+  { slug: 'focused-aim', classSlug: 'monk', level: 5, name: "Focused Aim", description: "When you miss with an attack roll, you can spend 1 to 3 ki points to increase your attack roll by 2 for each of these ki points you spend, potentially turning the miss into a hit." },
+  { slug: 'harness-divine-power', classSlug: 'paladin', level: 3, name: "Harness Divine Power", description: "You can expend a use of your Channel Divinity to fuel your spells. As a bonus action, you touch your holy symbol, utter a prayer, and regain one expended spell slot, the level of which can be no higher than half your proficiency bonus (rounded up). The number of times you can use this feature is based on the level you've reached in this class: 3rd level, once; 7th level, twice; and 15th level, thrice. You regain all expended uses when you finish a long rest." },
+  { slug: 'martial-versatility', classSlug: 'paladin', level: 4, name: "Martial Versatility", description: "Whenever you reach a level in this class that grants the Ability Score Improvement feature, you can replace a fighting style you know with another fighting style available to paladins. This replacement represents a shift of focus in your martial practice." },
+  { slug: 'favored-foe', classSlug: 'ranger', level: 1, name: "Favored Foe", replaces: ["Favored Enemy"], description: "When you hit a creature with an attack roll, you can call on your mystical bond with nature to mark the target as your favored enemy for 1 minute or until you lose your concentration (as if you were concentrating on a spell). The first time on each of your turns that you hit the favored enemy and deal damage to it, including when you mark it, you increase that damage by 1d4. You can use this feature to mark a favored enemy a number of times equal to your proficiency bonus, and you regain all expended uses when you finish a long rest. This feature's extra damage increases when you reach certain levels in this class: to 1d6 at 6th level and to 1d8 at 14th level." },
+  { slug: 'deft-explorer', classSlug: 'ranger', level: 1, name: "Deft Explorer", replaces: ["Natural Explorer"], description: "You are an unsurpassed explorer and survivor, both in the wilderness and in dealing with others on your travels. You gain the Canny benefit below, and you gain an additional benefit when you reach 6th level and 10th level in this class. Canny (1st Level) Choose one of your skill proficiencies. Your proficiency bonus is doubled for any ability check you make using the chosen skill. You can also speak, read, and write 2 additional languages of your choice. Roving (6th Level) Your walking speed increases by 5, and you gain a climbing speed and a swimming speed equal to your walking speed. Tireless (10th Level) As an action, you can give yourself a number of temporary hit points equal to 1d8 + your Wisdom modifier (minimum of 1 temporary hit point). You can use this action a number of times equal to your proficiency bonus, and you regain all expended uses when you finish a long rest. In addition, whenever you finish a short rest, your exhaustion level, if any, is decreased by 1." },
+  { slug: 'primal-awareness', classSlug: 'ranger', level: 3, name: "Primal Awareness", replaces: ["Primeval Awareness"], description: "You can focus your awareness through the interconnections of nature: you learn additional spells when you reach certain levels in this class if you don't already know them, as shown in the Primal Awareness Spells table. These spells don't count against the number of ranger spells you know. Primal Awareness Spells Ranger Level Spell 3rd Speak with Animals 5th Beast Sense 9th Speak with Plants 13th Locate Creature 17th Commune with Nature You can cast each of these spells once without expending a spell slot. Once you cast a spell in this way, you can't do so again until you finish a long rest." },
+  { slug: 'martial-versatility', classSlug: 'ranger', level: 4, name: "Martial Versatility", description: "Whenever you reach a level in this class that grants the Ability Score Improvement feature, you can replace a fighting style you know with another fighting style available to rangers. This replacement represents a shift of focus in your martial practice." },
+  { slug: 'natures-veil', classSlug: 'ranger', level: 10, name: "Nature's Veil", replaces: ["Hide in Plain Sight"], description: "You draw on the powers of nature to hide yourself from view briefly. As a bonus action, you can magically become invisible, along with any equipment you are wearing or carrying, until the start of your next turn. You can use this feature a number of times equal to your proficiency bonus, and you regain all expended uses when you finish a long rest." },
+  { slug: 'steady-aim', classSlug: 'rogue', level: 3, name: "Steady Aim", description: "As a bonus action, you give yourself advantage on your next attack roll on the current turn. You can use this bonus action only if you haven't moved during this turn, and after you use the bonus action, your speed is 0 until the end of the current turn." },
+  { slug: 'sorcerous-versatility', classSlug: 'sorcerer', level: 4, name: "Sorcerous Versatility", description: "When you reach a level in this class that grants the Ability Score Improvement feature, you can do one of the following, representing the magic within you flowing in new ways: Replace one of the options you chose for the Metamagic feature with a different Metamagic option available to you. Replace one cantrip you learned from this class' spellcasting feature with another cantrip from the sorcerer spell list." },
+  { slug: 'magical-guidance', classSlug: 'sorcerer', level: 5, name: "Magical Guidance", description: "You can tap into your inner wellspring of magic to try and conjure success from failure. When you make an ability check that fails, you can spend 1 sorcery point to reroll the d20, and you must use the new roll, potentially turning the failure into a success." },
+  { slug: 'eldritch-versatility', classSlug: 'warlock', level: 4, name: "Eldritch Versatility", description: "Whenever you reach a level in this class that grants the Ability Score Improvement feature, you can do one of the following, representing a change of focus in your occult studies: Replace one cantrip you learned from this class's Pact Magic feature with another cantrip from the warlock spell list. Replace the option you chose for the Pact Boon feature with one of that feature's other options. If you're 12th level or higher, replace one spell from your Mystic Arcanum feature with another warlock spell of the same level. If this change makes you ineligible for any of your Eldritch Invocations, you must also replace them now, choosing invocations for which you qualify." },
+  { slug: 'cantrip-formulas', classSlug: 'wizard', level: 3, name: "Cantrip Formulas", description: "You have scribed a set of arcane formulas in your spellbook that you can use to formulate a cantrip in your mind. Whenever you finish a long rest and consult those formulas in your spellbook, you can replace one wizard cantrip you know with another cantrip from the wizard spell list." },
+]
+
+/** The optional features a character has taken, as `<class>:<slug>` */
+export function optionalFeaturesTaken(char: { featuresChosen: { key: string; value: string | string[] }[] }): Set<string> {
+  const v = char.featuresChosen.find(f => f.key === OPTIONAL_FEATURES_KEY)?.value
+  return new Set(Array.isArray(v) ? v : v ? [v] : [])
+}
+
+/** The spells a subclass adds to its class's list (a warlock patron's Expanded Spell List) */
+export function subclassExpandedSpells(classSlug: string, subclassSlug: string | undefined): string[] {
+  return CLASS_OPTIONS[classSlug]?.subclasses.find(sc => sc.slug === subclassSlug)?.expandedSpells ?? []
+}
+
 function gs(grantedAtLevel: number, level: number, name: string): SubclassGrantedSpell {
   const slug = name.toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
   return { slug, name, level, grantedAtLevel }
@@ -226,6 +284,7 @@ const PALADIN_STYLES: FightingStyle[] = [
   { slug: 'protection', name: 'Protection', description: 'Use reaction to impose disadvantage on an attack against an ally within 5ft (requires shield).' },
   { slug: 'blind-fighting', name: 'Blind Fighting', description: 'Blindsight 10ft.' },
   { slug: 'interception', name: 'Interception', description: 'Use reaction to reduce damage to a creature within 5ft by 1d10 + proficiency bonus.' },
+  { slug: 'blessed-warrior', name: 'Blessed Warrior', description: 'Learn two Cleric cantrips. They count as paladin spells, and CHA is your spellcasting ability for them.' },
 ]
 
 const RANGER_STYLES: FightingStyle[] = [
@@ -367,6 +426,19 @@ export const CLASS_OPTIONS: Record<string, ClassOptionsDef> = {
         { level: 10, name: 'Unstable Backlash', description: 'Reaction: when you take damage or fail a saving throw while raging, cause another Wild Surge — roll on the Wild Magic table immediately.' },
         { level: 14, name: 'Controlled Surge', description: 'Whenever you roll on the Wild Magic table, you can roll twice and choose which effect to use. If both rolls are the same, ignore the table and choose any effect.' },
       ] },
+      { slug: 'battlerager', name: 'Path of the Battlerager', level: 3, description: 'Dwarves only, unless your DM allows otherwise (Sword Coast). Battlerager Armor: while raging in spiked armor, a bonus-action spike attack (1d4 piercing) and 3 piercing damage when you grapple. Reckless Abandon temp HP, dash as a bonus action while raging, Spiked Retribution.', features: [
+        { level: 3, name: 'Battlerager Armor', description: 'While wearing spiked armor and raging, use a bonus action to make one melee weapon attack with your armor spikes against a target within 5 ft: 1d4 piercing damage, using STR for attack and damage. When you use the Attack action to grapple a creature, it takes 3 piercing damage if the grapple succeeds.' },
+        { level: 6, name: 'Reckless Abandon', description: 'When you use Reckless Attack while raging, you gain temporary hit points equal to your CON modifier (minimum 1). They vanish when your rage ends.' },
+        { level: 10, name: 'Battlerager Charge', description: 'You can take the Dash action as a bonus action while raging.' },
+        { level: 14, name: 'Spiked Retribution', description: 'When a creature within 5 ft hits you with a melee attack, it takes 3 piercing damage if you are raging, not incapacitated and wearing spiked armor.' },
+      ] },
+      { slug: 'giant', name: 'Path of the Giant', level: 3, grantedProficiencies: { languages: 1 }, description: "Bigby's Glory of the Giants. Giant's Power: Giant (or another language) and Druidcraft or Thaumaturgy (WIS). Giant's Havoc: rage makes you Large with +5 ft reach and adds rage damage to thrown weapons. Elemental Cleaver, Mighty Impel, Demiurgic Colossus.", features: [
+        { level: 3, name: "Giant's Power", description: 'You learn Giant (or another language of your choice if you know Giant) and the Druidcraft or Thaumaturgy cantrip (your choice; add it on the Spells tab). Wisdom is your spellcasting ability for it.' },
+        { level: 3, name: "Giant's Havoc", description: 'While raging: Crushing Throw (add your Rage Damage to ranged attacks with a thrown weapon using STR) and Giant Stature (your reach increases by 5 ft and, if smaller than Large, you become Large if there is room).' },
+        { level: 6, name: 'Elemental Cleaver', description: 'When you enter your rage, infuse a weapon you hold with acid, cold, fire, thunder or lightning: its damage becomes that type, it deals +1d6 of that type, and it gains the thrown property (20/60 ft), returning to your hand after it hits or misses. As a bonus action while raging you can change the type.' },
+        { level: 10, name: 'Mighty Impel', description: 'Bonus action while raging: move a Medium or smaller creature within reach to an unoccupied space within 30 ft. An unwilling creature makes a STR save (DC 8 + PB + STR modifier); if it lands where nothing supports it, it falls and lands prone.' },
+        { level: 14, name: 'Demiurgic Colossus', description: 'When you rage your reach increases by 10 ft, you can become Large or Huge, Mighty Impel works on Large or smaller creatures, and Elemental Cleaver deals 2d6.' },
+      ] },
     ],
     features: [
       { level: 1, name: 'Rage', description: 'Bonus action: rage for 1 min. +2 STR damage, resistance to B/P/S damage. 2 uses/LR. Rage bonus: +2 (L1), +3 (L9), +4 (L16). Uses: 2 (L1), 3 (L3), 4 (L6), 5 (L12), 6 (L17), unlimited (L20).' },
@@ -452,6 +524,13 @@ export const CLASS_OPTIONS: Record<string, ClassOptionsDef> = {
         { level: 6, name: 'Unfailing Inspiration', description: 'When a creature uses your Bardic Inspiration die and fails the check or attack, they don\'t expend the die.' },
         { level: 6, name: 'Universal Speech', description: 'Action: choose up to PB creatures within 60ft. Until 1 hour passes, the targets can understand your speech as if you were speaking their native language. Once used, long rest to reset.' },
         { level: 14, name: 'Infectious Inspiration', description: 'When a creature uses your Bardic Inspiration die and succeeds, as a reaction you can grant a new Bardic Inspiration die to a different creature within 60ft who can hear you. You can use this reaction a number of times equal to your CHA mod (min 1) per long rest.' },
+      ] },
+      { slug: 'spirits', name: 'College of Spirits', level: 3, grantedSpells: [gs(3,0,'Guidance')], description: "Van Richten's Guide to Ravenloft. Guidance (60 ft range), a Spiritual Focus (candle, crystal ball, skull, spirit board or tarokka deck), Tales from Beyond told with Bardic Inspiration, Spirit Session rituals.", features: [
+        { level: 3, name: 'Guiding Whispers', description: "You learn the Guidance cantrip, which doesn't count against your bard cantrips. For you its range is 60 ft." },
+        { level: 3, name: 'Spiritual Focus', description: 'A candle, crystal ball, skull, spirit board or tarokka deck can be your spellcasting focus for bard spells. From 6th level, when you cast a bard spell that deals damage or restores hit points through it, roll a d6 and add it to one damage or healing roll.' },
+        { level: 3, name: 'Tales from Beyond', description: 'Bonus action while holding your Spiritual Focus: spend a Bardic Inspiration and roll your Bardic Inspiration die on the Spirit Tales table (Tale of the Clever Animal, Renowned Duelist, Beloved Friends, Runaway, Avenger, Traveler, Beguiler, Phantom, Brute, Dragon, Angel, Mind-Bender). Use an action to bestow it on a creature within 30 ft (you included). You keep one tale at a time until a rest.' },
+        { level: 6, name: 'Spirit Session', description: 'An hour-long ritual (during a short or long rest) with up to PB willing creatures: temporarily learn one Divination or Necromancy spell from any class, of a level no higher than the number of participants and one you can cast. It counts as a bard spell until a long rest. Once per long rest.' },
+        { level: 14, name: 'Mystical Connection', description: 'When you roll on the Spirit Tales table, roll twice and choose; doubles let you choose any tale.' },
       ] },
     ],
     features: [
@@ -729,7 +808,7 @@ export const CLASS_OPTIONS: Record<string, ClassOptionsDef> = {
         { level: 14, name: 'Faithful Summons', description: 'When you are reduced to 0 HP or are incapacitated against your will, immediately summon 4 spirit guardians (CR 2 or lower beasts) which appear in unoccupied spaces within 20ft. They act immediately and last 1 hour or until you dismiss them.' },
       ] },
       { slug: 'spores', name: 'Circle of Spores', level: 2, grantedSpells: [
-        gs(2,0,'Chill Touch'), gs(2,2,'Blindness/Deafness'), gs(3,2,'Gentle Repose'), gs(3,2,'Ray of Enfeeblement'),
+        gs(2,0,'Chill Touch'), gs(3,2,'Blindness/Deafness'), gs(3,2,'Gentle Repose'),
         gs(5,3,'Animate Dead'), gs(5,3,'Gaseous Form'), gs(7,4,'Blight'), gs(7,4,'Confusion'),
         gs(9,5,'Cloudkill'), gs(9,5,'Contagion'),
       ], description: 'Halo of Spores: reaction to deal necrotic damage (1d4 → 1d10 scaling) to creatures that enter your space or start turns there. Symbiotic Entity: double Wild Shape charges for +4d6 necrotic on weapon hits.', features: [
@@ -739,7 +818,7 @@ export const CLASS_OPTIONS: Record<string, ClassOptionsDef> = {
         { level: 10, name: 'Spreading Spores', description: 'Bonus action while Symbiotic Entity is active: hurl a cluster of spores to a point within 60ft. Until your Symbiotic Entity ends, Halo of Spores radiates from that point instead of you. You can relocate the point as a bonus action.' },
         { level: 14, name: 'Fungal Body', description: 'Spores infuse you permanently. You gain immunity to the blinded, deafened, frightened, and poisoned conditions. Critical hits against you become normal hits.' },
       ] },
-      { slug: 'stars', name: 'Circle of Stars', level: 2, description: 'Star Map (bonus Guidance/Guiding Bolt). Starry Form: Archer (bonus radiant), Chalice (bonus healing), Dragon (concentration advantage).', features: [
+      { slug: 'stars', name: 'Circle of Stars', level: 2, grantedSpells: [gs(2,0,'Guidance'), gs(2,1,'Guiding Bolt')], description: 'Star Map (bonus Guidance/Guiding Bolt). Starry Form: Archer (bonus radiant), Chalice (bonus healing), Dragon (concentration advantage).', features: [
         { level: 2, name: 'Star Map', description: 'You\'ve studied the stars and created a star map (a celestial chart, staff, orb, or similar). It serves as a spellcasting focus. While holding it, you know Guidance and can cast it at will. You also prepare Guiding Bolt and can cast it a number of times equal to your PB per long rest without a slot.' },
         { level: 2, name: 'Starry Form', description: 'When you Wild Shape (without transforming into a beast), you take on a starry form for 10 min. Choose Archer (bonus action: luminous arrow — ranged spell attack, 1d8+WIS radiant), Chalice (when you cast a healing spell, restore 1d8+WIS HP to yourself or another within 30ft), or Dragon (concentration saves have minimum result of 10).' },
         { level: 6, name: 'Cosmic Omen', description: 'After each long rest, roll a d6. On an odd number (Woe), reaction: impose −1d6 to an attack, check, or save of a creature within 30ft. On an even (Weal), reaction: add +1d6 to a roll made by a creature within 30ft. Use WIS mod times per long rest.' },
@@ -748,7 +827,7 @@ export const CLASS_OPTIONS: Record<string, ClassOptionsDef> = {
       ] },
       { slug: 'wildfire', name: 'Circle of Wildfire', level: 2, grantedSpells: [
         gs(2,1,'Burning Hands'), gs(2,1,'Cure Wounds'), gs(3,2,'Flaming Sphere'), gs(3,2,'Scorching Ray'),
-        gs(5,3,'Aura of Vitality'), gs(5,3,'Fireball'), gs(7,4,'Aura of Life'), gs(7,4,'Fire Shield'),
+        gs(5,3,'Plant Growth'), gs(5,3,'Revivify'), gs(7,4,'Aura of Life'), gs(7,4,'Fire Shield'),
         gs(9,5,'Flame Strike'), gs(9,5,'Mass Cure Wounds'),
       ], description: 'Summon Wildfire Spirit (bonus action) that assists with healing teleport (60ft) and fire damage. Wildfire spells always prepared.', features: [
         { level: 2, name: 'Wildfire Spirit', description: 'As a bonus action, expend one Wild Shape charge to summon a Wildfire Spirit in an unoccupied space within 30ft. It has AC 13, HP = 5× Druid level, immune to fire. It acts on your initiative. You can command it as a bonus action or use its Flame Seed (ranged, 1d6+WIS fire, sets target ablaze — 1d6 fire at end of turns) or Fiery Teleportation (60ft teleport self + up to 5 willing allies, 1d6+WIS fire to creatures in origin/destination area).' },
@@ -856,6 +935,12 @@ export const CLASS_OPTIONS: Record<string, ClassOptionsDef> = {
         { level: 15, name: 'Rapid Strike', description: 'When you use Fighting Spirit and have advantage on an attack roll on your turn, you can forgo advantage on one attack roll to make one additional attack with that weapon as part of the same action.' },
         { level: 18, name: 'Strength Before Death', description: 'Reaction: when you take damage that reduces you to 0 HP, delay falling unconscious and immediately take an extra turn, interrupting the current one. While you have 0 HP during that turn, taking damage causes death saving throw failures as normal. 1 use per long rest.' },
       ] },
+      { slug: 'banneret', name: 'Banneret (Purple Dragon Knight)', level: 3, description: "Sword Coast Adventurer's Guide. Rallying Cry heals allies when you use Second Wind; Royal Envoy (Persuasion, doubled proficiency); Inspiring Surge gives an ally an attack when you Action Surge; Bulwark shares Indomitable.", features: [
+        { level: 3, name: 'Rallying Cry', description: 'When you use Second Wind, up to three allies within 60 ft who can see or hear you each regain hit points equal to your fighter level.' },
+        { level: 7, name: 'Royal Envoy', description: 'You gain proficiency in Persuasion (or, if you have it, one of Animal Handling, Insight, Intimidation or Performance). Your proficiency bonus is doubled for Persuasion checks.' },
+        { level: 10, name: 'Inspiring Surge', description: 'When you use Action Surge, one ally within 60 ft who can see or hear you can make one melee or ranged weapon attack with its reaction. From 18th level, two allies.' },
+        { level: 15, name: 'Bulwark', description: 'When you use Indomitable to reroll an INT, WIS or CHA save, one ally within 60 ft who failed its save against the same effect can reroll too (if it can see or hear you).' },
+      ] },
     ],
     features: [
       { level: 1, name: 'Fighting Style', description: 'Choose a fighting style that enhances your combat role.' },
@@ -941,6 +1026,19 @@ export const CLASS_OPTIONS: Record<string, ClassOptionsDef> = {
         { level: 6, name: 'Searing Sunburst', description: 'Action: project a magical orb at a point within 150ft — all creatures in a 20ft-radius sphere make CON save (DC 8+PB+WIS) or take 2d6 radiant damage. You can spend 1–3 ki to add 2d6 per ki point to the damage.' },
         { level: 11, name: 'Sun Shield', description: 'You shed bright light 30ft (dim light +30ft). You can extinguish or rekindle this light as a bonus action. Reaction: when a creature hits you with a melee attack, deal 5 + WIS modifier radiant damage to the attacker.' },
         { level: 17, name: 'Radiant Barrage', description: 'When you use Radiant Sun Bolt and hit, deal an extra 1d6 radiant damage. In addition, each time you use Searing Arc Strike or Searing Sunburst, targets that fail their save are blinded until the start of your next turn.' },
+      ] },
+      { slug: 'long-death', name: 'Way of the Long Death', level: 3, description: "Sword Coast Adventurer's Guide. Touch of Death gives temp HP when you drop a creature; Hour of Reaping frightens everyone within 30 ft; Mastery of Death spends ki to stay at 1 HP; Touch of the Long Death deals 2d10 necrotic per ki.", features: [
+        { level: 3, name: 'Touch of Death', description: 'When you reduce a creature within 5 ft to 0 hit points, gain temporary hit points equal to your WIS modifier + monk level (minimum 1).' },
+        { level: 6, name: 'Hour of Reaping', description: 'Action: each creature within 30 ft that can see you makes a WIS save or is frightened of you until the end of your next turn.' },
+        { level: 11, name: 'Mastery of Death', description: 'When you are reduced to 0 hit points, spend 1 ki point (no action) to have 1 hit point instead.' },
+        { level: 17, name: 'Touch of the Long Death', description: 'Action: touch a creature within 5 ft and spend 1 to 10 ki points. It makes a CON save, taking 2d10 necrotic per ki point on a failure, or half on a success.' },
+      ] },
+      { slug: 'ascendant-dragon', name: 'Way of the Ascendant Dragon', level: 3, grantedProficiencies: { languages: 1 }, description: "Fizban's Treasury of Dragons. Draconic Disciple (Draconic Presence, elemental unarmed strikes, Draconic), Breath of the Dragon instead of an attack, spectral wings with Step of the Wind, Aspect of the Wyrm, Ascendant Aspect.", features: [
+        { level: 3, name: 'Draconic Disciple', description: 'Draconic Presence: when you fail an Intimidation or Persuasion check, use your reaction to reroll it (once it turns a failure into a success, not again until a long rest). Draconic Strike: your unarmed strikes can deal acid, cold, fire, lightning or poison damage. Tongue of Dragons: you learn Draconic or another language.' },
+        { level: 3, name: 'Breath of the Dragon', description: 'When you take the Attack action, replace one attack with a 20-ft cone or 30-ft line (5 ft wide) of acid, cold, fire, lightning or poison: DEX save against your ki save DC, two rolls of your Martial Arts die (three from 11th level) on a failure, half on a success. PB uses per long rest; 2 ki for another when out.' },
+        { level: 6, name: 'Wings Unfurled', description: 'When you use Step of the Wind, spectral wings give you a flying speed equal to your walking speed until the end of your turn. PB uses per long rest.' },
+        { level: 11, name: 'Aspect of the Wyrm', description: 'Bonus action: a 10-ft aura for 1 minute, either Frightful Presence (frighten a creature in it, WIS save against your ki save DC) or Resistance (you and allies in it resist acid, cold, fire, lightning or poison). Once per long rest, or 3 ki.' },
+        { level: 17, name: 'Ascendant Aspect', description: 'Augment Breath (1 ki: a 60-ft cone or 90-ft line, four Martial Arts dice), Blindsight 10 ft, and Explosive Fury: activating Aspect of the Wyrm deals 3d10 of a draconic type to creatures you choose in it (DEX save).' },
       ] },
     ],
     features: [
@@ -1043,7 +1141,7 @@ export const CLASS_OPTIONS: Record<string, ClassOptionsDef> = {
       { slug: 'glory', name: 'Oath of Glory', level: 3, grantedSpells: [
         gs(3,1,'Guiding Bolt'), gs(3,1,'Heroism'), gs(5,2,'Enhance Ability'), gs(5,2,'Magic Weapon'),
         gs(9,3,'Haste'), gs(9,3,'Protection from Energy'), gs(13,4,'Compulsion'), gs(13,4,'Freedom of Movement'),
-        gs(17,5,'Legend Lore'), gs(17,5,'Yolande\'s Regal Presence'),
+        gs(17,5,'Commune'), gs(17,5,'Flame Strike'),
       ], description: 'Peerless Athlete (Channel Divinity: advantage + double jump on Athletics/Acrobatics 10 min), Aura of Alacrity (nearby allies have +10ft speed).', features: [
         { level: 3, name: 'Oath Spells', description: 'Always prepared: Guiding Bolt, Heroism (L3), Enhance Ability, Magic Weapon (L5), Haste, Protection from Energy (L9), Compulsion, Freedom of Movement (L13), Legend Lore, Youthful Rejuvenation (L17).' },
         { level: 3, name: 'Peerless Athlete', description: 'Channel Divinity: as a bonus action, for 1 hour you have advantage on Athletics and Acrobatics checks, can carry/push/pull twice the normal load, and your jump distance is doubled.' },
@@ -1075,6 +1173,18 @@ export const CLASS_OPTIONS: Record<string, ClassOptionsDef> = {
         { level: 7, name: 'Aura of Hate', description: 'You and friendly fiends and undead within 10ft (L18: 30ft) gain a bonus to melee weapon attack damage rolls equal to your CHA modifier (minimum +1).' },
         { level: 15, name: 'Supernatural Resistance', description: 'You gain resistance to bludgeoning, piercing, and slashing damage from nonmagical weapons.' },
         { level: 20, name: 'Dread Lord', description: 'As an action: 30ft aura of gloom for 1 minute. Bright light in the aura becomes dim light. Frightened enemies in the aura take 4d10 psychic damage at the start of their turns. Attack rolls against you and your allies in the aura have disadvantage. Allies in the aura make Dexterity saves with advantage. 1 use per long rest.' },
+      ] },
+      { slug: 'crown', name: 'Oath of the Crown', level: 3, grantedSpells: [
+        gs(3,1,'Command'), gs(3,1,'Compelled Duel'), gs(5,2,'Warding Bond'), gs(5,2,'Zone of Truth'),
+        gs(9,3,'Aura of Vitality'), gs(9,3,'Spirit Guardians'), gs(13,4,'Banishment'), gs(13,4,'Guardian of Faith'),
+        gs(17,5,'Circle of Power'), gs(17,5,'Geas'),
+      ], description: "Sword Coast Adventurer's Guide. Tenets of law, loyalty, courage and responsibility. Channel Divinity: Champion Challenge and Turn the Tide. Divine Allegiance takes damage for an ally; Unyielding Saint; Exalted Champion.", features: [
+        { level: 3, name: 'Tenets of the Crown', description: 'Law: the law is paramount. Loyalty: your word is your bond. Courage: do what must be done for the sake of order. Responsibility: deal with the consequences of your actions and fulfil your duties.' },
+        { level: 3, name: 'Channel Divinity: Champion Challenge', description: "Bonus action: creatures of your choice within 30 ft make a WIS save or can't willingly move more than 30 ft away from you (ends if you're incapacitated or die, or it's more than 30 ft away)." },
+        { level: 3, name: 'Channel Divinity: Turn the Tide', description: 'Bonus action: each creature of your choice within 30 ft that can hear you regains 1d6 + your CHA modifier (minimum 1) hit points if it has no more than half its hit points.' },
+        { level: 7, name: 'Divine Allegiance', description: "Reaction: when a creature within 5 ft takes damage, you take it instead. That damage can't be reduced or prevented." },
+        { level: 15, name: 'Unyielding Saint', description: 'Advantage on saving throws against being paralyzed or stunned.' },
+        { level: 20, name: 'Exalted Champion', description: 'Action, for 1 hour: resistance to bludgeoning, piercing and slashing from nonmagical weapons; allies within 30 ft have advantage on death saves; you and allies within 30 ft have advantage on WIS saves. Once per long rest.' },
       ] },
     ],
     features: [
@@ -1128,21 +1238,21 @@ export const CLASS_OPTIONS: Record<string, ClassOptionsDef> = {
         { level: 11, name: 'Bestial Fury', description: 'Your Primal Beast makes two attacks on each of its turns (instead of one).' },
         { level: 15, name: 'Share Spells', description: 'When you cast a spell targeting yourself, you can also affect your companion with the spell if it is within 30ft.' },
       ] },
-      { slug: 'gloom-stalker', name: 'Gloom Stalker', level: 3, description: 'Dread Ambusher: +1d8 damage on first hit each combat + extra attack first round. Darkvision 60ft. Umbral Sight: invisible in darkness to darkvision.', features: [
+      { slug: 'gloom-stalker', name: 'Gloom Stalker', level: 3, grantedSpells: [gs(3,1,'Disguise Self'), gs(5,2,'Rope Trick'), gs(9,3,'Fear'), gs(13,4,'Greater Invisibility'), gs(17,5,'Seeming')], description: 'Dread Ambusher: +1d8 damage on first hit each combat + extra attack first round. Darkvision 60ft. Umbral Sight: invisible in darkness to darkvision.', features: [
         { level: 3, name: 'Dread Ambusher', description: 'You master the art of the ambush. Add your WIS modifier to initiative. During the first round of combat, make one additional weapon attack; if it hits, deal +1d8 damage.' },
         { level: 3, name: 'Umbral Sight', description: 'Gain darkvision to 60ft (or extend existing darkvision by 30ft). While in darkness, you are invisible to creatures that rely on darkvision to see you.' },
         { level: 7, name: 'Iron Mind', description: 'Gain proficiency in WIS saving throws. If already proficient, gain proficiency in INT or CHA saves instead.' },
         { level: 11, name: 'Stalker\'s Flurry', description: 'Once per turn when you miss with a weapon attack, you can immediately make another weapon attack as part of the same action.' },
         { level: 15, name: 'Shadowy Dodge', description: 'Reaction: when a creature makes an attack roll against you, impose disadvantage on that roll. Only usable when not in bright light.' },
       ] },
-      { slug: 'horizon-walker', name: 'Horizon Walker', level: 3, description: 'Detect Portal, Planar Warrior (bonus action: +1d8 force damage), Misty Step 1/SR, Ethereal Step (Etherealness 1/LR).', features: [
+      { slug: 'horizon-walker', name: 'Horizon Walker', level: 3, grantedSpells: [gs(3,1,'Protection from Evil and Good'), gs(5,2,'Misty Step'), gs(9,3,'Haste'), gs(13,4,'Banishment'), gs(17,5,'Teleportation Circle')], description: 'Detect Portal, Planar Warrior (bonus action: +1d8 force damage), Misty Step 1/SR, Ethereal Step (Etherealness 1/LR).', features: [
         { level: 3, name: 'Detect Portal', description: 'As an action, detect the distance and direction of any planar portal within 1 mile. 1 use per short rest.' },
         { level: 3, name: 'Planar Warrior', description: 'Bonus action: choose a creature you can see within 30ft. Until start of your next turn, all damage you deal to that creature is force damage, and you deal +1d8 force damage (2d8 at L11) on the first hit.' },
         { level: 7, name: 'Ethereal Step', description: 'At the start of your turn, bonus action to cast Etherealness (no slot). Lasts until end of current turn. 1 use per short rest.' },
         { level: 11, name: 'Distant Strike', description: 'When you take the Attack action, you can teleport up to 10ft before each attack. If you attack two different creatures this turn, you can make one additional attack against a third creature.' },
         { level: 15, name: 'Spectral Defense', description: 'Reaction: when you take damage, gain resistance to that damage for this instance. Using this ability requires you to be aware of the attack.' },
       ] },
-      { slug: 'monster-slayer', name: 'Monster Slayer', level: 3, description: 'Hunter\'s Sense (bonus action: learn immunities/resistances/vulnerabilities), Slayer\'s Prey (bonus action: +1d6 on first hit vs target each turn), Supernatural Defense (extra d6 on saves vs target).', features: [
+      { slug: 'monster-slayer', name: 'Monster Slayer', level: 3, grantedSpells: [gs(3,1,'Protection from Evil and Good'), gs(5,2,'Zone of Truth'), gs(9,3,'Magic Circle'), gs(13,4,'Banishment'), gs(17,5,'Hold Monster')], description: 'Hunter\'s Sense (bonus action: learn immunities/resistances/vulnerabilities), Slayer\'s Prey (bonus action: +1d6 on first hit vs target each turn), Supernatural Defense (extra d6 on saves vs target).', features: [
         { level: 3, name: 'Hunter\'s Sense', description: 'Bonus action: choose one creature you can see within 60ft. You immediately learn its immunities, resistances, and vulnerabilities. WIS mod uses per long rest.' },
         { level: 3, name: 'Slayer\'s Prey', description: 'Bonus action: mark one creature you can see within 60ft. The first time you hit it each turn, deal an extra 1d6 damage. The mark ends on a short/long rest or when you use this feature again.' },
         { level: 7, name: 'Supernatural Defense', description: 'When the target of your Slayer\'s Prey forces you to make a saving throw or makes an opportunity attack against you, roll a d6 and add it to your roll or AC.' },
@@ -1159,13 +1269,20 @@ export const CLASS_OPTIONS: Record<string, ClassOptionsDef> = {
         { level: 15, name: 'Mistwalk', description: 'Bonus action: teleport up to 30ft to an unoccupied space you can see. If you are in dim light or darkness you can teleport up to 60ft.' },
       ] },
       { slug: 'swarmkeeper', name: 'Swarmkeeper', level: 3, grantedSpells: [
-        gs(3,0,'Mage Hand'), gs(5,2,'Web'), gs(9,3,'Gaseous Form'), gs(13,4,'Arcane Eye'), gs(17,5,'Insect Plague'),
+        gs(3,1,'Faerie Fire'), gs(3,0,'Mage Hand'), gs(5,2,'Web'), gs(9,3,'Gaseous Form'), gs(13,4,'Arcane Eye'), gs(17,5,'Insect Plague'),
       ], description: 'Gathered Swarm: once per turn, hit deals extra 1d6 damage OR move target 15ft OR move self 5ft. Writhing Tide: fly with swarm 10ft each turn. Mighty Swarm: restrain targets.', features: [
         { level: 3, name: 'Gathered Swarm', description: 'A swarm of nature spirits inhabits your space. Once per turn when you hit with an attack: choose one — deal extra 1d6 damage; move the target up to 15ft horizontally (STR save to resist); or move yourself 5ft without provoking OAs.' },
-        { level: 3, name: 'Swarmkeeper Magic', description: 'Mage Hand is always prepared. Additional spells: Web (L5), Gaseous Form (L9), Arcane Eye (L13), Insect Plague (L17). When you cast Mage Hand, the hand takes the form of your swarm.' },
+        { level: 3, name: 'Swarmkeeper Magic', description: 'You learn Mage Hand, and Faerie Fire is always prepared. Additional spells: Web (L5), Gaseous Form (L9), Arcane Eye (L13), Insect Plague (L17). When you cast Mage Hand, the hand takes the form of your swarm.' },
         { level: 7, name: 'Writhing Tide', description: 'Bonus action: your swarm lifts you — gain a flying speed of 10 ft and can hover for 1 minute. Uses = PB per long rest.' },
         { level: 11, name: 'Mighty Swarm', description: 'Your Gathered Swarm is more powerful. You gain a fourth option for the Gathered Swarm feature: the target is knocked prone; and the Gathered Swarm knocking a target back 15ft now also restrains it until the start of your next turn (STR save to resist).' },
         { level: 15, name: 'Swarming Dispersal', description: 'Reaction: when you take damage, magically scatter — become invisible, teleport up to 30ft to an unoccupied space you can see, take resistance to the triggering damage. Visibility ends at the start of your next turn. WIS mod uses per long rest.' },
+      ] },
+      { slug: 'drakewarden', name: 'Drakewarden', level: 3, grantedSpells: [gs(3,0,'Thaumaturgy')], grantedProficiencies: { languages: 1 }, description: "Fizban's Treasury of Dragons. A drake companion (summon it from its feature card), Thaumaturgy and Draconic; it gains wings and becomes a mount at 7th, Drake's Breath at 11th, and grows Large at 15th.", features: [
+        { level: 3, name: 'Draconic Gift', description: 'You learn the Thaumaturgy cantrip (a ranger spell for you) and Draconic or another language.' },
+        { level: 3, name: 'Drake Companion', description: 'Action: summon your drake (a Small dragon using your proficiency bonus) within 30 ft; choose its Draconic Essence (acid, cold, fire, lightning or poison). It acts after you and takes the Dodge action unless you use a bonus action to command it. It stays until it drops to 0 HP, you summon it again or you die. Once per long rest, or spend a spell slot.' },
+        { level: 7, name: 'Bond of Fang and Scale', description: 'When summoned the drake has wings (flying speed equal to its walking speed) and is Medium, so you can ride it (not flying while ridden). Its Bite deals +1d6 of its essence type, and you have resistance to that type.' },
+        { level: 11, name: "Drake's Breath", description: 'Action: you or the drake exhale a 30-ft cone of acid, cold, fire, lightning or poison: DEX save against your spell save DC, 8d6 (10d6 at 15th) on a failure, half on a success. Once per long rest, or spend a 3rd-level or higher slot.' },
+        { level: 15, name: 'Perfected Bond', description: "The drake's Bite deals +2d6 of its essence type in all, it is Large (and can fly while ridden), and when you or the drake takes damage within 30 ft of each other you can use your reaction to give that one resistance to it (PB times per long rest)." },
       ] },
     ],
     features: [
@@ -1373,6 +1490,20 @@ export const CLASS_OPTIONS: Record<string, ClassOptionsDef> = {
         { level: 6, name: 'Trance of Order', description: 'Bonus action, enter a state of absolute order for 1 minute: treat rolls below 10 as 10 on attack rolls, ability checks, and saving throws. 1 use per long rest.' },
         { level: 14, name: 'Clockwork Cavalcade', description: 'As an action, call clockwork spirits in a 30ft cube. They restore up to 100 HP divided among creatures of your choice; repair all broken nonmagical objects; end each spell of 6th level or lower on objects or creatures of your choice. 1 use per long rest.' },
       ] },
+      { slug: 'lunar-sorcery', name: 'Lunar Sorcery', level: 1, grantedSpells: [
+        gs(1,0,'Sacred Flame'), gs(1,1,'Shield'), gs(1,1,'Ray of Sickness'), gs(1,1,'Color Spray'),
+        gs(3,2,'Lesser Restoration'), gs(3,2,'Blindness/Deafness'), gs(3,2,'Alter Self'),
+        gs(5,3,'Dispel Magic'), gs(5,3,'Vampiric Touch'), gs(5,3,'Phantom Steed'),
+        gs(7,4,'Death Ward'), gs(7,4,'Confusion'), gs(7,4,'Hallucinatory Terrain'),
+        gs(9,5,"Rary's Telepathic Bond"), gs(9,5,'Hold Monster'), gs(9,5,'Mislead'),
+      ], description: 'Dragonlance: Shadow of the Dragon Queen. Lunar Embodiment: the Full, New and Crescent Moon spells, and after each long rest a phase whose 1st-level spell you can cast free. Moon Fire (Sacred Flame on two targets), Lunar Boons, Waxing and Waning, Lunar Empowerment, Lunar Phenomenon.', features: [
+        { level: 1, name: 'Lunar Embodiment', description: "You learn the Lunar Spells (Full Moon, New Moon and Crescent Moon) at the levels shown; they don't count against your spells known. After a long rest choose a phase; you can cast that phase's 1st-level spell once without a slot (one per phase from 6th level)." },
+        { level: 1, name: 'Moon Fire', description: "You learn Sacred Flame (not counted against your cantrips). It can target one creature, or two within 5 ft of each other." },
+        { level: 6, name: 'Lunar Boons', description: 'When you use Metamagic on a spell of your phase\'s schools (Full: Abjuration and Divination; New: Enchantment and Necromancy; Crescent: Illusion and Transmutation), it costs 1 sorcery point less. PB times per long rest.' },
+        { level: 6, name: 'Waxing and Waning', description: 'Bonus action, 1 sorcery point: change your phase. You can cast one 1st-level lunar spell of each phase once without a slot, while in that phase.' },
+        { level: 14, name: 'Lunar Empowerment', description: "Your phase's benefit: Full Moon, shed bright light 10 ft and you and chosen creatures have advantage on Investigation and Perception in it; New Moon, advantage on Stealth and attacks against you have disadvantage while you're in darkness; Crescent Moon, resistance to necrotic and radiant damage." },
+        { level: 18, name: 'Lunar Phenomenon', description: "Bonus action (or as you change phase): Full Moon, creatures of your choice within 30 ft make a CON save or are blinded, and one regains 3d8 HP; New Moon, creatures within 30 ft make a DEX save or take 3d10 necrotic and speed 0, and you turn invisible; Crescent Moon, teleport 60 ft with a willing creature and gain resistance to all damage until your next turn. Once per long rest, or 5 sorcery points." },
+      ] },
     ],
     features: [
       { level: 1, name: 'Spellcasting (CHA)', description: 'Cast Sorcerer spells using CHA. Know a fixed number of spells; swap one when you level up. Spells Known: 2 (L1) scaling to 15 (L15+).' },
@@ -1408,51 +1539,63 @@ export const CLASS_OPTIONS: Record<string, ClassOptionsDef> = {
     invocationsAtLevel: [0,2,2,2,3,3,4,4,5,5,5,6,6,6,7,7,7,8,8,8],
     pactMagic: true,
     subclasses: [
-      { slug: 'archfey', name: 'The Archfey', level: 1, description: 'Fey Presence (Channel Divinity-like: charm or frighten in 10ft cube, WIS save). Misty Escape (L6): reaction to go invisible + Misty Step when hit. Beguiling Defenses (L10): immune to charm, redirect to attacker.', features: [
+      { slug: 'archfey', name: 'The Archfey', level: 1, expandedSpells: ['faerie-fire', 'sleep', 'calm-emotions', 'phantasmal-force', 'blink', 'plant-growth', 'dominate-beast', 'greater-invisibility', 'dominate-person', 'seeming'], description: 'Fey Presence (Channel Divinity-like: charm or frighten in 10ft cube, WIS save). Misty Escape (L6): reaction to go invisible + Misty Step when hit. Beguiling Defenses (L10): immune to charm, redirect to attacker.', features: [
         { level: 1, name: 'Fey Presence', description: 'Action: 10ft cube aura; each creature in the area must succeed on a WIS save (spell save DC) or be charmed or frightened (your choice) until end of your next turn. 1 use per short rest.' },
         { level: 6, name: 'Misty Escape', description: 'Reaction: when you take damage, become invisible and teleport up to 60ft (as Misty Step). Invisible until start of your next turn or until you attack/cast a spell. 1 use per short rest.' },
         { level: 10, name: 'Beguiling Defenses', description: 'Immune to being charmed. When a creature tries to charm you, use your reaction to turn the charm back on it (WIS save or charmed by you for 1 min).' },
         { level: 14, name: 'Dark Delirium', description: 'Action: one creature within 60ft must WIS save or enter a dream-like state for 1 min (concentration). It is incapacitated and has blinded/deafened conditions replaced by an illusory environment. If it takes damage, it makes a new save. 1 use per short rest.' },
       ] },
-      { slug: 'fiend', name: 'The Fiend', level: 1, description: "Dark One's Blessing: gain temp HP = CHA mod + Warlock level on kills. Dark One's Own Luck (L6): add d10 to ability check or save 1/SR. Fiendish Resilience (L10): resistance to one damage type.", features: [
+      { slug: 'fiend', name: 'The Fiend', level: 1, expandedSpells: ['burning-hands', 'command', 'blindness-deafness', 'scorching-ray', 'fireball', 'stinking-cloud', 'fire-shield', 'wall-of-fire', 'flame-strike', 'hallow'], description: "Dark One's Blessing: gain temp HP = CHA mod + Warlock level on kills. Dark One's Own Luck (L6): add d10 to ability check or save 1/SR. Fiendish Resilience (L10): resistance to one damage type.", features: [
         { level: 1, name: "Dark One's Blessing", description: 'When you reduce a hostile creature to 0 HP, gain temp HP = CHA modifier + Warlock level.' },
         { level: 6, name: "Dark One's Own Luck", description: 'When you make an ability check or saving throw, add 1d10 to the roll (after seeing the d20, before learning the result). 1 use per short rest.' },
         { level: 10, name: 'Fiendish Resilience', description: 'After a short or long rest, choose one damage type. Gain resistance to that damage until you choose a different type.' },
         { level: 14, name: 'Hurl Through Hell', description: 'When you hit with an attack, send the creature on a tour through a hellscape. It disappears and reappears at end of your next turn in the same space it left. It takes 10d10 psychic damage (no save) and is frightened if it fails a WIS save. 1 use per long rest.' },
       ] },
-      { slug: 'great-old-one', name: 'The Great Old One', level: 1, description: 'Awakened Mind: telepathy within 30ft. Entropic Ward (L6): reaction to impose disadvantage on attack vs you; advantage on next attack if miss. Thought Shield (L10): psychic resistance.', features: [
+      { slug: 'great-old-one', name: 'The Great Old One', level: 1, expandedSpells: ['dissonant-whispers', 'tashas-hideous-laughter', 'detect-thoughts', 'phantasmal-force', 'clairvoyance', 'sending', 'dominate-beast', 'evards-black-tentacles', 'dominate-person', 'telekinesis'], description: 'Awakened Mind: telepathy within 30ft. Entropic Ward (L6): reaction to impose disadvantage on attack vs you; advantage on next attack if miss. Thought Shield (L10): psychic resistance.', features: [
         { level: 1, name: 'Awakened Mind', description: 'Telepathically communicate with any creature you can see within 30ft that has a language. The creature can respond if it chooses.' },
         { level: 6, name: 'Entropic Ward', description: 'Reaction: when a creature makes an attack roll against you, impose disadvantage on the roll. If the attack misses, you have advantage on your next attack roll against that creature this turn. 1 use per short rest.' },
         { level: 10, name: 'Thought Shield', description: 'Your thoughts cannot be read by telepathy or magic. Gain resistance to psychic damage. When you take psychic damage, the attacker takes the same amount.' },
         { level: 14, name: 'Create Thrall', description: 'Touch an incapacitated humanoid to charm it. The charm lasts indefinitely unless it takes damage. The charmed creature is your thrall and obeys your commands. You can have only one thrall at a time.' },
       ] },
-      { slug: 'celestial', name: 'The Celestial', level: 1, description: 'Expanded Spell List (healing/radiant spells). Bonus Cantrips: Light and Sacred Flame. Healing Light: pool of d6s (1+Warlock level) to heal (bonus action). Radiant Soul (L6): +CHA to fire/radiant damage.', features: [
+      { slug: 'celestial', name: 'The Celestial', level: 1, expandedSpells: ['cure-wounds', 'guiding-bolt', 'flaming-sphere', 'lesser-restoration', 'daylight', 'revivify', 'guardian-of-faith', 'wall-of-fire', 'flame-strike', 'greater-restoration'], grantedSpells: [gs(1,0,'Light'), gs(1,0,'Sacred Flame')], description: 'Expanded Spell List (healing/radiant spells). Bonus Cantrips: Light and Sacred Flame. Healing Light: pool of d6s (1+Warlock level) to heal (bonus action). Radiant Soul (L6): +CHA to fire/radiant damage.', features: [
         { level: 1, name: 'Bonus Cantrips', description: 'Learn Light and Sacred Flame. They count as Warlock cantrips and don\'t count against your cantrips known.' },
         { level: 1, name: 'Healing Light', description: 'Pool of d6s = 1 + Warlock level. Bonus action: heal one creature within 60ft that you can see by rolling any number of these dice. Regain pool on long rest.' },
         { level: 6, name: 'Radiant Soul', description: 'Resistance to radiant damage. When you cast a spell dealing fire or radiant damage, add CHA modifier to one damage roll.' },
         { level: 10, name: 'Celestial Resilience', description: 'Gain temp HP equal to Warlock level + CHA modifier whenever you finish a short or long rest. 5 creatures of your choice also gain temp HP equal to half your Warlock level + CHA modifier.' },
         { level: 14, name: 'Searing Vengeance', description: 'When you or an ally within 60ft regains HP and starts their turn at 0 HP, they can instead spring back: regain HP equal to half their HP maximum, stand up (no movement cost), and each creature within 30ft takes 2d8 radiant damage and is blinded until end of your next turn (CON save negates blind).' },
       ] },
-      { slug: 'hexblade', name: 'The Hexblade', level: 1, description: "Hexblade's Curse (bonus action: curse target; crit on 19-20 vs them, +PB to damage, regain HP = Warlock level + CHA on kill, 1/SR). Hex Warrior: CHA for weapon attacks with one weapon. Accursed Specter (L6).", features: [
+      { slug: 'hexblade', name: 'The Hexblade', level: 1, expandedSpells: ['shield', 'wrathful-smite', 'blur', 'branding-smite', 'blink', 'elemental-weapon', 'phantasmal-killer', 'staggering-smite', 'banishing-smite', 'cone-of-cold'], description: "Hexblade's Curse (bonus action: curse target; crit on 19-20 vs them, +PB to damage, regain HP = Warlock level + CHA on kill, 1/SR). Hex Warrior: CHA for weapon attacks with one weapon. Accursed Specter (L6).", features: [
         { level: 1, name: "Hexblade's Curse", description: 'Bonus action: curse a creature you can see within 30ft (1/SR). While cursed: +PB to damage vs it; crit on 19-20 vs it; if it dies while cursed, regain HP = Warlock level + CHA modifier. Curse lasts 1 min or until you die.' },
         { level: 1, name: 'Hex Warrior', description: 'Gain proficiency with medium armor, shields, and martial weapons. Choose one weapon you are proficient with at the end of a long rest: use CHA instead of STR or DEX for attack and damage rolls. If you use Pact of the Blade, all your pact weapons automatically use CHA.' },
         { level: 6, name: 'Accursed Specter', description: 'When you kill a humanoid, you can curse its soul. Until end of your next long rest, its specter serves you. It has HP equal to half the creature\'s max HP. Only one specter at a time.' },
         { level: 10, name: 'Armor of Hexes', description: 'When your Hexblade\'s Curse target hits you with an attack, roll a d6. On a 4 or higher, the attack misses (regardless of the roll).' },
         { level: 14, name: 'Master of Hexes', description: 'When the target of your Hexblade\'s Curse dies, you can apply it to a new creature without using your action (but you\'ve still used your one-per-SR allotment if you didn\'t apply it via the death trigger).' },
       ] },
-      { slug: 'genie', name: 'The Genie', level: 1, description: 'Choose genie type (Dao/Djinni/Efreeti/Marid). Genie\'s Vessel: bottle that acts as a bonus action pseudo-rest space (10min SR equivalent). Elemental Gift (L6): resistance + fly speed. Sanctuary Vessel (L10): party can use bottle.', features: [
+      { slug: 'genie', name: 'The Genie', level: 1, expandedSpells: ['detect-evil-and-good', 'phantasmal-force', 'create-food-and-water', 'phantasmal-killer', 'creation', 'wish'], description: 'Choose genie type (Dao/Djinni/Efreeti/Marid). Genie\'s Vessel: bottle that acts as a bonus action pseudo-rest space (10min SR equivalent). Elemental Gift (L6): resistance + fly speed. Sanctuary Vessel (L10): party can use bottle.', features: [
         { level: 1, name: 'Genie\'s Vessel', description: 'Gain a magical vessel (urn, ring, lamp, etc.) containing a tiny extradimensional space. As a bonus action, teleport into it (can bring up to 5 willing creatures). You can spend 10 min inside as a short rest. Vessel has AC 10 + PB, HP = Warlock level + PB. If destroyed, you take 2d6 force damage and vessel reforms after 1d20 days.' },
         { level: 6, name: 'Elemental Gift', description: 'Resistance to a damage type based on genie type (Dao: bludgeoning, Djinni: thunder, Efreeti: fire, Marid: cold). As a bonus action, fly speed 30ft for 10 minutes. Uses = PB per long rest.' },
         { level: 10, name: 'Sanctuary Vessel', description: 'When you enter the vessel, bring up to 5 willing creatures. They can also benefit from a short rest inside. You can expel any creature from the vessel as a bonus action.' },
         { level: 14, name: 'Limited Wish', description: 'Entreat your patron for supernatural aid. Cast any spell of 6th level or lower from any class\'s spell list — it doesn\'t require concentration and uses no components. 1d4 long rests until you can use this again.' },
       ] },
-      { slug: 'fathomless', name: 'The Fathomless', level: 1, description: 'Tentacle of the Deeps (bonus action, L1): 10ft tentacle; bonus cold damage, slow creature as reaction. Gift of the Sea: swim speed + breathing water. Oceanic Soul (L6): cold resistance + underwater communication.', features: [
+      { slug: 'fathomless', name: 'The Fathomless', level: 1, expandedSpells: ['create-or-destroy-water', 'thunderwave', 'gust-of-wind', 'silence', 'lightning-bolt', 'sleet-storm', 'control-water', 'summon-elemental', 'bigbys-hand', 'cone-of-cold'], description: 'Tentacle of the Deeps (bonus action, L1): 10ft tentacle; bonus cold damage, slow creature as reaction. Gift of the Sea: swim speed + breathing water. Oceanic Soul (L6): cold resistance + underwater communication.', features: [
         { level: 1, name: 'Tentacle of the Deeps', description: 'Bonus action: summon a 10ft tentacle at a point within 60ft (1 min). Once per turn when you hit with an attack, the tentacle can deal +1d8 cold damage to the target (2d8 at L10). Reaction: when a creature within 10ft of the tentacle moves, reduce its speed by 10ft for the rest of that turn. Tentacle is destroyed if it takes damage equal to Warlock level. Uses = PB per long rest.' },
         { level: 1, name: 'Gift of the Sea', description: 'Gain a swim speed of 40ft and the ability to breathe underwater.' },
         { level: 6, name: 'Oceanic Soul', description: 'Resistance to cold damage. When fully submerged, any creature also fully submerged can understand your speech and you can understand theirs.' },
         { level: 6, name: 'Guardian Coil', description: 'When you or a creature within 10ft of your Tentacle of the Deeps takes damage, use your reaction to have the tentacle reduce that damage by 1d8 (2d8 at L10).' },
         { level: 10, name: 'Grasping Tentacles', description: 'Always have Evard\'s Black Tentacles prepared. Cast it without a spell slot once per long rest. Whenever you cast it, gain temp HP equal to your Warlock level. While concentrating on it, your tentacle attacks don\'t require a bonus action — they trigger automatically when you hit.' },
         { level: 14, name: 'Fathomless Plunge', description: 'Action: teleport yourself and up to 5 willing creatures within 30ft to a point within 1 mile that you can see, or to any point within 1 mile if you can see the destination body of water. 1 use per short rest.' },
+      ] },
+      { slug: 'undead', name: 'The Undead', level: 1, expandedSpells: ['bane', 'false-life', 'blindness-deafness', 'phantasmal-force', 'phantom-steed', 'speak-with-dead', 'death-ward', 'greater-invisibility', 'antilife-shell', 'cloudkill'], description: "Van Richten's Guide to Ravenloft. Form of Dread (temp HP, frighten on a hit, immune to frightened), Grave Touched necrotic damage, Necrotic Husk, Spirit Projection.", features: [
+        { level: 1, name: 'Form of Dread', description: 'Bonus action, for 1 minute: gain 1d10 + warlock level temporary hit points; once on each of your turns when you hit, the target makes a WIS save or is frightened of you until the end of your next turn; you are immune to being frightened. PB uses per long rest.' },
+        { level: 6, name: 'Grave Touched', description: "You don't need to eat, drink or breathe. Once per turn when you hit, you can make the damage necrotic; in your Form of Dread, roll one extra damage die." },
+        { level: 10, name: 'Necrotic Husk', description: 'Resistance to necrotic damage (immunity in your Form of Dread). When reduced to 0 hit points, use your reaction to drop to 1 instead; creatures of your choice within 30 ft take 2d10 + warlock level necrotic damage and you gain a level of exhaustion. Then not again until you finish 1d4 long rests.' },
+        { level: 14, name: 'Spirit Projection', description: 'Action: project your spirit for up to 1 hour (concentration), your body unconscious. While projecting, your spirit has resistance to bludgeoning, piercing and slashing, can fly and move through creatures and objects, and your necromancy and conjuration spells need no components.' },
+      ] },
+      { slug: 'undying', name: 'The Undying', level: 1, expandedSpells: ['false-life', 'ray-of-sickness', 'blindness-deafness', 'silence', 'feign-death', 'speak-with-dead', 'aura-of-life', 'death-ward', 'contagion', 'legend-lore'], grantedSpells: [gs(1,0,'Spare the Dying')], description: "Sword Coast Adventurer's Guide. Among the Dead (Spare the Dying, undead hesitate to harm you), Defy Death, Undying Nature, Indestructible Life.", features: [
+        { level: 1, name: 'Among the Dead', description: 'You learn Spare the Dying (a warlock cantrip for you) and have advantage on saves against disease. An undead that targets you directly with an attack or harmful spell makes a WIS save against your spell save DC or must choose a new target; on a success it is immune for 24 hours.' },
+        { level: 6, name: 'Defy Death', description: 'When you succeed on a death saving throw or stabilize a creature with Spare the Dying, regain 1d8 + your CON modifier hit points (minimum 1). Once per long rest.' },
+        { level: 10, name: 'Undying Nature', description: "You can hold your breath indefinitely and don't need food, water or sleep (you still rest). You age a year for every 10 and can't be magically aged." },
+        { level: 14, name: 'Indestructible Life', description: 'Bonus action: regain 1d8 + warlock level hit points, reattaching a severed body part you hold in place. Once per short or long rest.' },
       ] },
     ],
     features: [
@@ -1858,7 +2001,8 @@ export interface InvocationDef {
   description: string
   levelRequirement?: number
   prerequisite?: string
-  limitedUse?: { recharge: 'short' | 'long' }
+  /** A use per rest (or `pb` uses: Bond of the Talisman) */
+  limitedUse?: { recharge: 'short' | 'long'; uses?: 'pb' }
 }
 
 export const ELDRITCH_INVOCATIONS: InvocationDef[] = [
@@ -1896,6 +2040,28 @@ export const ELDRITCH_INVOCATIONS: InvocationDef[] = [
   { slug: 'voice-of-the-chain-master', name: 'Voice of the Chain Master', description: 'Communicate telepathically, perceive through, and speak through your familiar (within 100 miles).', prerequisite: 'Pact of the Chain' },
   { slug: 'whispers-of-the-grave', name: 'Whispers of the Grave', description: 'Cast Speak with Dead at will, without a spell slot.', levelRequirement: 9 },
   { slug: 'witch-sight', name: 'Witch Sight', description: 'See the true form of shapechangers and entities disguised by illusion within 30ft.', levelRequirement: 15 },
+  // Xanathar's Guide to Everything
+  { slug: 'aspect-of-the-moon', name: 'Aspect of the Moon', description: "You don't need to sleep and can't be magically put to sleep; you rest by doing light activity.", prerequisite: 'Pact of the Tome' },
+  { slug: 'cloak-of-flies', name: 'Cloak of Flies', description: 'Bonus action: a 5ft aura of flies until you are incapacitated or dismiss it; advantage on Intimidation, disadvantage on other CHA checks, and creatures starting their turn in it take poison damage equal to your CHA modifier.', levelRequirement: 5, limitedUse: { recharge: 'short' } },
+  { slug: 'eldritch-smite', name: 'Eldritch Smite', description: 'Once per turn when you hit with your pact weapon, spend a warlock slot: +1d8 force damage plus 1d8 per slot level, and a Huge or smaller target is knocked prone.', levelRequirement: 5, prerequisite: 'Pact of the Blade' },
+  { slug: 'ghostly-gaze', name: 'Ghostly Gaze', description: 'Action: see through solid objects to 30ft for 1 minute (concentration), with darkvision there.', levelRequirement: 7, limitedUse: { recharge: 'short' } },
+  { slug: 'gift-of-the-depths', name: 'Gift of the Depths', description: 'Breathe underwater, swim speed equal to your walking speed; cast Water Breathing once without a slot (1/LR).', levelRequirement: 5, limitedUse: { recharge: 'long' } },
+  { slug: 'gift-of-the-ever-living-ones', name: 'Gift of the Ever-Living Ones', description: 'While your familiar is within 100ft, dice you roll to regain hit points count as their maximum.', prerequisite: 'Pact of the Chain' },
+  { slug: 'improved-pact-weapon', name: 'Improved Pact Weapon', description: 'Your pact weapon is a spellcasting focus, gets +1 to attack and damage unless it is already magic, and can be a shortbow, longbow or light or heavy crossbow.', prerequisite: 'Pact of the Blade' },
+  { slug: 'maddening-hex', name: 'Maddening Hex', description: 'Bonus action: the target of your Hex or curse and creatures of your choice within 5ft of it take psychic damage equal to your CHA modifier (minimum 1).', levelRequirement: 5, prerequisite: 'Hex spell or a warlock feature that curses' },
+  { slug: 'relentless-hex', name: 'Relentless Hex', description: 'Bonus action: teleport up to 30ft to a space within 5ft of the target of your Hex or curse.', levelRequirement: 7, prerequisite: 'Hex spell or a warlock feature that curses' },
+  { slug: 'shroud-of-shadow', name: 'Shroud of Shadow', description: 'Cast Invisibility at will, without a spell slot.', levelRequirement: 15 },
+  { slug: 'tomb-of-levistus', name: 'Tomb of Levistus', description: 'Reaction when you take damage: gain 10 temporary hit points per warlock level, then you are vulnerable to fire, speed 0 and incapacitated until the end of your next turn (the temporary hit points remain).', levelRequirement: 5, limitedUse: { recharge: 'short' } },
+  { slug: 'tricksters-escape', name: "Trickster's Escape", description: 'Cast Freedom of Movement on yourself once without a slot (1/LR).', levelRequirement: 7, limitedUse: { recharge: 'long' } },
+  // Tasha's Cauldron of Everything
+  { slug: 'bond-of-the-talisman', name: 'Bond of the Talisman', description: "Action: teleport to an unoccupied space next to your talisman's wearer, or the wearer to you (PB uses per long rest).", levelRequirement: 12, prerequisite: 'Pact of the Talisman', limitedUse: { recharge: 'long', uses: 'pb' } },
+  { slug: 'eldritch-mind', name: 'Eldritch Mind', description: 'Advantage on Constitution saves to keep concentration on a spell.' },
+  { slug: 'far-scribe', name: 'Far Scribe', description: 'Up to PB creatures can write their names in your Book of Shadows; cast Sending to one of them without a slot or components, writing the message on the page.', levelRequirement: 5, prerequisite: 'Pact of the Tome' },
+  { slug: 'gift-of-the-protectors', name: 'Gift of the Protectors', description: 'Up to PB creatures can write their names in your Book of Shadows; when one drops to 0 hit points but isn\'t killed outright, it drops to 1 instead (once per long rest).', levelRequirement: 9, prerequisite: 'Pact of the Tome', limitedUse: { recharge: 'long' } },
+  { slug: 'investment-of-the-chain-master', name: 'Investment of the Chain Master', description: 'Your familiar gains a 40ft fly or swim speed, attacks when you command it as a bonus action, its attacks are magical, uses your spell save DC, and you can give it resistance to damage with your reaction.', prerequisite: 'Pact of the Chain' },
+  { slug: 'protection-of-the-talisman', name: 'Protection of the Talisman', description: "When the talisman's wearer fails a saving throw, they can add a d4 to it (PB uses per long rest).", levelRequirement: 7, prerequisite: 'Pact of the Talisman', limitedUse: { recharge: 'long', uses: 'pb' } },
+  { slug: 'rebuke-of-the-talisman', name: 'Rebuke of the Talisman', description: "Reaction when the talisman's wearer is hit by an attacker within 30ft of you: the attacker takes psychic damage equal to your PB and is pushed up to 10ft away.", prerequisite: 'Pact of the Talisman' },
+  { slug: 'undying-servitude', name: 'Undying Servitude', description: 'Cast Animate Dead without a slot (1/LR).', levelRequirement: 5, limitedUse: { recharge: 'long' } },
 ]
 
 // ── Metamagic ──────────────────────────────────────────────────────────────
@@ -1949,6 +2115,9 @@ export const BATTLE_MASTER_MANEUVERS: ManeuverDef[] = [
   { slug: 'sweeping-attack', name: 'Sweeping Attack', description: 'After hitting one creature, deal die damage to a second creature within 5ft (no attack roll, same weapon).' },
   { slug: 'tactical-assessment', name: 'Tactical Assessment', description: 'Add die to a History, Insight, or Perception check.' },
   { slug: 'trip-attack', name: 'Trip Attack', description: 'Add die to damage; Large-or-smaller target STR save or knocked prone.' },
+  // Tasha's Cauldron of Everything
+  { slug: 'commanding-presence', name: 'Commanding Presence', description: 'Add a Superiority Die to a CHA (Intimidation, Performance or Persuasion) check.' },
+  { slug: 'grappling-strike', name: 'Grappling Strike', description: 'After you hit with a melee attack, use a bonus action to grapple the target, adding the die to the STR (Athletics) check.' },
 ]
 
 // ── Multiclass Proficiency Grants (PHB p.164) ────────────────────────────────

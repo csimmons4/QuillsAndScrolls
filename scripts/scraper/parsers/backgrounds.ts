@@ -43,7 +43,7 @@ const BACKGROUND_SOURCES: { book: string; urls: string[] }[] = [
   {
     book: "The Wild Beyond the Witchlight",
     urls: [
-      '/background:feylost', '/background:witchlight-hand', '/background:ruined',
+      '/background:feylost', '/background:witchlight-hand',
     ],
   },
   {
@@ -104,7 +104,13 @@ const BACKGROUND_SOURCES: { book: string; urls: string[] }[] = [
   {
     book: "Planescape: Adventures in the Multiverse",
     urls: [
-      '/background:gate-warden', '/background:planar-philosopher', '/background:rewarded',
+      '/background:gate-warden', '/background:planar-philosopher',
+    ],
+  },
+  {
+    book: "The Book of Many Things",
+    urls: [
+      '/background:rewarded', '/background:ruined',
     ],
   },
   {
@@ -114,7 +120,34 @@ const BACKGROUND_SOURCES: { book: string; urls: string[] }[] = [
     ],
   },
   {
-    book: "Other",
+    book: "Bigby Presents: Glory of the Giants",
+    urls: [
+      '/background:giant-foundling', '/background:rune-carver',
+    ],
+  },
+  {
+    book: "Adventurers League: Curse of Strahd",
+    urls: [
+      '/background:black-fist-double-agent', '/background:dragon-casualty', '/background:iron-route-bandit',
+      '/background:phlan-insurgent', '/background:stojanow-prisoner', '/background:ticklebelly-nomad',
+    ],
+  },
+  {
+    book: "Adventurers League: Mulmaster",
+    urls: [
+      '/background:caravan-specialist', '/background:earthspur-miner', '/background:harborfolk',
+      '/background:mulmaster-aristocrat', '/background:phlan-refugee',
+    ],
+  },
+  {
+    book: "Adventurers League: Hillsfar",
+    urls: [
+      '/background:cormanthor-refugee', '/background:gate-urchin', '/background:hillsfar-merchant',
+      '/background:hillsfar-smuggler', '/background:secret-identity', '/background:shade-fanatic', '/background:trade-sheriff',
+    ],
+  },
+  {
+    book: "Van Richten's Guide to Ravenloft",
     urls: [
       '/background:investigator',
     ],
@@ -165,6 +198,81 @@ function equipmentLine($: cheerio.CheerioAPI, content: cheerio.Cheerio<any>): st
   return text.replace(/\s+/g, ' ').trim()
 }
 
+const CHARACTERISTIC = /(personality traits?|ideals?|bonds?|flaws?)$/i
+const CHARACTERISTIC_KEY: Record<string, 'personalityTraits' | 'ideals' | 'bonds' | 'flaws'> = {
+  'personality trait': 'personalityTraits', 'personality traits': 'personalityTraits',
+  ideal: 'ideals', ideals: 'ideals', bond: 'bonds', bonds: 'bonds', flaw: 'flaws', flaws: 'flaws',
+}
+
+const clean = (s: string) => s.replace(/ /g, ' ').replace(/\s+/g, ' ').trim()
+
+/** A table as text: "d8 Specialty: 1. Blackmailer · 2. Burglar …" */
+function tableText($: cheerio.CheerioAPI, table: cheerio.Cheerio<any>): string {
+  const rows = table.find('tr').toArray().map(tr => $(tr).find('th, td').toArray().map(c => clean($(c).text())))
+  if (!rows.length) return ''
+  const [head, ...body] = rows
+  return `${head.join(' ')}: ${body.map(r => r.length > 1 ? `${r[0]}. ${r.slice(1).join(' ')}` : r[0]).join(' · ')}`
+}
+
+/**
+ * Every headed section of the page after the proficiency lines: its features, variants and the
+ * rest (the overlay names which one is the background's feature), plus the Suggested
+ * Characteristics tables and any table of spells added to a spellcaster's list (Ravnica guild
+ * spells, Strixhaven college spells). Pages lay these out differently (h1 "Features" with h2s, an
+ * h2 "Feature: Down Low", no heading at all), so every h1–h4 starts a section.
+ */
+function pageSections($: cheerio.CheerioAPI, content: cheerio.Cheerio<any>) {
+  const sections: { name: string; description: string }[] = []
+  const characteristics: Record<'personalityTraits' | 'ideals' | 'bonds' | 'flaws', string[]> = { personalityTraits: [], ideals: [], bonds: [], flaws: [] }
+  const expandedSpells: { level: number; spells: string[] }[] = []
+  let current: { name: string; parts: string[] } | null = null
+  let table: keyof typeof characteristics | null = null
+  const close = () => {
+    if (current && !CHARACTERISTIC.test(current.name)) {
+      sections.push({ name: current.name, description: current.parts.filter(Boolean).join('\n').slice(0, 2400) })
+    }
+    current = null
+  }
+  // Blocks in document order, leaving out those inside a table or list (read with their parent)
+  const blocks = content.find('h1, h2, h3, h4, p, ul, ol, table').toArray().filter(el => $(el).parents('table, ul, ol').length === 0)
+  for (const el of blocks) {
+    const $el = $(el)
+    const text = clean($el.text())
+    if ($el.is('h1, h2, h3, h4')) {
+      close()
+      const heading = text.replace(/:$/, '')
+      const key = heading.match(CHARACTERISTIC)?.[1].toLowerCase()
+      table = key ? CHARACTERISTIC_KEY[key] : null
+      if (!table && heading && !/^(features?|variants?|suggested characteristics)$/i.test(heading)) current = { name: heading, parts: [] }
+      continue
+    }
+    if ($el.is('table')) {
+      // A spell table's head row can sit under a caption row ("Prismari Spells")
+      const head = clean($el.find('tr').slice(0, 2).text()).toLowerCase()
+      if (/spell level/.test(head)) {
+        for (const tr of $el.find('tr').toArray()) {
+          const cells = $(tr).find('td').toArray()
+          if (!cells.length) continue
+          const level = /cantrip/i.test($(cells[0]).text()) ? 0 : parseInt($(cells[0]).text(), 10)
+          const spells = $(tr).find('a[href*="/spell:"]').toArray().map(a => ($(a).attr('href') ?? '').split('/spell:')[1]).filter(Boolean)
+          if (!Number.isNaN(level) && spells.length) expandedSpells.push({ level, spells })
+        }
+      } else if (table && characteristics[table].length === 0) {
+        characteristics[table] = $el.find('tr').toArray().slice(1)
+          .map(tr => clean($(tr).find('td').last().text())).filter(Boolean)
+        continue
+      }
+      current?.parts.push(tableText($, $el))
+      continue
+    }
+    if (!current) continue
+    if ($el.is('ul, ol')) current.parts.push($el.children('li').toArray().map(li => `• ${clean($(li).text())}`).join('\n'))
+    else current.parts.push(text)
+  }
+  close()
+  return { sections, characteristics, expandedSpells }
+}
+
 function pageTitle($: cheerio.CheerioAPI): string {
   return $('.page-title span, .page-title').first().text().trim()
     || $('h1').first().text().replace(/- DND 5th Edition/i, '').trim()
@@ -192,7 +300,8 @@ async function parseBackground(url: string, book: string, force: boolean): Promi
 
     const toolMatch = text.match(/tool proficiencies?:([^\n.]+)/i)
     const toolProficiencies: string[] = toolMatch
-      ? toolMatch[1].split(',').map(s => s.trim()).filter(s => s.length > 1 && s.length < 60).slice(0, 4)
+      ? toolMatch[1].replace(/\s*\(such as [^)]*\)/gi, '').split(',').map(s => s.trim().replace(/^and\s+/i, '').replace(/’/g, "'"))
+        .filter(s => s.length > 1 && s.length < 60 && !/^special\b/i.test(s)).slice(0, 4)
       : []
 
     const langMatch = text.match(/languages?:([^\n.]+)/i)
@@ -203,26 +312,19 @@ async function parseBackground(url: string, book: string, force: boolean): Promi
 
     // "A crowbar, a set of dark common clothes including a hood, and a pouch containing 15gp"
     // → ["A crowbar", "a set of dark common clothes including a hood", "a pouch"]
-    // (the gold comes from backgroundOverlay's startingGold)
-    const startingEquipment = splitTopLevel(equipmentLine($, content))
+    // (the gold is startingGold)
+    const equipment = equipmentLine($, content)
+    // The coins: "a pouch containing 15 gp", "a leather pouch with 10 gp", "1pp (an Orzhov-minted
+    // 10-zino coin)", or else the last amount that isn't something's worth ("and 5gp", "(10gp)")
+    const gold = equipment.match(/\b(?:containing|with)\s+(\d+)\s*(gp|pp)\b/i)
+      ?? [...equipment.matchAll(/(?<!worth\s)(\d+)\s*(gp|pp)\b/gi)].at(-1)
+    const startingGold = gold ? Number(gold[1]) * (gold[2].toLowerCase() === 'pp' ? 10 : 1) : 0
+    const startingEquipment = splitTopLevel(equipment)
       .map(s => s.trim().replace(/^and\s+/i, '').replace(/\s+containing\s+\d+\s*gp\.?$/i, '').replace(/\.$/, '').trim())
       .filter(s => s.length > 2 && !/^\d+\s*(?:gp|sp|cp)$/i.test(s))
 
-    let featureName = ''
-    let featureDesc = ''
-    content.find('h2, strong').each((_, el) => {
-      const t = $(el).text().trim()
-      if (/^feature:/i.test(t) && !featureName) {
-        featureName = t.replace(/^feature:\s*/i, '')
-        let desc = ''
-        let next = $(el).next()
-        while (next.length && !next.is('h2, h3')) {
-          desc += next.text() + ' '
-          next = next.next()
-        }
-        featureDesc = desc.trim().slice(0, 500)
-      }
-    })
+    const { sections, characteristics, expandedSpells } = pageSections($, content)
+    const featureSection = sections.find(s => /^feature:\s*\S/i.test(s.name))
 
     return {
       slug,
@@ -232,11 +334,12 @@ async function parseBackground(url: string, book: string, force: boolean): Promi
       toolProficiencies,
       languages: languageCount,
       startingEquipment,
-      feature: { name: featureName || `${name} Feature`, description: featureDesc || '' },
-      personalityTraits: [],
-      ideals: [],
-      bonds: [],
-      flaws: [],
+      startingGold,
+      // backgroundOverlay names the feature; its text comes from `sections` (merge.ts)
+      feature: { name: featureSection?.name.replace(/^feature:\s*/i, '') ?? '', description: featureSection?.description ?? '' },
+      sections,
+      ...(expandedSpells.length ? { expandedSpells } : {}),
+      ...characteristics,
       source: { ...SOURCE, url: `${BASE}${url}` },
     }
   } catch (err) {

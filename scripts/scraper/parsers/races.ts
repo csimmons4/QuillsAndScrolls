@@ -26,7 +26,12 @@ const RACE_URLS = [
   '/lineage:loxodon', '/lineage:simic-hybrid', '/lineage:vedalken',
   '/lineage:autognome', '/lineage:giff', '/lineage:hadozee', '/lineage:plasmoid', '/lineage:thri-kreen',
   '/lineage:leonin', '/lineage:kender',
+  // Later additions: Tasha's Custom Lineage, Spelljammer's astral elf, One Grung Above's grung
+  '/lineage:custom', '/lineage:elf-astral', '/lineage:grung',
 ]
+
+/** Wiki pages whose slug isn't the race's name */
+const APP_SLUG: Record<string, string> = { 'custom': 'custom-lineage', 'elf-astral': 'astral-elf' }
 
 const ABILITY_MAP: Record<string, string> = {
   strength: 'str', dexterity: 'dex', constitution: 'con',
@@ -47,7 +52,8 @@ async function parseRace(url: string, force: boolean): Promise<Record<string, un
     const name = pageTitle($)
     if (!name) return null
     const text = content.text()
-    const slug = url.split('/lineage:')[1] ?? url.split('/').pop() ?? ''
+    const wikiSlug = url.split('/lineage:')[1] ?? url.split('/').pop() ?? ''
+    const slug = APP_SLUG[wikiSlug] ?? wikiSlug
 
     const abilityBonuses: Record<string, number> = {}
     const bonusRegex = /([+\-]\d+)\s+(?:to\s+)?([A-Za-z]+(?:\s+[A-Za-z]+)?)\s*(?:score)?/g

@@ -1,9 +1,12 @@
 import { Summon, SKILLS, SKILL_LABELS } from '../../character/model'
 import { abilityModFor, profBonus, spellSaveDC, spellAttackBonus, monkSpeedBonus, initiativeBonus } from '../../character/derive'
-import { CLASS_OPTIONS, ELDRITCH_INVOCATIONS, METAMAGIC_OPTIONS, ARTIFICER_INFUSIONS, findInfusion, RUNE_KNIGHT_RUNES, HUNTER_CHOICES, TOTEM_ANIMALS, STORM_AURA_OPTIONS, FOUR_ELEMENTS_DISCIPLINES, BATTLE_MASTER_MANEUVERS } from '../../data/classData'
+import { CLASS_OPTIONS, OPTIONAL_CLASS_FEATURES, OPTIONAL_FEATURES_KEY, optionalFeaturesTaken, type OptionalClassFeature, ELDRITCH_INVOCATIONS, METAMAGIC_OPTIONS, ARTIFICER_INFUSIONS, findInfusion, RUNE_KNIGHT_RUNES, HUNTER_CHOICES, TOTEM_ANIMALS, STORM_AURA_OPTIONS, FOUR_ELEMENTS_DISCIPLINES, BATTLE_MASTER_MANEUVERS } from '../../data/classData'
 import { asiLevelsForClass } from '../../character/levelUp'
-import { DRACONIC_ANCESTRIES, RACE_OPTIONS } from '../../data/raceData'
-import { STRIXHAVEN_COLLEGES } from '../../data/strixhavenSpells'
+import { DRACONIC_ANCESTRIES, RACE_OPTIONS, languageChoicePlaceholder } from '../../data/raceData'
+import { RACE_VARIANT_KEY, fizbanBreath, raceVariantGroups, raceVariantPicks } from '../../character/race'
+import { backgroundVariantPick, characterBackground } from '../../character/background'
+import { featChoicesOf, featWithChoice } from '../../character/featBonuses'
+import { FEAT_CHOICE_KEY } from '../../character/grants'
 import { ABILITY_LABELS, fightingStyles, toSkillKey } from './helpers'
 import { useSheet } from './SheetContext'
 
@@ -22,6 +25,12 @@ export function FeaturesTab() {
     setAddFeatOpen,
     setAddFeatSearch,
     setAddFeatPending,
+    setAddFeatAbility,
+    setAddFeatApplyAsi,
+    setAddFeatGrants,
+    setAddFeatClass,
+    setAddFeatKey,
+    setAddFeatLocked,
     save,
     offerUndo,
     patch,
@@ -86,6 +95,87 @@ export function FeaturesTab() {
                   className="text-xs bg-parchment-50 border border-amber-300 text-amber-800 rounded px-2 py-0.5 hover:bg-amber-100"
                 >Thieves' Tools</button>
               )}
+            </div>
+          </div>
+        )
+      })()}
+
+      {/* Druidic Warrior (ranger) and Blessed Warrior (paladin) fighting styles: two cantrips */}
+      {(['druidic-warrior', 'blessed-warrior'] as const).map(style => {
+        if (!fightingStyles(char).has(style)) return null
+        const list = style === 'druidic-warrior' ? 'druid' : 'cleric'
+        const grantedBy = `style:${style}`
+        const have = char.spells.filter(sp => sp.grantedBy === grantedBy)
+        if (have.length >= 2) return null
+        const pick = (slug: string) => {
+          const def = content.spells.find(sp => sp.slug === slug)
+          if (!def) return
+          patch({ spells: [...char.spells, { spellSlug: slug, name: def.name, classSlug: list, prepared: true, isHomebrew: false, grantedBy }] })
+        }
+        return (
+          <div key={style} className="card border-amber-300 bg-amber-50">
+            <h3 className="font-bold text-amber-800 text-sm mb-1">{style === 'druidic-warrior' ? 'Druidic Warrior' : 'Blessed Warrior'}</h3>
+            <p className="text-xs text-amber-700 mb-2">
+              Choose {2 - have.length} {list} cantrip{2 - have.length > 1 ? 's' : ''}. {style === 'druidic-warrior' ? 'Wisdom' : 'Charisma'} is your spellcasting ability for them, and they count as {style === 'druidic-warrior' ? 'ranger' : 'paladin'} spells.
+            </p>
+            <div className="flex flex-wrap gap-1">
+              {content.spells.filter(sp => sp.level === 0 && (sp.classLists ?? []).includes(list) && !char.spells.some(cs => cs.spellSlug === sp.slug)).map(sp => (
+                <button key={sp.slug} type="button" onClick={() => pick(sp.slug)}
+                  className="text-xs bg-parchment-50 border border-amber-300 text-amber-800 rounded px-2 py-0.5 hover:bg-amber-100"
+                >{sp.name}</button>
+              ))}
+            </div>
+          </div>
+        )
+      })}
+
+      {/* Deft Explorer's Canny (Tasha's, ranger 1): expertise in one skill you're proficient in */}
+      {(() => {
+        if (!optionalFeaturesTaken(char).has('ranger:deft-explorer') || char.featuresChosen.some(f => f.key === 'canny-expertise')) return null
+        const pick = (skill: string) => patch({
+          featuresChosen: [...char.featuresChosen, { key: 'canny-expertise', value: skill }],
+          skillExpertise: [...new Set([...char.skillExpertise, skill])],
+          skillBaseline: { proficiencies: [...skillBaseProf], expertise: [...new Set([...skillBaseExpert, skill])] },
+        })
+        return (
+          <div className="card border-amber-300 bg-amber-50">
+            <h3 className="font-bold text-amber-800 text-sm mb-1">Deft Explorer: Canny</h3>
+            <p className="text-xs text-amber-700 mb-2">Choose a skill you're proficient in: your proficiency bonus is doubled for it. (Pick your two extra languages on the Stats tab's proficiencies card.)</p>
+            <div className="flex flex-wrap gap-1">
+              {SKILLS.filter(s => effectiveCharSkills.skillProficiencies.includes(s) && !effectiveCharSkills.skillExpertise.includes(s)).map(s => (
+                <button key={s} type="button" onClick={() => pick(s)}
+                  className="text-xs bg-parchment-50 border border-amber-300 text-amber-800 rounded px-2 py-0.5 hover:bg-amber-100"
+                >{SKILL_LABELS[s]}</button>
+              ))}
+            </div>
+          </div>
+        )
+      })()}
+
+      {/* Primal Knowledge (Tasha's, barbarian 3 and 10): a barbarian skill each time */}
+      {(() => {
+        const barb = char.classes.find(c => c.classSlug === 'barbarian')
+        if (!barb || !optionalFeaturesTaken(char).has('barbarian:primal-knowledge')) return null
+        const KEY = 'primal-knowledge-skills'
+        const fc = char.featuresChosen.find(f => f.key === KEY)
+        const chosen = fc ? (Array.isArray(fc.value) ? fc.value : [fc.value]) : []
+        const owed = (barb.level >= 10 ? 2 : barb.level >= 3 ? 1 : 0) - chosen.length
+        if (owed <= 0) return null
+        const pick = (skill: string) => patch({
+          featuresChosen: [...char.featuresChosen.filter(f => f.key !== KEY), { key: KEY, value: [...chosen, skill] }],
+          skillProficiencies: [...new Set([...char.skillProficiencies, skill])],
+          skillBaseline: { proficiencies: [...new Set([...skillBaseProf, skill])], expertise: [...skillBaseExpert] },
+        })
+        return (
+          <div className="card border-amber-300 bg-amber-50">
+            <h3 className="font-bold text-amber-800 text-sm mb-1">Primal Knowledge</h3>
+            <p className="text-xs text-amber-700 mb-2">Choose {owed} barbarian skill{owed > 1 ? 's' : ''} to become proficient in.</p>
+            <div className="flex flex-wrap gap-1">
+              {(['animalHandling', 'athletics', 'intimidation', 'nature', 'perception', 'survival'] as const).filter(s => !effectiveCharSkills.skillProficiencies.includes(s)).map(s => (
+                <button key={s} type="button" onClick={() => pick(s)}
+                  className="text-xs bg-parchment-50 border border-amber-300 text-amber-800 rounded px-2 py-0.5 hover:bg-amber-100"
+                >{SKILL_LABELS[s]}</button>
+              ))}
             </div>
           </div>
         )
@@ -236,12 +326,14 @@ export function FeaturesTab() {
 
           for (let lvl = 1; lvl <= cc.level; lvl++) {
             const hpRoll = cc.hitDieRolls[lvl - 1] ?? null
-            const classFeatures = (opts?.features ?? []).filter(f => f.level === lvl).map(f => f.name)
+            // A feature Tasha's optional one replaced shows as the optional one (Favored Enemy → Favored Foe)
+            const swapped = (name: string) => OPTIONAL_CLASS_FEATURES.find(o => o.classSlug === cc.classSlug && o.replaces?.includes(name) && optionalFeaturesTaken(char).has(`${cc.classSlug}:${o.slug}`))?.name ?? name
+            const classFeatures = [...new Set((opts?.features ?? []).filter(f => f.level === lvl).map(f => swapped(f.name)))]
             const isAsiLevel = asiLevels.includes(lvl)
             const isSubclassLevel = cc.subclassSlug && lvl === subclassAtLevel
             // Subclass features come at several levels (Artillerist: 3, 5, 9, 15), not only the first
             const subclassDef = cc.subclassSlug ? opts?.subclasses.find(s => s.slug === cc.subclassSlug) : null
-            const subclassFeatureNames = subclassDef?.features?.filter(f => f.level === lvl).map(f => f.name) ?? []
+            const subclassFeatureNames = subclassDef?.features?.filter(f => f.level === lvl).map(f => swapped(f.name)) ?? []
             const isFightingStyleLevel = classFeatures.some(f => f.toLowerCase().includes('fighting style'))
             const expertiseLevelIdx = expertiseLevels.indexOf(lvl)
 
@@ -372,21 +464,31 @@ export function FeaturesTab() {
         )
       })()}
 
-      {/* Race features */}
+      {/* Race features (raceDef has the character's variant traits in place of the ones they replace) */}
       {(() => {
-        const race = content.races.find(r => r.slug === char.raceSlug)
+        const race = raceDef
         if (!race) return null
         const featSubraceOpts = raceDef?.subraces?.find(s => s.slug === char.subraceSlug)
+        // Variants and race choices taken (a changeable one, like a season, has its own picker below)
+        const picks = raceVariantPicks(char)
+        const variants = raceVariantGroups(char.raceSlug, char.subraceSlug).filter(g => !g.changeable)
+          .flatMap(g => g.options.filter(o => o.slug === picks[g.key]).map(o => ({ slug: o.slug, label: g.required ? `${g.title}: ${o.name}` : `Variant: ${o.name}` })))
         const dragonChoice = char.featuresChosen.find(fc => fc.key === 'dragonborn-ancestry')
         const dragonSlug = typeof dragonChoice?.value === 'string' ? dragonChoice.value : null
         const dragonInfo = dragonSlug ? DRACONIC_ANCESTRIES.find(d => d.slug === dragonSlug) : null
         return (
           <div className="card order-2">
-            <div className="flex items-center gap-2 mb-3">
+            <div className="flex flex-wrap items-center gap-2 mb-3">
               <h2 className="section-header mb-0">{race.name} Traits</h2>
               {featSubraceOpts && <span className="text-sm text-parchment-500 font-medium">— {featSubraceOpts.name}</span>}
               {race.size && <span className="text-xs bg-parchment-100 text-parchment-600 rounded px-2 py-0.5">{race.size}</span>}
               {race.speed > 0 && <span className="text-xs bg-parchment-100 text-parchment-600 rounded px-2 py-0.5">{race.speed}ft speed</span>}
+              {race.extraSpeeds?.map(s => (
+                <span key={s.mode} className="text-xs bg-parchment-100 text-parchment-600 rounded px-2 py-0.5">{s.mode} {s.feet}ft</span>
+              ))}
+              {variants.map(v => (
+                <span key={v.slug} title="Chosen when you made the character" className="text-xs border border-parchment-300 text-parchment-700 rounded px-2 py-0.5">{v.label}</span>
+              ))}
             </div>
             {/* Ability bonuses */}
             {(race.abilityBonuses && Object.keys(race.abilityBonuses).length > 0 || race.chooseAbilityBonuses) && (
@@ -473,13 +575,25 @@ export function FeaturesTab() {
                 )}
               </div>
             )}
-            {/* Dragonborn ancestry */}
+            {/* Dragonborn ancestry (a Fizban's dragonborn's breath has its variant's shape) */}
             {dragonInfo && (
               <div className="p-2 rounded border border-parchment-200 bg-parchment-50 text-sm">
                 <span className="font-medium">Draconic Ancestry: {dragonInfo.name}</span>
-                <span className="text-parchment-500 ml-2">— {dragonInfo.damageType} damage, {dragonInfo.breathShape} breath weapon</span>
+                <span className="text-parchment-500 ml-2">— {dragonInfo.damageType} damage, {fizbanBreath(char)?.shape ?? dragonInfo.breathShape} breath weapon</span>
               </div>
             )}
+            {/* Choices the race lets you change later (an eladrin's season, after a long rest) */}
+            {raceVariantGroups(char.raceSlug, char.subraceSlug).filter(g => g.changeable).map(g => (
+              <label key={g.key} className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                <span className="font-medium">{g.title}</span>
+                <select className="input w-auto py-1 text-sm" value={raceVariantPicks(char)[g.key] ?? ''}
+                  onChange={e => patch({ featuresChosen: [...char.featuresChosen.filter(f => f.key !== `${RACE_VARIANT_KEY}${g.key}`), ...(e.target.value ? [{ key: `${RACE_VARIANT_KEY}${g.key}`, value: e.target.value }] : [])] })}>
+                  {!raceVariantPicks(char)[g.key] && <option value="">— choose —</option>}
+                  {g.options.map(o => <option key={o.slug} value={o.slug}>{o.name}</option>)}
+                </select>
+                <span className="text-xs text-parchment-500">{g.changeable}</span>
+              </label>
+            ))}
           </div>
         )
       })()}
@@ -636,6 +750,92 @@ export function FeaturesTab() {
                   </>
                 )
               })()
+            ) : f.name === 'Drake Companion' || f.name === 'Primal Companion' ? (
+              (() => {
+                // A ranger's companion: summon it as a creature on the Summons tab
+                const lvl = cc.level
+                const pb = profBonus(char)
+                const atk = spellAttackBonus(effectiveChar, 'ranger', content) + itemBonuses.spellAttackBonus
+                const dc = spellSaveDC(effectiveChar, 'ranger', content) + itemBonuses.spellDCBonus
+                const templateKey = f.name === 'Drake Companion' ? 'drake-companion' : 'primal-companion'
+                const active = char.summons.find(sm => sm.templateKey === templateKey)
+                const left = char.classResources['drake-companion'] ?? 1
+                const summon = (companion: Summon, spendUse: boolean) => {
+                  patch({
+                    summons: [...char.summons.filter(sm => sm.templateKey !== templateKey), companion],
+                    ...(spendUse ? { classResources: { ...char.classResources, 'drake-companion': Math.max(0, left - 1) } } : {}),
+                  })
+                  setTab('summons')
+                }
+                const id = () => Math.random().toString(36).slice(2, 10)
+                const options: { key: string; label: string; detail: string; make: () => Summon }[] = f.name === 'Drake Companion'
+                  ? (['acid', 'cold', 'fire', 'lightning', 'poison'] as const).map(essence => ({
+                      key: essence, label: `${essence[0].toUpperCase()}${essence.slice(1)} drake`,
+                      detail: `Immune to ${essence}`,
+                      make: () => ({
+                        id: id(), name: `Drake (${essence})`, templateKey,
+                        hp: { current: 5 + 5 * lvl, max: 5 + 5 * lvl }, ac: 14 + pb, speed: 40,
+                        abilityScores: { str: 16, dex: 12, con: 15, int: 8, wis: 14, cha: 8 },
+                        saveProficiencies: ['dex', 'wis'], immunities: [essence], resistances: [],
+                        attacks: [{ name: 'Bite', toHit: 3 + pb, damage: `1d6+${pb}`, damageType: 'piercing', range: '5 ft', notes: lvl >= 15 ? `+2d6 ${essence}` : lvl >= 7 ? `+1d6 ${essence}` : '' }],
+                        abilities: [
+                          { name: 'Infused Strikes', description: `Reaction: when a creature within 30 ft that the drake can see hits a target with a weapon attack, the target takes an extra 1d6 ${essence} damage.` },
+                          { name: 'Commands', description: 'Acts after you; takes the Dodge action unless you use a bonus action to command another action.' },
+                        ],
+                        notes: `Small dragon (Medium from 7th, Large from 15th). Darkvision 60 ft. Speaks Draconic.${lvl >= 7 ? ` Flies ${40} ft; you can ride it.` : ''}`,
+                      }),
+                    }))
+                  : ([
+                      { key: 'land', label: 'Beast of the Land', detail: 'Speed 40 ft, climb 40 ft', hp: 5 + 5 * lvl, speed: 40, scores: { str: 14, dex: 14, con: 15, int: 8, wis: 14, cha: 11 },
+                        attack: { name: 'Maul', damage: `1d8+${2 + pb}`, damageType: 'slashing' },
+                        traits: [{ name: 'Charge', description: `If it moves 20 ft straight toward a target and hits with Maul, +1d6 slashing and a DC ${dc} STR save or prone.` }] },
+                      { key: 'sea', label: 'Beast of the Sea', detail: 'Speed 5 ft, swim 60 ft', hp: 5 + 5 * lvl, speed: 5, scores: { str: 14, dex: 14, con: 15, int: 8, wis: 14, cha: 11 },
+                        attack: { name: 'Binding Strike', damage: `1d6+${2 + pb}`, damageType: 'piercing or bludgeoning' },
+                        traits: [{ name: 'Amphibious', description: 'Breathes air and water.' }, { name: 'Binding Strike', description: `On a hit the target is grappled (escape DC ${dc}); it can't use this on another target while grappling.` }] },
+                      { key: 'sky', label: 'Beast of the Sky', detail: 'Speed 10 ft, fly 60 ft', hp: 4 + 4 * lvl, speed: 10, scores: { str: 6, dex: 16, con: 13, int: 8, wis: 14, cha: 11 },
+                        attack: { name: 'Shred', damage: `1d4+${3 + pb}`, damageType: 'slashing' },
+                        traits: [{ name: 'Flyby', description: "Doesn't provoke opportunity attacks when it flies out of an enemy's reach." }] },
+                    ]).map(b => ({
+                      key: b.key, label: b.label, detail: b.detail,
+                      make: () => ({
+                        id: id(), name: b.label, templateKey,
+                        hp: { current: b.hp, max: b.hp }, ac: 13 + pb, speed: b.speed,
+                        abilityScores: b.scores, saveProficiencies: [], immunities: [], resistances: [],
+                        attacks: [{ name: b.attack.name, toHit: atk, damage: b.attack.damage, damageType: b.attack.damageType, range: '5 ft', notes: '' }],
+                        abilities: [
+                          ...b.traits,
+                          { name: 'Primal Bond', description: `Adds your proficiency bonus (+${pb}) to its ability checks and saving throws.` },
+                          { name: 'Commands', description: 'Acts after you; takes the Dodge action unless you use a bonus action to command it (or give up one of your attacks from 5th level).' },
+                        ],
+                        notes: `Primal beast (Beast Master ${lvl}). If it died, revive it with a spell slot within an hour, or bond a new one after a long rest.`,
+                      }),
+                    }))
+                const isDrake = f.name === 'Drake Companion'
+                return (
+                  <>
+                    {f.description && featureText(featureAnchor(cc.classSlug, f), f.description, 'mb-3')}
+                    {active && (
+                      <div className="flex items-center gap-3 p-3 rounded border border-indigo-200 bg-indigo-50 mb-3 text-xs text-indigo-700">
+                        <span className="flex-1">{active.name}: {active.hp.current}/{active.hp.max} HP</span>
+                        <button type="button" onClick={() => setTab('summons')}
+                          className="shrink-0 text-xs bg-indigo-600 text-white rounded px-3 py-1.5 hover:bg-indigo-700 font-semibold transition-colors">View in Summons →</button>
+                      </div>
+                    )}
+                    <div className="text-[10px] font-bold text-indigo-400 uppercase tracking-widest mb-1.5">
+                      {active ? 'Summon again' : 'Summon'}{isDrake ? (left > 0 ? ' (uses today’s summon)' : ' (spend a spell slot)') : ''}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 mb-3">
+                      {options.map(o => (
+                        <button key={o.key} type="button" onClick={() => summon(o.make(), isDrake && left > 0)}
+                          className="p-2 rounded border text-left transition-colors border-emerald-200 hover:border-emerald-400 bg-emerald-50 hover:bg-emerald-100">
+                          <div className="text-xs font-bold text-emerald-800">{o.label}</div>
+                          <div className="text-[10px] text-parchment-500 leading-tight">{o.detail}</div>
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )
+              })()
             ) : f.name === 'Wildfire Spirit' ? (
               (() => {
                 const druidLevel = cc.level
@@ -743,17 +943,57 @@ export function FeaturesTab() {
             </div>
           )
         }
+        // Tasha's optional features: those taken join the list; one that replaces a feature marks it
+        const optionals = OPTIONAL_CLASS_FEATURES.filter(o => o.classSlug === cc.classSlug && o.level <= cc.level)
+        const optionalTaken = optionalFeaturesTaken(char)
+        const isTaken = (o: OptionalClassFeature) => optionalTaken.has(`${o.classSlug}:${o.slug}`)
+        const replacedBy = (name: string) => optionals.find(o => isTaken(o) && o.replaces?.includes(name))
+        const setOptional = (o: OptionalClassFeature, on: boolean) => {
+          const next = new Set(optionalTaken)
+          if (on) next.add(`${o.classSlug}:${o.slug}`)
+          else next.delete(`${o.classSlug}:${o.slug}`)
+          const rest = char.featuresChosen.filter(f => f.key !== OPTIONAL_FEATURES_KEY)
+          // Deft Explorer's Canny: two more languages, picked on the Stats tab's proficiencies card
+          const canny = on && o.slug === 'deft-explorer' ? languageChoicePlaceholder(2) : null
+          patch({
+            featuresChosen: next.size ? [...rest, { key: OPTIONAL_FEATURES_KEY, value: [...next] }] : rest,
+            ...(canny ? { languages: [...char.languages, canny] } : {}),
+          })
+        }
+        const renderOptionalFeature = (o: OptionalClassFeature) => (
+          <div key={`opt-${o.slug}`} id={featureAnchor(cc.classSlug, o)} className="mb-3 p-3 rounded border border-emerald-200 bg-emerald-50/40">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs bg-emerald-100 text-emerald-700 rounded px-1.5 py-0.5 shrink-0">Lvl {o.level}</span>
+              <span className="font-medium">{o.name}</span>
+              <span className="text-[10px] text-emerald-700">Tasha's optional{o.replaces ? ` · replaces ${o.replaces.join(' / ')}` : ''}</span>
+              <button type="button" className="ml-auto text-xs text-parchment-500 underline hover:text-parchment-800" onClick={() => setOptional(o, false)}>Stop using</button>
+            </div>
+            {featureTrackers(featureAnchor(cc.classSlug, o), o.name)}
+            {featureText(featureAnchor(cc.classSlug, o), o.description, 'mt-1')}
+          </div>
+        )
         // One list in level order, class and subclass features together. Features with uses to
         // track or something to summon come first.
         const featureList = [
-          ...features.map(f => ({ f, sub: false })),
-          ...(subclassEntry?.features ?? []).filter(f => f.level <= cc.level).map(f => ({ f, sub: true })),
+          ...features.map(f => ({ f, sub: false, opt: undefined as OptionalClassFeature | undefined })),
+          ...(subclassEntry?.features ?? []).filter(f => f.level <= cc.level).map(f => ({ f, sub: true, opt: undefined as OptionalClassFeature | undefined })),
+          ...optionals.filter(isTaken).map(o => ({ f: o as { level: number; name: string; description?: string }, sub: false, opt: o as OptionalClassFeature | undefined })),
         ].sort((x, y) => x.f.level - y.f.level || Number(x.sub) - Number(y.sub))
         const inUse = (f: { level: number; name: string }) =>
-          resourcesAt(featureAnchor(cc.classSlug, f)).length > 0 || f.name === 'Eldritch Cannon' || f.name === 'Wildfire Spirit'
+          resourcesAt(featureAnchor(cc.classSlug, f)).length > 0 || ['Eldritch Cannon', 'Wildfire Spirit', 'Drake Companion', 'Primal Companion'].includes(f.name)
         const pinned = featureList.filter(x => inUse(x.f))
         const others = featureList.filter(x => !inUse(x.f))
-        const renderFeature = (x: (typeof featureList)[number]) => x.sub ? renderSubclassFeature(x.f) : renderClassFeature(x.f)
+        const renderFeature = (x: (typeof featureList)[number]) => {
+          if (x.opt) return renderOptionalFeature(x.opt)
+          // A feature an optional one replaced (Favored Enemy → Favored Foe) stays as a faint line
+          const by = replacedBy(x.f.name)
+          if (by) return (
+            <div key={`replaced-${x.f.level}-${x.f.name}`} className="mb-3 px-3 py-1.5 rounded border border-dashed border-parchment-200 text-xs text-parchment-400">
+              Lvl {x.f.level} · <span className="line-through">{x.f.name}</span> — replaced by {by.name}
+            </div>
+          )
+          return x.sub ? renderSubclassFeature(x.f) : renderClassFeature(x.f)
+        }
         return (
           <div key={cc.classSlug} className="card">
             <div className="flex items-center gap-2 mb-3 flex-wrap">
@@ -814,6 +1054,28 @@ export function FeaturesTab() {
             )}
             {others.map(renderFeature)}
 
+            {/* Tasha's optional features not taken: switch one on with your DM's permission */}
+            {optionals.some(o => !isTaken(o)) && (
+              <details className="mb-3 rounded border border-emerald-200 bg-emerald-50/30 text-sm">
+                <summary className="cursor-pointer select-none px-3 py-2 text-xs font-semibold text-emerald-800">
+                  Tasha's optional features ({optionals.filter(o => !isTaken(o)).length} available with your DM's permission)
+                </summary>
+                <div className="px-3 pb-3 space-y-2">
+                  {optionals.filter(o => !isTaken(o)).map(o => (
+                    <div key={o.slug} className="rounded border border-emerald-100 bg-parchment-50 p-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs bg-emerald-100 text-emerald-700 rounded px-1.5 py-0.5">Lvl {o.level}</span>
+                        <span className="font-medium">{o.name}</span>
+                        {o.replaces && <span className="text-[10px] text-parchment-500">replaces {o.replaces.join(' / ')}</span>}
+                        <button type="button" className="ml-auto btn-secondary text-xs py-0.5" onClick={() => setOptional(o, true)}>Use it</button>
+                      </div>
+                      <p className="text-xs text-parchment-600 mt-1 line-clamp-3">{o.description}</p>
+                    </div>
+                  ))}
+                </div>
+              </details>
+            )}
+
             {/* Rogue: Sneak Attack */}
             {cc.classSlug === 'rogue' && sneakDice > 0 && (
               <div className="mb-3 p-3 rounded border border-red-100 bg-red-50">
@@ -829,11 +1091,12 @@ export function FeaturesTab() {
             {cc.classSlug === 'warlock' && (() => {
               const fc = char.featuresChosen.find(f => f.key === 'pact-boon')
               const boon = typeof fc?.value === 'string' ? fc.value : null
-              const BOON_LABELS: Record<string, string> = { blade: 'Pact of the Blade', chain: 'Pact of the Chain', tome: 'Pact of the Tome' }
+              const BOON_LABELS: Record<string, string> = { blade: 'Pact of the Blade', chain: 'Pact of the Chain', tome: 'Pact of the Tome', talisman: 'Pact of the Talisman' }
               const BOON_DESC: Record<string, string> = {
                 blade: 'Summon a pact weapon. Use CHA for attack/damage (with Hex Warrior). Pact weapon is magical.',
                 chain: 'Find Familiar — can take imp, pseudodragon, quasit, or sprite form. Familiar can attack on reaction.',
                 tome: 'Book of Shadows: gain 3 cantrips from any class list. Required for Book of Ancient Secrets.',
+                talisman: 'An amulet: when its wearer fails an ability check, they can add a d4 to the roll (PB times per long rest). If you lose it, a 1-hour ceremony makes a new one.',
               }
               if (!boon) return (
                 cc.level >= 3
@@ -1509,6 +1772,7 @@ export function FeaturesTab() {
         const featChoices = char.featuresChosen.filter(fc =>
           fc.key === 'feat-l1' || fc.key.startsWith('feat-')
         )
+        const options = featChoicesOf(char)
         return (
           <div id="feats-card" className="card order-4 scroll-mt-16">
             <div className="flex items-center justify-between mb-3">
@@ -1525,9 +1789,13 @@ export function FeaturesTab() {
             {featChoices.map(fc => {
               const slug = typeof fc.value === 'string' ? fc.value : fc.value[0]
               const featDef = content.feats.find(f => f.slug === slug)
-              const effect = featDef
+              // With the option picked (Scion of the Outer Planes' plane): its spells, resistance and uses
+              const effect = featDef && featWithChoice(featDef, options)
+              const option = featDef?.choice?.options.find(o => o.key === options[slug])
               const sourceLabel = fc.key === 'feat-l1'
                 ? 'Level 1'
+                : fc.key === 'feat-background'
+                ? 'Background'
                 : fc.key.startsWith('feat-manual-')
                 ? 'Added'
                 : `${fc.key.replace(/^feat-/, '').replace(/-\d{10,}$/, '').replace(/-/g, ' ')} ASI`
@@ -1541,11 +1809,12 @@ export function FeaturesTab() {
               if (effect?.hpBonusPerLevel) passiveBadges.push(`+${effect.hpBonusPerLevel * level} HP (Tough)`)
               if (effect?.naturalArmorBase) passiveBadges.push(`Natural Armor AC ${effect.naturalArmorBase}+DEX`)
               if (effect?.concentrationAdvantage) passiveBadges.push('Adv. on Concentration saves')
+              for (const r of effect?.resistances ?? []) passiveBadges.push(`Resistance: ${r}`)
 
               const allGranted = [...(effect?.grantedCantrips ?? []), ...(effect?.grantedSpells ?? [])]
 
               return (
-                <div key={fc.key} className="mb-3 p-3 rounded border border-parchment-100">
+                <div key={fc.key} id={`feat-card-${slug}`} className="mb-3 p-3 rounded border border-parchment-100 scroll-mt-16">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-xs bg-amber-100 text-amber-700 rounded px-1.5 py-0.5 capitalize">{sourceLabel}</span>
                     <span className="font-medium">{featDef?.name ?? slug}</span>
@@ -1561,9 +1830,15 @@ export function FeaturesTab() {
                       type="button"
                       title="Remove feat"
                       className="ml-auto text-xs text-red-400 hover:text-red-600 transition-colors"
-                      onClick={() => { offerUndo(`Removed ${content.feats.find(f => f.slug === fc.value)?.name ?? 'the feat'}`); patch({ featuresChosen: char.featuresChosen.filter(f => f.key !== fc.key) }) }}
+                      onClick={() => { offerUndo(`Removed ${content.feats.find(f => f.slug === fc.value)?.name ?? 'the feat'}`); patch({ featuresChosen: char.featuresChosen.filter(f => f.key !== fc.key && f.key !== `${FEAT_CHOICE_KEY}${slug}`) }) }}
                     >Remove</button>
                   </div>
+                  {featDef?.choice && (
+                    <div className="mt-1 text-xs text-parchment-600">
+                      {featDef.choice.label}: {option ? <strong>{option.name}</strong> : <em>not chosen (remove the feat and add it again to choose)</em>}
+                    </div>
+                  )}
+                  {featDef && featureTrackers(`feat-card-${slug}`, featDef.name)}
 
                   {/* Passive stat badges */}
                   {passiveBadges.length > 0 && (
@@ -1649,15 +1924,23 @@ export function FeaturesTab() {
 
       {/* Background feature */}
       {(() => {
-        const bg = content.backgrounds.find(b => b.slug === char.backgroundSlug)
+        const bg = characterBackground(content.backgrounds, char)
         if (!bg) return null
+        const variant = bg.variants?.find(v => v.slug === backgroundVariantPick(char))
         return (
           <div className="card order-5">
-            <h2 className="section-header">Background: {bg.name}</h2>
+            <h2 className="section-header">Background: {bg.name}{variant && <span className="font-normal text-parchment-500"> · {variant.name}</span>}</h2>
+            {variant?.description && <div className="mb-2 text-sm text-parchment-600">{featureText('background-variant', variant.description)}</div>}
             <div className="p-3 rounded border border-parchment-100">
               <div className="font-medium">{bg.feature.name}</div>
               {bg.feature.description && featureText('background-feature', bg.feature.description, 'mt-1')}
             </div>
+            {bg.extraFeatures.map(f => (
+              <div key={f.name} className="mt-2 p-3 rounded border border-parchment-100">
+                <div className="font-medium">{f.name}</div>
+                {f.description && featureText(`background-feature-${f.name}`, f.description, 'mt-1')}
+              </div>
+            ))}
             {(bg.skillProficiencies.length > 0 || bg.toolProficiencies.length > 0 || bg.languages > 0) && (
               <div className="mt-2 flex gap-4 text-xs text-parchment-500">
                 {bg.skillProficiencies.length > 0 && <span>Skills: {bg.skillProficiencies.map(s => SKILL_LABELS[toSkillKey(s) as keyof typeof SKILL_LABELS] ?? s).join(', ')}</span>}
@@ -1666,100 +1949,29 @@ export function FeaturesTab() {
               </div>
             )}
             {(() => {
-              const college = STRIXHAVEN_COLLEGES[bg.slug]
-              if (!college) return null
-              const firstLevelOptions = college.byLevel.find(r => r.level === 1)?.spells ?? []
-              const chosenCantrip = char.featuresChosen.find(fc => fc.key === 'strixhaven-cantrip')?.value as string | undefined
-              const chosenSpell = char.featuresChosen.find(fc => fc.key === 'strixhaven-spell')?.value as string | undefined
-              const resolveSlug = (name: string) =>
-                content.spells.find(sp => sp.name.toLowerCase() === name.toLowerCase())?.slug
-              const setPick = (key: string, level: number, value: string) => {
-                const current = char.featuresChosen.find(fc => fc.key === key)?.value as string | undefined
-                const toggleOff = current === value
-                const features = toggleOff
-                  ? char.featuresChosen.filter(fc => fc.key !== key)
-                  : [...char.featuresChosen.filter(fc => fc.key !== key), { key, value }]
-                // Keep the spellbook in sync: drop the previously-added pick, add the new one
-                // if it resolves to a real library spell (tagged classSlug 'strixhaven' for cleanup).
-                let spells = char.spells
-                const oldSlug = current ? resolveSlug(current) : undefined
-                if (oldSlug) spells = spells.filter(s => !(s.spellSlug === oldSlug && s.classSlug === 'strixhaven'))
-                if (!toggleOff) {
-                  const newSlug = resolveSlug(value)
-                  if (newSlug && !spells.some(s => s.spellSlug === newSlug && s.classSlug === 'strixhaven')) {
-                    spells = [...spells, {
-                      spellSlug: newSlug, name: value, classSlug: 'strixhaven', prepared: true, isHomebrew: false, grantedBy: 'strixhaven',
-                      ...(level === 1 ? { usesPerLongRest: 1, freeUseKey: 'strixhaven-spell' } : {}),
-                    }]
-                  }
+              // A feat the background gives that the character doesn't have yet (made before the
+              // Creator offered it, or removed): pick it here
+              const owed = bg.grantsFeat
+              if (!owed || char.featuresChosen.some(f => f.key === 'feat-background')) return null
+              const names = owed.slugs.map(sl => content.feats.find(f => f.slug === sl)?.name ?? sl)
+              const one = owed.slugs.length === 1 ? content.feats.find(f => f.slug === owed.slugs[0]) : undefined
+              const open = () => {
+                setAddFeatKey('feat-background'); setAddFeatOpen(true); setAddFeatSearch('')
+                setAddFeatAbility(''); setAddFeatApplyAsi(true); setAddFeatGrants({})
+                setAddFeatClass(owed.choice ?? ''); setAddFeatLocked(!!owed.choice)
+                setAddFeatPending(one && (one.abilityScoreIncrease || one.grantsSpells || one.choice) ? one.slug : null)
+                if (one && !(one.abilityScoreIncrease || one.grantsSpells || one.choice)) {
+                  // Nothing to choose: add it straight away
+                  patch({ featuresChosen: [...char.featuresChosen, { key: 'feat-background', value: one.slug }] })
+                  setAddFeatOpen(false); setAddFeatKey(null)
                 }
-                patch({ featuresChosen: features, spells })
               }
-              const inSpellbook = (name: string) => !!resolveSlug(name)
-              const freeUsed = (char.freeSpellUses?.['strixhaven-spell'] ?? 0) >= 1
               return (
-                <div className="mt-3 p-3 rounded border border-violet-200 bg-violet-50/50">
-                  <div className="text-xs font-semibold text-violet-800 uppercase tracking-wide mb-1">
-                    Strixhaven Initiate — {college.college} Spells
-                  </div>
-                  <p className="text-xs text-parchment-600 mb-2">
-                    Learn <strong>1 cantrip</strong> and <strong>1 first-level spell</strong> from this list. You can cast the
-                    1st-level spell once per long rest without a slot (using {college.ability.toUpperCase()} if you have no
-                    spellcasting class), or with any spell slots you have.
+                <div className="mt-3 p-3 rounded border border-amber-300 bg-amber-50 flex items-center gap-3 flex-wrap">
+                  <p className="text-sm text-amber-800 flex-1 min-w-[12rem]">
+                    Your background gives you the {names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)}` : names[0]} feat{names.length > 1 ? ' (your choice)' : ''}.
                   </p>
-
-                  {/* Cantrip picker */}
-                  <div className="text-xs font-semibold text-parchment-700 mb-1">Cantrip <span className="text-parchment-400 font-normal">(choose 1)</span></div>
-                  <div className="flex flex-wrap gap-1.5 mb-2.5">
-                    {college.cantrips.map(c => (
-                      <button key={c} type="button" onClick={() => setPick('strixhaven-cantrip', 0, c)}
-                        className={`text-xs rounded px-2 py-1 border transition-colors ${chosenCantrip === c ? 'bg-violet-600 text-white border-violet-600' : 'bg-parchment-50 text-violet-700 border-violet-200 hover:border-violet-400'}`}>
-                        {chosenCantrip === c ? '✓ ' : ''}{c}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* 1st-level spell picker */}
-                  <div className="text-xs font-semibold text-parchment-700 mb-1">1st-Level Spell <span className="text-parchment-400 font-normal">(choose 1)</span></div>
-                  <div className="flex flex-wrap gap-1.5 mb-2">
-                    {firstLevelOptions.map(s => (
-                      <button key={s} type="button" onClick={() => setPick('strixhaven-spell', 1, s)}
-                        className={`text-xs rounded px-2 py-1 border transition-colors ${chosenSpell === s ? 'bg-violet-600 text-white border-violet-600' : 'bg-parchment-50 text-violet-700 border-violet-200 hover:border-violet-400'}`}>
-                        {chosenSpell === s ? '✓ ' : ''}{s}
-                      </button>
-                    ))}
-                  </div>
-                  {((chosenCantrip && !inSpellbook(chosenCantrip)) || (chosenSpell && !inSpellbook(chosenSpell))) && (
-                    <p className="text-[10px] text-parchment-400 mb-2 -mt-1">
-                      Picks not in the spell library are tracked here but not added to your spellbook list.
-                    </p>
-                  )}
-
-                  {/* Free-cast tracker for the chosen 1st-level spell */}
-                  {chosenSpell && (
-                    <div className={`flex items-center gap-2 p-2 rounded border text-xs mb-2.5 ${freeUsed ? 'bg-parchment-50 border-parchment-200' : 'bg-green-50 border-green-200'}`}>
-                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${freeUsed ? 'bg-parchment-300' : 'bg-green-500'}`} />
-                      <span className={`font-medium ${freeUsed ? 'text-parchment-500 line-through' : 'text-green-700'}`}>
-                        {chosenSpell} — free cast {freeUsed ? 'used' : 'available'} (1 / long rest)
-                      </span>
-                      <button type="button"
-                        className="ml-auto text-xs px-2 py-0.5 rounded border border-parchment-200 hover:bg-parchment-100 transition-colors"
-                        onClick={() => patch({ freeSpellUses: { ...char.freeSpellUses, 'strixhaven-spell': freeUsed ? 0 : 1 } })}>
-                        {freeUsed ? 'Restore' : 'Use'}
-                      </button>
-                    </div>
-                  )}
-
-                  {/* Full college list for reference */}
-                  <div className="text-[10px] font-bold text-violet-400 uppercase tracking-widest mb-1">{college.college} spell list</div>
-                  <div className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-xs">
-                    {college.byLevel.map(row => (
-                      <div key={row.level} className="contents">
-                        <span className="text-violet-500 font-medium text-right">{['1st','2nd','3rd','4th','5th'][row.level - 1]}</span>
-                        <span className="text-parchment-700">{row.spells.join(', ')}</span>
-                      </div>
-                    ))}
-                  </div>
+                  <button type="button" className="btn-primary text-sm" onClick={open}>{names.length > 1 || one?.grantsSpells || one?.choice ? 'Choose' : 'Add'} it</button>
                 </div>
               )
             })()}

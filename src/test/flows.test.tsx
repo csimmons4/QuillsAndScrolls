@@ -590,6 +590,56 @@ describe('Creator', () => {
     expect(made.skillProficiencies).toEqual(expect.arrayContaining(['athletics', 'intimidation', 'insight', 'religion']))
   }, 30000)
 
+  it('a half-elf can trade Skill Versatility for a High Elf heritage cantrip', async () => {
+    const server = fakeServer([])
+    const user = userEvent.setup()
+    renderApp('/new')
+    const next = async () => user.click(screen.getByRole('button', { name: 'Next' }))
+    await screen.findAllByRole('button', { name: /^Half Elf\b/ }, find)
+    await waitFor(async () => {
+      await user.click(screen.getAllByRole('button', { name: /^Half Elf\b/ })[0])
+      expect(screen.getByRole('button', { name: /^Standard Half Elf/ })).toBeTruthy()
+    }, find)
+    // Standard: two skills of choice. The variant says what it costs, and the skills go
+    expect(screen.getByText(/Race Skill Proficiencies/)).toBeTruthy()
+    const cantrip = screen.getByRole('button', { name: /^Cantrip/ })
+    expect(cantrip.textContent).toMatch(/You give up.*Skill Versatility: two skills of your choice/)
+    await user.click(cantrip)
+    expect(cantrip.getAttribute('aria-pressed')).toBe('true')
+    expect(screen.queryByText(/Race Skill Proficiencies/)).toBeNull()
+    await user.click(screen.getByRole('checkbox', { name: 'Strength' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Constitution' }))
+    await next()
+    expect(screen.getByText(/Choose your Half Elf cantrip\./)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Fire Bolt' }))
+    await next()
+
+    await user.click((await screen.findAllByRole('button', { name: /^Barbarian\b/ }))[0])
+    await next()
+    await user.click((await screen.findAllByRole('button', { name: /^Acolyte\b/ }))[0])
+    await next()
+    const selects = (await screen.findAllByRole('combobox')).filter(s => within(s).queryByRole('option', { name: '15' }))
+    for (const [i, v] of ['15', '14', '13', '12', '10', '8'].entries()) {
+      const current = (await screen.findAllByRole('combobox')).filter(s => s.closest('.grid') === selects[0].closest('.grid'))
+      await user.selectOptions(current[i], v)
+    }
+    await next()
+    await user.click(await screen.findByRole('checkbox', { name: /^Athletics/ }))
+    await user.click(screen.getByRole('checkbox', { name: /^Intimidation/ }))
+    await next()
+    await next()
+    await user.type(await screen.findByPlaceholderText(/Thalindra/), 'Test Half-Elf')
+    await next()
+    expect(screen.getByText(/Half Elf · Cantrip/)).toBeTruthy()
+    await user.click(await screen.findByRole('button', { name: 'Create Character' }))
+    await waitFor(() => expect(server.characters.size).toBe(1), { timeout: 4000 })
+    const made = [...server.characters.values()][0]
+    expect(made.featuresChosen).toEqual(expect.arrayContaining([{ key: 'race-variant-half-elf', value: 'cantrip' }]))
+    expect(made.spells).toEqual(expect.arrayContaining([expect.objectContaining({ spellSlug: 'fire-bolt', classSlug: 'wizard', grantedBy: 'race:half-elf' })]))
+    expect(made.abilityScores).toMatchObject({ str: 16, con: 14, cha: 10 })   // the half-elf's +1s and +2 CHA
+    expect(made.skillProficiencies.sort()).toEqual(['athletics', 'insight', 'intimidation', 'religion'])
+  }, 30000)
+
   it('doesn’t offer a High Elf wizard the bonus cantrip again in the class list', async () => {
     fakeServer([])
     const user = userEvent.setup()
@@ -607,6 +657,233 @@ describe('Creator', () => {
     // It was offered here too, so picking it again wasted one of the wizard's three
     await screen.findByRole('checkbox', { name: 'Fire Bolt' })
     expect(screen.queryByRole('checkbox', { name: 'Booming Blade' })).toBeNull()
+  }, SLOW.timeout)
+})
+
+describe('Race variants on the sheet', () => {
+  it('a Drow Magic half-elf has the drow spells and the variant on the Features tab', async () => {
+    const char = makeChar([{ classSlug: 'fighter', level: 5 }], { str: 16, cha: 14 }, {
+      name: 'Test Half-Elf', raceSlug: 'half-elf', hp: { current: 40, temp: 0 },
+      featuresChosen: [{ key: 'race-variant-half-elf', value: 'drow-magic' }],
+    })
+    fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await user.click(await screen.findByRole('button', { name: 'Features' }, find))
+    expect(await screen.findByText('Variant: Drow Magic')).toBeTruthy()
+    expect(screen.queryByText(/^Skill Versatility/)).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Spells' }))
+    const rows = [...document.querySelectorAll<HTMLElement>('[data-spell-key]')].filter(r => !r.dataset.spellKey!.startsWith('lib:')).map(r => r.textContent)
+    for (const spell of ['Dancing Lights', 'Faerie Fire', 'Darkness']) expect(rows.some(t => t!.includes(spell))).toBe(true)
+  }, SLOW.timeout)
+
+  it('a Winged tiefling flies 30 ft, but not in heavy armor', async () => {
+    const tiefling = (equipment: ReturnType<typeof equipped>[] = []) => makeChar([{ classSlug: 'fighter', level: 3 }], { str: 16 }, {
+      name: 'Test Tiefling', raceSlug: 'tiefling', subraceSlug: 'asmodeus', hp: { current: 28, temp: 0 }, equipment,
+      featuresChosen: [{ key: 'race-variant-tiefling-legacy', value: 'winged' }],
+    })
+    const light = tiefling()
+    fakeServer([light])
+    renderApp(`/c/${light.id}`)
+    expect((await screen.findAllByTitle(/Fly 30ft/, undefined, find)).length).toBeGreaterThan(0)
+    cleanup()
+    const plate = tiefling([equipped('plate', 'Plate')])
+    fakeServer([plate])
+    renderApp(`/c/${plate.id}`)
+    await screen.findByLabelText('Character name', undefined, find)
+    expect(screen.queryAllByTitle(/Fly 30ft/)).toEqual([])
+  }, SLOW.timeout)
+})
+
+describe('Dragonmarks, Fizban’s dragonborn and race choices', () => {
+  it('a chromatic dragonborn breathes PB times a long rest, and a short rest doesn’t bring it back', async () => {
+    const char = makeChar([{ classSlug: 'fighter', level: 5 }], { str: 16, con: 14 }, {
+      name: 'Test Dragonborn', raceSlug: 'dragonborn', hp: { current: 44, temp: 0 },
+      featuresChosen: [{ key: 'dragonborn-ancestry', value: 'red' }, { key: 'race-variant-dragonborn', value: 'chromatic' }],
+    })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    const row = (await screen.findAllByText('Breath Weapon', undefined, find))[0].closest('tr')!
+    // 2d10 from 5th level; DC 8 + CON 2 + PB 3; three uses
+    expect(row.textContent).toMatch(/DC 13 DEX save/)
+    expect(row.textContent).toMatch(/2d10 fire/)
+    expect(row.textContent).toMatch(/3\/3 left/)
+    await user.click(within(row).getByRole('button', { name: 'Mark Used' }))
+    await saved(server, char.id, c => c.classResources['breath-weapon-used'] === 1)
+    await user.click(screen.getByRole('button', { name: 'Short Rest' }))
+    await user.click(screen.getByRole('button', { name: 'Finish Rest' }))
+    const rested = await saved(server, char.id, c => c.classResources['action-surge'] !== undefined)
+    expect(rested.classResources['breath-weapon-used']).toBe(1)
+    await user.click(screen.getByRole('button', { name: 'Long Rest' }))
+    await user.click(screen.getByRole('button', { name: 'Begin Long Rest' }))
+    await saved(server, char.id, c => c.classResources['breath-weapon-used'] === 0)
+  }, SLOW.timeout)
+
+  it('a kobold must choose a Kobold Legacy; Draconic Sorcery gives a sorcerer cantrip', async () => {
+    const server = fakeServer([])
+    const user = userEvent.setup()
+    renderApp('/new')
+    const next = async () => user.click(screen.getByRole('button', { name: 'Next' }))
+    await screen.findAllByRole('button', { name: /^Kobold\b/ }, find)
+    await waitFor(async () => {
+      await user.click(screen.getAllByRole('button', { name: /^Kobold\b/ })[0])
+      expect(screen.getByRole('button', { name: /^Draconic Sorcery/ })).toBeTruthy()
+    }, find)
+    // A choice the race always makes: no "Standard Kobold" to keep
+    expect(screen.queryByRole('button', { name: /^Standard Kobold/ })).toBeNull()
+    await next()
+    expect(screen.getByText(/Choose your Kobold Legacy\./)).toBeTruthy()
+    expect(screen.getByText(/Choose where your race’s \+2 and \+1 go\./)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: /^Draconic Sorcery/ }))
+    await user.click(screen.getByRole('button', { name: 'Fire Bolt' }))
+    await user.click(screen.getAllByRole('button', { name: /^Dexterity/ })[0])
+    await user.click(screen.getAllByRole('button', { name: /^Constitution/ })[1])
+    await next()
+
+    await user.click((await screen.findAllByRole('button', { name: /^Barbarian\b/ }))[0])
+    await next()
+    await user.click((await screen.findAllByRole('button', { name: /^Acolyte\b/ }))[0])
+    await next()
+    const selects = (await screen.findAllByRole('combobox')).filter(s => within(s).queryByRole('option', { name: '15' }))
+    for (const [i, v] of ['15', '14', '13', '12', '10', '8'].entries()) {
+      const current = (await screen.findAllByRole('combobox')).filter(s => s.closest('.grid') === selects[0].closest('.grid'))
+      await user.selectOptions(current[i], v)
+    }
+    await next()
+    await user.click(await screen.findByRole('checkbox', { name: /^Athletics/ }))
+    await user.click(screen.getByRole('checkbox', { name: /^Intimidation/ }))
+    await next()
+    await next()
+    await user.type(await screen.findByPlaceholderText(/Thalindra/), 'Test Kobold')
+    await next()
+    await user.click(await screen.findByRole('button', { name: 'Create Character' }))
+    await waitFor(() => expect(server.characters.size).toBe(1), { timeout: 4000 })
+    const made = [...server.characters.values()][0]
+    expect(made.featuresChosen).toEqual(expect.arrayContaining([{ key: 'race-variant-kobold', value: 'draconic-sorcery' }]))
+    expect(made.spells).toEqual(expect.arrayContaining([expect.objectContaining({ spellSlug: 'fire-bolt', classSlug: 'sorcerer', grantedBy: 'race:kobold' })]))
+    expect(made.abilityScores).toMatchObject({ dex: 16, con: 14 })   // 14 + 2 and 13 + 1
+  }, 30000)
+
+  it('a Mark of Warding wizard can learn a Spells of the Mark spell from off the wizard list', async () => {
+    const dwarf = (subraceSlug: string) => wizard(1, { name: 'Test Dwarf', raceSlug: 'dwarf', subraceSlug })
+    const marked = dwarf('mark-of-warding')
+    fakeServer([marked])
+    renderApp(`/c/${marked.id}/level-up`)
+    expect((await screen.findAllByRole('button', { name: /Armor of Agathys/ }, find)).length).toBeGreaterThan(0)
+    cleanup()
+    const plain = dwarf('hill-dwarf')
+    fakeServer([plain])
+    renderApp(`/c/${plain.id}/level-up`)
+    await screen.findAllByRole('button', { name: /Magic Missile/ }, find)
+    expect(screen.queryAllByRole('button', { name: /Armor of Agathys/ })).toEqual([])
+  }, SLOW.timeout)
+})
+
+describe('Backgrounds, feats and optional rules', () => {
+  // Human barbarian with the standard array, Athletics and Intimidation, through to Create
+  const finishBarbarian = async (user: ReturnType<typeof userEvent.setup>, name: string, skills = [/^Athletics/, /^Intimidation/]) => {
+    const next = async () => user.click(screen.getByRole('button', { name: 'Next' }))
+    const selects = (await screen.findAllByRole('combobox')).filter(s => within(s).queryByRole('option', { name: '15' }))
+    for (const [i, v] of ['15', '14', '13', '12', '10', '8'].entries()) {
+      const current = (await screen.findAllByRole('combobox')).filter(s => s.closest('.grid') === selects[0].closest('.grid'))
+      await user.selectOptions(current[i], v)
+    }
+    await next()
+    for (const sk of skills) await user.click(await screen.findByRole('checkbox', { name: sk }))
+    await next()
+    await next()
+    await user.type(await screen.findByPlaceholderText(/Thalindra/), name)
+    await next()
+    await user.click(await screen.findByRole('button', { name: 'Create Character' }))
+  }
+
+  it('a background that gives a feat asks for it (the Rewarded pick Lucky, Magic Initiate or Skilled)', async () => {
+    const server = fakeServer([])
+    const user = userEvent.setup()
+    renderApp('/new')
+    const next = async () => user.click(screen.getByRole('button', { name: 'Next' }))
+    await screen.findAllByRole('button', { name: /^Human\b/ }, find)
+    await user.click(screen.getAllByRole('button', { name: /^Human\b/ })[0])
+    await next()
+    await user.click((await screen.findAllByRole('button', { name: /^Barbarian\b/ }))[0])
+    await next()
+    await user.click((await screen.findAllByRole('button', { name: /^Rewarded\b/ }))[0])
+    await next()
+    expect(screen.getByText(/Choose the feat your background gives you\./)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: /^Lucky/ }))
+    await user.selectOptions(screen.getByDisplayValue('— choose a tool —'), 'Dice set')
+    await next()
+    await finishBarbarian(user, 'Test Rewarded')
+    await waitFor(() => expect(server.characters.size).toBe(1), { timeout: 4000 })
+    const made = [...server.characters.values()][0]
+    expect(made.featuresChosen).toEqual(expect.arrayContaining([{ key: 'feat-background', value: 'lucky' }]))
+    expect(made.currency.gp).toBeGreaterThanOrEqual(18)
+  }, 30000)
+
+  it('a background variant and a customized origin change what the character gets', async () => {
+    const server = fakeServer([])
+    const user = userEvent.setup()
+    renderApp('/new')
+    const next = async () => user.click(screen.getByRole('button', { name: 'Next' }))
+    await screen.findAllByRole('button', { name: /^Elf\b/ }, find)
+    await waitFor(async () => {
+      await user.click(screen.getAllByRole('button', { name: /^Elf\b/ })[0])
+      expect(screen.getByRole('button', { name: /^Wood Elf/ })).toBeTruthy()
+    }, find)
+    await user.click(screen.getByRole('button', { name: /^Wood Elf/ }))
+    // Tasha's: the +2 DEX moves to STR, Keen Senses' Perception becomes Survival
+    await user.click(screen.getByRole('checkbox', { name: /Customize your origin/ }))
+    await user.selectOptions(screen.getByLabelText('+2 Dexterity becomes'), 'str')
+    await user.selectOptions(screen.getByLabelText('Perception becomes'), 'survival')
+    await next()
+    await user.click((await screen.findAllByRole('button', { name: /^Barbarian\b/ }))[0])
+    await next()
+    await user.click((await screen.findAllByRole('button', { name: /^City Watch\b/ }))[0])
+    // The variant (it says what you get), not the Investigator background's own card
+    await user.click(await screen.findByRole('button', { name: /^Investigator\s*You get/ }))
+    await next()
+    await finishBarbarian(user, 'Test Investigator')
+    await waitFor(() => expect(server.characters.size).toBe(1), { timeout: 4000 })
+    const made = [...server.characters.values()][0]
+    expect(made.abilityScores.str).toBe(17)   // 15 + the moved +2
+    expect(made.abilityScores.dex).toBe(14)
+    expect(made.skillProficiencies.sort()).toEqual(['athletics', 'insight', 'intimidation', 'investigation', 'survival'])
+    expect(made.featuresChosen).toEqual(expect.arrayContaining([
+      { key: 'background-variant', value: 'investigator' },
+      { key: 'origin-swaps', value: ['asi:dex>str', 'skill:perception>survival'] },
+    ]))
+  }, 30000)
+
+  it('an older character owed their background’s feat can add it from the Features tab', async () => {
+    const char = makeChar([{ classSlug: 'fighter', level: 3 }], { str: 16, con: 14 }, {
+      name: 'Test Wildspacer', backgroundSlug: 'wildspacer', hp: { current: 28, temp: 0 },
+    })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await user.click(await screen.findByRole('button', { name: 'Features' }, find))
+    expect(await screen.findByText(/Your background gives you the Tough feat\./)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Add it' }))
+    await saved(server, char.id, c => c.featuresChosen.some(f => f.key === 'feat-background' && f.value === 'tough'))
+    expect(screen.queryByText(/Your background gives you the Tough feat\./)).toBeNull()
+  }, SLOW.timeout)
+
+  it("a ranger can switch on Tasha's Favored Foe, which replaces Favored Enemy and is tracked", async () => {
+    const char = makeChar([{ classSlug: 'ranger', level: 5, subclassSlug: 'hunter' }], { dex: 16, wis: 14 }, {
+      name: 'Test Ranger', hp: { current: 40, temp: 0 },
+    })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await user.click(await screen.findByRole('button', { name: 'Features' }, find))
+    await user.click(await screen.findByText(/Tasha's optional features/))
+    const card = screen.getAllByText('Favored Foe').map(el => el.closest<HTMLElement>('div.rounded')!).find(el => within(el).queryByRole('button', { name: 'Use it' }))!
+    await user.click(within(card).getByRole('button', { name: 'Use it' }))
+    await saved(server, char.id, c => c.featuresChosen.some(f => f.key === 'optional-features' && (f.value as string[]).includes('ranger:favored-foe')))
+    expect((await screen.findAllByText(/replaced by Favored Foe/)).length).toBeGreaterThan(0)
+    // Its uses (PB 3) join the Resources strip
+    expect(screen.getAllByRole('button', { name: 'Favored Foe' }).length).toBeGreaterThan(0)
   }, SLOW.timeout)
 })
 

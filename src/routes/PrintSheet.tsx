@@ -6,6 +6,7 @@ import { CLASS_OPTIONS, spellProgression } from '../data/classData'
 import { formatPurse } from '../character/currency'
 import { cleanFeatDesc } from '../components/FeatPicker'
 import { ABILITY_FULL, ABILITY_LABELS } from './sheet/helpers'
+import { characterBackground } from '../character/background'
 
 const ORDINAL = ['Cantrips', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th']
 
@@ -41,7 +42,7 @@ export default function PrintSheet() {
 
   const className = (slug: string) => content.classes.find(c => c.slug === slug)?.name ?? slug
   const subclassName = (slug: string, sub?: string) => CLASS_OPTIONS[slug]?.subclasses.find(s => s.slug === sub)?.name
-  const background = content.backgrounds.find(b => b.slug === char.backgroundSlug)
+  const background = characterBackground(content.backgrounds, char)
   const subrace = raceDef?.subraces?.find(s => s.slug === char.subraceSlug)
   const hitDice = char.classes.map(cc => `${cc.level}d${CLASS_OPTIONS[cc.classSlug]?.hitDie ?? content.classes.find(c => c.slug === cc.classSlug)?.hitDie ?? 8}`).join(' + ')
   const resources = [

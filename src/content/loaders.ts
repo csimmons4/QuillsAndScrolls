@@ -116,8 +116,36 @@ const FeatGrantsSpellsSchema = z.object({
   cantripsCount: z.number().optional(),  // separate count for cantrips
   usesPerLongRest: z.number().optional(),// applies to chosen non-cantrips
   abilityForCasting: z.enum(ABILITY_VALUES).optional(),
+  fromLists: z.array(z.string()).optional(),   // any of these classes' lists (Strixhaven Initiate's 1st-level spell)
+  cantripsFrom: z.array(z.string()).optional(), // cantrips only from these slugs
+  cantripsFromList: z.string().optional(),       // cantrips from this class's list (Divinely Favored's cleric cantrip)
+  spellsFrom: z.array(z.string()).optional(),   // leveled spells only from these slugs
+  minLevel: z.number().optional(),             // lowest spell level eligible (an Adept's 2nd-level spell)
 })
 export type FeatGrantsSpells = z.infer<typeof FeatGrantsSpellsSchema>
+
+/** A limited use a feat gives (Lucky's luck points, Squire of Solamnia's Precise Strike) */
+const FeatUseSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  max: z.union([z.number(), z.literal('pb')]),  // 'pb' = your proficiency bonus
+  recharge: z.enum(['short', 'long']),
+})
+export type FeatUse = z.infer<typeof FeatUseSchema>
+
+/** One option of a feat that makes you choose (Scion of the Outer Planes' plane, Strixhaven Initiate's college) */
+const FeatOptionSchema = z.object({
+  key: z.string(),
+  name: z.string(),
+  summary: z.string().optional(),
+  grantsSpells: FeatGrantsSpellsSchema.optional(),  // replaces the feat's own
+  grantedCantrips: z.array(FeatSpellSchema).optional(),
+  grantedSpells: z.array(FeatSpellSchema).optional(),
+  resistances: z.array(z.string()).optional(),
+  notes: z.array(z.string()).optional(),
+  uses: z.array(FeatUseSchema).optional(),
+})
+export type FeatOption = z.infer<typeof FeatOptionSchema>
 
 const FeatGrantsProficienciesSchema = z.object({
   skills: z.number().optional(),
@@ -145,6 +173,9 @@ export const FeatSchema = z.object({
   grantsFeature: z.array(FeatGrantsFeatureSchema).optional(),
   grantsProficiencies: FeatGrantsProficienciesSchema.optional(),
   repeatable: z.boolean().optional(),
+  /** An option the player picks when taking the feat; saved as featuresChosen `featchoice-<slug>` */
+  choice: z.object({ label: z.string(), options: z.array(FeatOptionSchema) }).optional(),
+  uses: z.array(FeatUseSchema).optional(),
 
   // Passive bonuses (migrated from src/data/featEffects.ts → FeatEffect)
   initiativeBonus: z.number().optional(),
@@ -299,6 +330,7 @@ const SubraceSchema = z.object({
   grantedArmor: z.array(z.string()).optional(),
   grantedTools: z.array(z.string()).optional(),
   extraLanguages: z.number().optional(),   // languages of the player's choice
+  expandedSpells: z.array(z.string()).optional(),  // a dragonmark's Spells of the Mark (slugs)
 })
 
 export const RaceSchema = z.object({
@@ -333,11 +365,35 @@ export const RaceSchema = z.object({
   advantages: z.array(z.string()).optional(),
   grantedSpells: z.array(FeatSpellSchema).optional(),
   hpBonusPerLevel: z.number().optional(),
+  extraSpeeds: z.array(z.object({ mode: z.enum(['fly', 'swim', 'climb']), feet: z.number(), notInHeavyArmor: z.boolean().optional() })).optional(),
+  expandedSpells: z.array(z.string()).optional(),  // spells added to a spellcaster's class list (a dragonmark variant)
 })
 
 export type RaceDef = z.infer<typeof RaceSchema>
 
 // ── Background schema ────────────────────────────────────────────────────────
+
+const BackgroundSectionSchema = z.object({ name: z.string(), description: z.string().default('') })
+
+/** A variant of a background (the criminal's Spy, the city watch's Investigator): what it changes */
+const BackgroundVariantSchema = z.object({
+  slug: z.string(),
+  name: z.string(),
+  /** The page section describing it; merge.ts copies its text into `description` */
+  section: z.string().optional(),
+  description: z.string().optional(),
+  gains: z.array(z.string()),
+  givesUp: z.array(z.string()),
+  /** A different feature (a section of the page: "Retainers", "Bad Reputation"); merge.ts fills `feature` */
+  featureName: z.string().optional(),
+  feature: z.object({ name: z.string(), description: z.string() }).optional(),
+  skillProficiencies: z.array(z.string()).optional(),
+  toolProficiencies: z.array(z.string()).optional(),
+  languages: z.number().optional(),
+  /** Equipment swapped: the item starting with `from` becomes `to` */
+  equipment: z.array(z.object({ from: z.string(), to: z.array(z.string()) })).optional(),
+})
+export type BackgroundVariant = z.infer<typeof BackgroundVariantSchema>
 
 export const BackgroundSchema = z.object({
   slug: z.string(),
@@ -355,11 +411,28 @@ export const BackgroundSchema = z.object({
   ideals: z.array(z.string()).default([]),
   bonds: z.array(z.string()).default([]),
   flaws: z.array(z.string()).default([]),
+  /** Every headed section of the page (features, variants, …), for merge.ts to take features from */
+  sections: z.array(BackgroundSectionSchema).default([]),
+  /** Spells added to a spellcaster's class list (Ravnica guild spells, Strixhaven college spells) */
+  expandedSpells: z.array(z.object({ level: z.number(), spells: z.array(z.string()) })).optional(),
+  startingGold: z.number().default(0),
   source: SourceSchema,
 
   // Enrichment fields (overlay-supplied):
   grantsSpells: FeatGrantsSpellsSchema.optional(),
-  startingGold: z.number().default(0),
+  /** Which section is the background's feature */
+  featureName: z.string().optional(),
+  /** Further sections that are features too (Ravnica's guild spells, the astral drifter's Longevity) */
+  alsoFeatures: z.array(z.string()).optional(),
+  /** `alsoFeatures` with their text, filled in by merge.ts */
+  extraFeatures: z.array(BackgroundSectionSchema).default([]),
+  /** A feat the background gives; with several slugs the player picks one. `choice` is made for the
+   *  player: Magic Initiate's class (Astral Drifter), Strixhaven Initiate's college */
+  grantsFeat: z.object({ slugs: z.array(z.string()), choice: z.string().optional() }).optional(),
+  /** Skills the player picks (the Investigator's two of Insight, Investigation and Perception) */
+  skillChoices: z.object({ count: z.number(), from: z.array(z.string()) }).optional(),
+  /** Variants the player can take instead of the standard background (featuresChosen `background-variant`) */
+  variants: z.array(BackgroundVariantSchema).optional(),
 })
 
 export type BackgroundDef = z.infer<typeof BackgroundSchema>

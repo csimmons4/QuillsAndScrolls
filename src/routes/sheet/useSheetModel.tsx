@@ -6,9 +6,10 @@ import { listCharactersFromDisk, saveCharacterToDisk } from '../../storage/charA
 import { useContent } from '../../content/ContentProvider'
 import { profBonus, skillMod, hpMax, totalLevel, passivePerception, spellAttackBonus, spellSaveDC, abilityModFor, formatMod, deriveClassResources, featureKey, resourceMatchesFeature, hasBardJackOfAllTrades, monkSpeedBonus, sneakAttackDice, paladinAuraBonus, initiativeBonus, spellcastingAbilityFor, type ClassResource } from '../../character/derive'
 import { touchUpdated } from '../../character/create'
-import { CLASS_OPTIONS, LAND_CIRCLE_SPELLS, isMulticlassSpellcaster, multiclassSpellSlotsMax } from '../../data/classData'
-import { sumFeatBonuses } from '../../character/featBonuses'
+import { CLASS_OPTIONS, LAND_CIRCLE_SPELLS, OPTIONAL_CLASS_FEATURES, isMulticlassSpellcaster, multiclassSpellSlotsMax, optionalFeaturesTaken } from '../../data/classData'
+import { featChoicesOf, featResources, featWithChoice, sumFeatBonuses } from '../../character/featBonuses'
 import { featSlugsOf, itemBonusesOf, effectiveCharOf, skillCharOf } from '../../character/vitals'
+import { characterRace, fizbanBreath } from '../../character/race'
 import type { Coin } from '../../character/currency'
 import { useRecentCharacter } from '../../storage/recentCharacter'
 import { useConfirm } from '../../components/ConfirmDialog'
@@ -100,6 +101,9 @@ export function useSheetModel() {
   const [addFeatApplyAsi, setAddFeatApplyAsi] = useState(true)
   // Spells a feat lets you choose (Fey Touched, Magic Initiate, …)
   const [addFeatClass, setAddFeatClass] = useState('')
+  // A feat owed by the background is added under `feat-background`, its option possibly fixed (a college)
+  const [addFeatKey, setAddFeatKey] = useState<string | null>(null)
+  const [addFeatLocked, setAddFeatLocked] = useState(false)
   const [addFeatGrants, setAddFeatGrants] = useState<Record<string, string[]>>({})
   const [newResourceName, setNewResourceName] = useState('')
   const [newResourceMax, setNewResourceMax] = useState('')
@@ -172,7 +176,7 @@ export function useSheetModel() {
       if (e.key !== 'Escape' || document.querySelector('[role="alertdialog"]')) return
       setShortRestOpen(false); setShortRestDice({}); setShortRestRolls({}); setRecoverSlots({}); setSongOfRestRoll('')
       setLongRestOpen(false)
-      setAddFeatOpen(false); setAddFeatPending(null); setAddFeatAbility('')
+      setAddFeatOpen(false); setAddFeatPending(null); setAddFeatAbility(''); setAddFeatKey(null); setAddFeatLocked(false)
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
@@ -354,7 +358,7 @@ export function useSheetModel() {
 
   // Collect all feat slugs and derive passive bonuses
   const featSlugs = featSlugsOf(char)
-  const featBonuses = sumFeatBonuses(featSlugs, content.feats)
+  const featBonuses = sumFeatBonuses(featSlugs, content.feats, featChoicesOf(char))
   // Armor proficiency from feats (Heavily Armored, …): counted without being stored
   const featArmor = featArmorKinds(featSlugs, content)
   const artificerLevel = artificerLevelOf(char)
@@ -406,7 +410,11 @@ export function useSheetModel() {
   // Apply ability score overrides/bonuses from equipped items and active potions (Giant Strength)
   const effectiveChar = effectiveCharOf(char, itemBonuses, potionScoreOverrides)
 
-  const raceDef = content.races.find(r => r.slug === char.raceSlug)
+  // The race with the character's variant traits applied (Drow Magic in place of Skill Versatility…)
+  const raceDef = characterRace(content.races, char)
+  // A Fizban's dragonborn's breath weapon comes back on a long rest only
+  const breath = fizbanBreath(char)
+  const breathRecharge: 'short' | 'long' = breath ? 'long' : 'short'
 
   // effectiveCharSkills: merge ALL auto-granted skill profs/expertise so mods are always correct
   const effectiveCharSkills = skillCharOf(char, effectiveChar, content, featSlugs, itemBonuses)
@@ -415,8 +423,10 @@ export function useSheetModel() {
   // Single source of truth for granted/innate spells (feats, race, subclass) — rendered once.
   const freeSpells: Array<{ key: string; slug: string; name: string; level: number; source: string; usesPerLongRest?: number; alwaysPrepared?: boolean; castLevel?: number }> = []
   for (const slug of featSlugs) {
-    const e = content.feats.find(f => f.slug === slug)
-    if (!e) continue
+    const def = content.feats.find(f => f.slug === slug)
+    if (!def) continue
+    // With the option picked (Scion of the Outer Planes' cantrip comes from its plane)
+    const e = featWithChoice(def, featChoicesOf(char))
     const featName = e.name
     for (const s of [...(e.grantedCantrips ?? []), ...(e.grantedSpells ?? [])]) {
       freeSpells.push({ key: `feat:${slug}:${s.slug}`, slug: s.slug, name: s.name, level: s.level, source: featName, usesPerLongRest: s.usesPerLongRest })
@@ -435,6 +445,15 @@ export function useSheetModel() {
     for (const s of sub.grantedSpells) {
       if (s.grantedAtLevel > cc.level) continue
       freeSpells.push({ key: `subclass:${cc.classSlug}:${cc.subclassSlug}:${s.slug}`, slug: s.slug, name: s.name, level: s.level, source: sub.name, alwaysPrepared: true })
+    }
+  }
+
+  // Tasha's Primal Awareness: a ranger's extra spells, each castable once per long rest without a slot
+  const optionalTaken = optionalFeaturesTaken(char)
+  const primalRanger = char.classes.find(c => c.classSlug === 'ranger')
+  if (primalRanger && optionalTaken.has('ranger:primal-awareness')) {
+    for (const [at, level, slug, name] of [[3, 1, 'speak-with-animals', 'Speak with Animals'], [5, 2, 'beast-sense', 'Beast Sense'], [9, 3, 'speak-with-plants', 'Speak with Plants'], [13, 4, 'locate-creature', 'Locate Creature'], [17, 5, 'commune-with-nature', 'Commune with Nature']] as const) {
+      if (primalRanger.level >= at) freeSpells.push({ key: `optional:ranger:primal-awareness:${slug}`, slug, name, level, source: 'Primal Awareness', usesPerLongRest: 1, alwaysPrepared: true })
     }
   }
 
@@ -503,11 +522,20 @@ export function useSheetModel() {
   const shieldWorn = wornArmor.some(a => a.type === 'shield')
   const monkMovement = !bodyArmorType && !shieldWorn ? monkSpeedBonus(char) : 0
   const fastMovement = char.classes.some(c => c.classSlug === 'barbarian' && c.level >= 5) && bodyArmorType !== 'heavy' ? 10 : 0
-  const walkSpeed = raceSpeed + featBonuses.speedBonus + monkMovement + fastMovement
+  // Deft Explorer's Roving (ranger 6): +5 ft, and climbing and swimming speeds equal to walking
+  const roving = optionalTaken.has('ranger:deft-explorer') && (primalRanger?.level ?? 0) >= 6
+  const walkSpeed = raceSpeed + featBonuses.speedBonus + monkMovement + fastMovement + (roving ? 5 : 0)
   const speed = (wildShapeForm ? wildShapeForm.speed : walkSpeed) * potionFx.speedMultiplier  // Speed (Haste) doubles it
   // Fly/swim/climb speeds from potions ("equal to your walking speed" uses the current speed)
   const potionSpeedNotes = potionFx.extraSpeeds.map(s =>
     `${s.mode[0].toUpperCase()}${s.mode.slice(1)} ${s.feet ?? speed}ft${s.hover ? ' (hover)' : ''}`)
+  // Race speeds (a Winged tiefling's flight, which heavy armor grounds); a beast form has its own
+  const raceSpeedNotes = wildShapeForm ? [] : [
+    ...(raceDef?.extraSpeeds ?? [])
+      .filter(s => !(s.notInHeavyArmor && bodyArmorType === 'heavy'))
+      .map(s => `${s.mode[0].toUpperCase()}${s.mode.slice(1)} ${s.feet}ft`),
+    ...(roving ? [`Climb ${walkSpeed}ft`, `Swim ${walkSpeed}ft`] : []),
+  ]
   const sneakDice = sneakAttackDice(char)
   const paladinAura = paladinAuraBonus(char)
 
@@ -551,7 +579,8 @@ export function useSheetModel() {
     if (!(await askConfirm({ title: 'Reset Saving Throws', message: 'Put hand-changed saving throw proficiencies back to what your class and feats gave you?', confirmLabel: 'Reset' }))) return
     patch({ saveProficiencies: [...saveBase] })
   }
-  const classResources = deriveClassResources(char)
+  // Feats' limited uses (Lucky, Squire of Solamnia, …) sit with the class resources, so rests reset them
+  const classResources = [...deriveClassResources(char), ...featResources(char, featSlugs, content.feats)]
 
   /** A resource's uses: gems for small counts, a gauge for big pools (Ki, Lay on Hands). The same
    *  tracker shows on the Resources card and on the class feature it belongs to. */
@@ -681,7 +710,11 @@ export function useSheetModel() {
   for (const cc of char.classes) {
     const opts = CLASS_OPTIONS[cc.classSlug]
     const sub = opts?.subclasses.find(s => s.slug === cc.subclassSlug)
-    const feats = [...(opts?.features ?? content.classes.find(c => c.slug === cc.classSlug)?.features ?? []), ...(sub?.features ?? [])]
+    const feats = [
+      ...(opts?.features ?? content.classes.find(c => c.slug === cc.classSlug)?.features ?? []), ...(sub?.features ?? []),
+      // Tasha's optional features taken (Favored Foe, Nature's Veil, Harness Divine Power)
+      ...OPTIONAL_CLASS_FEATURES.filter(o => o.classSlug === cc.classSlug && optionalTaken.has(`${cc.classSlug}:${o.slug}`)),
+    ]
       .filter(f => f.level <= cc.level)
       .sort((x, y) => x.level - y.level)
     for (const r of classResources) {
@@ -689,6 +722,11 @@ export function useSheetModel() {
       const f = feats.find(f => resourceMatchesFeature(r, f.name))
       if (f) resourceAnchor.set(r.key, featureAnchor(cc.classSlug, f))
     }
+  }
+  // A feat's uses show on its card in the Feats list
+  for (const slug of featSlugs) {
+    const f = content.feats.find(x => x.slug === slug)
+    for (const u of (f ? featWithChoice(f, featChoicesOf(char)).uses : undefined) ?? []) resourceAnchor.set(`feat:${u.key}`, `feat-card-${slug}`)
   }
   const resourcesAt = (anchor: string) => classResources.filter(r => resourceAnchor.get(r.key) === anchor)
   const jumpToFeature = (anchor: string) => {
@@ -825,7 +863,7 @@ export function useSheetModel() {
     rider?: string                  // a concentration spell's extra damage against its target
     notes: string
     tone?: 'attuned' | 'unproficient'
-    breath?: { used: boolean }      // Dragonborn Breath Weapon: once per short rest
+    breath?: { used: number; max: number }  // Dragonborn Breath Weapon: once per short rest, or Fizban's PB per long rest
   }
   const attackRows: AttackRow[] = (() => {
     // In Wild Shape you attack with the beast's natural weapons
@@ -908,12 +946,21 @@ export function useSheetModel() {
       const dragon = typeof choice?.value === 'string' ? DRACONIC_ANCESTRIES.find(d => d.slug === choice.value) : undefined
       if (dragon) {
         const charLevel = totalLevel(char)
-        rows.push({
+        const used = char.classResources['breath-weapon-used'] ?? 0
+        const dc = 8 + abilityModFor(effectiveChar, 'con') + pb
+        rows.push(breath ? {
+          // Fizban's: in place of one attack, a DEX save, 1d10 more at 5th, 11th and 17th, PB uses a long rest
           key: 'breath', name: 'Breath Weapon',
-          toHit: `DC ${8 + abilityModFor(effectiveChar, 'con') + pb} ${dragon.saveType} save`,
+          toHit: `DC ${dc} DEX save`,
+          damage: `${charLevel >= 17 ? 4 : charLevel >= 11 ? 3 : charLevel >= 5 ? 2 : 1}d10 ${dragon.damageType.toLowerCase()}`,
+          notes: `${breath.shape} · ${dragon.name} dragon · replaces one attack · ${pb}/LR`,
+          breath: { used, max: pb },
+        } : {
+          key: 'breath', name: 'Breath Weapon',
+          toHit: `DC ${dc} ${dragon.saveType} save`,
           damage: `${charLevel >= 16 ? '5d6' : charLevel >= 11 ? '4d6' : charLevel >= 6 ? '3d6' : '2d6'} ${dragon.damageType.toLowerCase()}`,
           notes: `${dragon.breathShape} · ${dragon.name} dragon · 1/SR`,
-          breath: { used: (char.classResources['breath-weapon-used'] ?? 0) >= 1 },
+          breath: { used, max: 1 },
         })
       }
     }
@@ -1087,6 +1134,10 @@ export function useSheetModel() {
     addFeatApplyAsi,
     setAddFeatApplyAsi,
     addFeatClass,
+    addFeatKey,
+    setAddFeatKey,
+    addFeatLocked,
+    setAddFeatLocked,
     setAddFeatClass,
     addFeatGrants,
     setAddFeatGrants,
@@ -1167,6 +1218,8 @@ export function useSheetModel() {
     walkSpeed,
     speed,
     potionSpeedNotes,
+    raceSpeedNotes,
+    breathRecharge,
     sneakDice,
     paladinAura,
     attuned,

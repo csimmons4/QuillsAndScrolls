@@ -3,6 +3,7 @@ import { useContent } from '../content/ContentProvider'
 import { cleanFeatDesc, FeatEffectBadges } from '../components/FeatPicker'
 import { cleanHigherLevels } from '../components/SpellStatBlock'
 import type { SpellDef, ItemDef, FeatDef, RaceDef, BackgroundDef, ClassDef } from '../content/loaders'
+import { RACE_VARIANTS } from '../data/raceVariants'
 
 type Category = 'all' | 'spells' | 'items' | 'feats' | 'races' | 'backgrounds' | 'classes'
 
@@ -188,6 +189,26 @@ function raceParts(race: RaceDef): Parts {
         })}
       </div>
     )}
+    {/* Optional variant traits (each replaces a standard one) and choices the race makes */}
+    {(RACE_VARIANTS[race.slug] ?? []).map(group => (
+      <div key={group.key} className="mt-3 space-y-1">
+        <div className="text-xs font-medium text-parchment-700">
+          {group.required ? 'Choose one' : 'Variant'}: {group.title}
+          {(group.source || group.subraces) && (
+            <span className="font-normal italic text-parchment-500"> ({[group.source, group.subraces && `${group.subraces.map(s => race.subraces?.find(sr => sr.slug === s)?.name ?? s).join(' or ')} only`].filter(Boolean).join('; ')})</span>
+          )}
+        </div>
+        {group.options.map(o => (
+          <div key={o.slug} className="pl-3 border-l-2 border-parchment-200 text-xs">
+            <span className="text-sm font-medium">{o.name}</span>
+            {o.heritage && <span className="text-parchment-500"> · {o.heritage}</span>}
+            {o.source && o.source !== group.source && <span className="italic text-parchment-500"> · {o.source}</span>}
+            <div className="text-parchment-600">{o.gains.join('; ')}</div>
+            {o.givesUp.length > 0 && <div className="text-parchment-500">In place of: {o.givesUp.join('; ')}</div>}
+          </div>
+        ))}
+      </div>
+    ))}
     </>,
   }
 }
@@ -201,10 +222,15 @@ function backgroundParts(bg: BackgroundDef): Parts {
       )}
     </>,
     body: <>
-    {bg.feature.name && (
-      <div className="mb-2">
-        <div className="text-xs font-semibold text-parchment-800 mb-0.5">Feature: {bg.feature.name}</div>
-        {bg.feature.description && <p className="text-sm text-parchment-700">{bg.feature.description}</p>}
+    {[bg.feature, ...bg.extraFeatures].filter(f => f.name).map(f => (
+      <div key={f.name} className="mb-2">
+        <div className="text-xs font-semibold text-parchment-800 mb-0.5">Feature: {f.name}</div>
+        {f.description && <p className="text-sm text-parchment-700 whitespace-pre-line">{f.description}</p>}
+      </div>
+    ))}
+    {bg.grantsFeat && (
+      <div className="text-xs text-parchment-600 mb-1">
+        <span className="font-medium text-parchment-800">Feat: </span>{bg.grantsFeat.slugs.join(', ').replace(/-/g, ' ')}{bg.grantsFeat.slugs.length > 1 ? ' (one of your choice)' : ''}
       </div>
     )}
     {bg.toolProficiencies.length > 0 && (
@@ -217,6 +243,18 @@ function backgroundParts(bg: BackgroundDef): Parts {
         <span className="font-medium text-parchment-800">Languages: </span>+{bg.languages} of your choice
       </div>
     )}
+    {bg.variants?.length ? (
+      <div className="mt-3">
+        <div className="text-xs font-semibold text-parchment-800 mb-1">Variants</div>
+        {bg.variants.map(v => (
+          <div key={v.slug} className="text-xs mb-1.5">
+            <span className="font-medium text-parchment-800">{v.name}</span>
+            <div className="text-parchment-600">{v.gains.join('; ')}</div>
+            <div className="text-parchment-500">In place of: {v.givesUp.join('; ')}</div>
+          </div>
+        ))}
+      </div>
+    ) : null}
     </>,
   }
 }
