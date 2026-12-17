@@ -1,4 +1,4 @@
-import type { Character } from './model'
+import type { Ability, Character } from './model'
 import type { BackgroundDef, FeatSpell, RaceDef } from '../content/loaders'
 import { RACE_VARIANTS, type RaceVariantGroup, type RaceVariantOption } from '../data/raceVariants'
 import { DRACONIC_ANCESTRIES } from '../data/raceData'
@@ -90,6 +90,25 @@ export function chosenIncreasesText(race: Pick<RaceDef, 'slug' | 'chooseAbilityB
   const n = race.chooseAbilityBonuses
   if (race.slug === 'half-elf' && n === 2) return '+1 to two others'
   return n === 1 ? '+1 to another' : n === 2 ? '+2 to one score' : n === 3 ? '+2 and +1 to scores you choose' : ''
+}
+
+/** INT, WIS or CHA picked for a race whose spells the player chooses the ability of (the Monsters
+ *  of the Multiverse races, the hexblood, the astral elf, the kobold's Draconic Sorcery cantrip) */
+export const RACE_SPELL_ABILITY_KEY = 'race-spell-ability'
+const PICKABLE: Ability[] = ['int', 'wis', 'cha']
+
+/** What a race's spell is cast with: its own ability, or the one picked for an `any` (undefined until then) */
+export function raceSpellAbility(ability: FeatSpell['ability'], char: Pick<Character, 'featuresChosen'>): Ability | undefined {
+  if (ability !== 'any') return ability
+  const v = char.featuresChosen.find(f => f.key === RACE_SPELL_ABILITY_KEY)?.value
+  return typeof v === 'string' && PICKABLE.includes(v as Ability) ? v as Ability : undefined
+}
+
+/** Whether the race (with its subrace and variant picks applied) lets the player pick its spells' ability */
+export function raceSpellAbilityChoice(race: RaceDef | undefined, subraceSlug: string | undefined, options: RaceVariantOption[]): boolean {
+  const sub = race?.subraces?.find(s => s.slug === subraceSlug)
+  return [...(race?.grantedSpells ?? []), ...(sub?.grantedSpells ?? [])].some(s => s.ability === 'any')
+    || options.some(o => o.grantedCantrip && o.cantripSpellAbility === 'any')
 }
 
 export function raceSizePick(char: Pick<Character, 'featuresChosen'>): string | undefined {

@@ -44,8 +44,18 @@ export function applyFeatAbilityIncrease(
 }
 
 /** The featuresChosen entries for taking a feat: the feat, and the option picked for a `choice` feat */
-export function featEntries(key: string, feat: FeatDef, choice: string): Character['featuresChosen'] {
-  return [{ key, value: feat.slug }, ...(feat.choice && choice ? [{ key: `${FEAT_CHOICE_KEY}${feat.slug}`, value: choice }] : [])]
+export function featEntries(key: string, feat: FeatDef, choice: string, abilityPick?: string): Character['featuresChosen'] {
+  return [
+    { key, value: feat.slug },
+    ...(feat.choice && choice ? [{ key: `${FEAT_CHOICE_KEY}${feat.slug}`, value: choice }] : []),
+    ...featAbilityEntry(feat, abilityPick),
+  ]
+}
+
+/** For a feat whose spells use the ability its +1 went to (Fey Touched), that ability: `featability-<slug>` */
+export function featAbilityEntry(feat: FeatDef, abilityPick: string | undefined): Character['featuresChosen'] {
+  const ability = feat.spellAbilityChoice === 'increased' ? featAbilityPick(feat, abilityPick) : undefined
+  return ability ? [{ key: `${FEAT_ABILITY_KEY}${feat.slug}`, value: ability }] : []
 }
 
 /** featuresChosen key prefix for a feat's option: `featchoice-<feat slug>` → option key */
@@ -54,6 +64,8 @@ export const FEAT_CHOICE_KEY = 'featchoice-'
 export const FEAT_PICKS_KEY = 'featpicks-'
 /** The picks a feat's `picks` started the character's current level with, as [level, ...picks]: one may be replaced per level */
 export const FEAT_PICKS_BASE_KEY = 'featpicksbase-'
+/** The ability a feat's spells are cast with, when the player decides it (`spellAbilityChoice`): `featability-<feat slug>` */
+export const FEAT_ABILITY_KEY = 'featability-'
 
 /** The feat with the player's choice made: a class for a `fromClassChoice` feat (Magic Initiate)
  *  collapses into a `fromList` one; an option of a `choice` feat (Scion of the Outer Planes) adds

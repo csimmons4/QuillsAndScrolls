@@ -70,9 +70,9 @@ function tieflingBloodline(slug: string, name: string, ability: string, legacy: 
     abilityBonuses: { [ability]: 1 },
     traits: [`${legacy}: ${spell(cantrip)} cantrip → ${spell(first)} (L3) → ${spell(second)} (L5), CHA-based`],
     grantedSpells: [
-      { slug: cantrip, name: spell(cantrip), level: 0 },
-      { slug: first,   name: spell(first),   level: 1, usesPerLongRest: 1, minLevel: 3, castLevel: 2 },
-      { slug: second,  name: spell(second),  level: 2, usesPerLongRest: 1, minLevel: 5, ...(secondCastLevel ? { castLevel: secondCastLevel } : {}) },
+      { slug: cantrip, name: spell(cantrip), level: 0, ability: 'cha' },
+      { slug: first,   name: spell(first),   level: 1, usesPerLongRest: 1, minLevel: 3, castLevel: 2, ability: 'cha' },
+      { slug: second,  name: spell(second),  level: 2, usesPerLongRest: 1, minLevel: 5, ...(secondCastLevel ? { castLevel: secondCastLevel } : {}), ability: 'cha' },
     ],
   }
 }
@@ -140,9 +140,9 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
         abilityBonuses: { cha: 1 },
         traits: ['Superior Darkvision 120ft', 'Sunlight Sensitivity (disadv in sunlight)', 'Drow Magic (Dancing Lights → Faerie Fire → Darkness, CHA-based)', 'Drow Weapon Training (rapier, shortsword, hand crossbow)'],
         grantedSpells: [
-          { slug: 'dancing-lights', name: 'Dancing Lights', level: 0 },
-          { slug: 'faerie-fire',    name: 'Faerie Fire',    level: 1, usesPerLongRest: 1, minLevel: 3 },
-          { slug: 'darkness',       name: 'Darkness',       level: 2, usesPerLongRest: 1, minLevel: 5 },
+          { slug: 'dancing-lights', name: 'Dancing Lights', level: 0, ability: 'cha' },
+          { slug: 'faerie-fire',    name: 'Faerie Fire',    level: 1, usesPerLongRest: 1, minLevel: 3, ability: 'cha' },
+          { slug: 'darkness',       name: 'Darkness',       level: 2, usesPerLongRest: 1, minLevel: 5, ability: 'cha' },
         ],
       },
       {
@@ -157,9 +157,9 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
         abilityBonuses: { wis: 1 },
         traits: ['Incisive Sense (advantage on Investigation and Insight checks)', 'Blessing of the Moonweaver (Light cantrip → Sleep (L3) → Invisibility on yourself (L5), WIS-based)'],
         grantedSpells: [
-          { slug: 'light',        name: 'Light',        level: 0 },
-          { slug: 'sleep',        name: 'Sleep',        level: 1, usesPerLongRest: 1, minLevel: 3 },
-          { slug: 'invisibility', name: 'Invisibility', level: 2, usesPerLongRest: 1, minLevel: 5 },
+          { slug: 'light',        name: 'Light',        level: 0, ability: 'wis' },
+          { slug: 'sleep',        name: 'Sleep',        level: 1, usesPerLongRest: 1, minLevel: 3, ability: 'wis' },
+          { slug: 'invisibility', name: 'Invisibility', level: 2, usesPerLongRest: 1, minLevel: 5, ability: 'wis' },
         ],
       },
       markSubrace('mark-of-shadow', DRAGONMARKS.shadow, { cha: 1 }),
@@ -255,9 +255,9 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
         abilityBonuses: { wis: 1 },
         traits: ['Children of the Woods (Druidcraft cantrip → Entangle (L3) → Spike Growth (L5), WIS-based)', 'Timberwalk (checks to track you have disadvantage; nonmagical plants and undergrowth cost no extra movement)'],
         grantedSpells: [
-          { slug: 'druidcraft',   name: 'Druidcraft',   level: 0 },
-          { slug: 'entangle',     name: 'Entangle',     level: 1, usesPerLongRest: 1, minLevel: 3 },
-          { slug: 'spike-growth', name: 'Spike Growth', level: 2, usesPerLongRest: 1, minLevel: 5 },
+          { slug: 'druidcraft',   name: 'Druidcraft',   level: 0, ability: 'wis' },
+          { slug: 'entangle',     name: 'Entangle',     level: 1, usesPerLongRest: 1, minLevel: 3, ability: 'wis' },
+          { slug: 'spike-growth', name: 'Spike Growth', level: 2, usesPerLongRest: 1, minLevel: 5, ability: 'wis' },
         ],
       },
       markSubrace('mark-of-healing', DRAGONMARKS.healing, { wis: 1 }),
@@ -596,8 +596,8 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     grantedLanguages: ['Common', 'one language of your choice'],
     traits: ['Darkvision 60ft', 'Ancestral Legacy', 'Eerie Token (1/LR: create a token that sends a message from up to 10 miles)', 'Hex Magic (Disguise Self & Hex 1/LR, WIS/INT-based)'],
     grantedSpells: [
-      { slug: 'disguise-self', name: 'Disguise Self', level: 1, usesPerLongRest: 1 },
-      { slug: 'hex',           name: 'Hex',           level: 1, usesPerLongRest: 1 },
+      { slug: 'disguise-self', name: 'Disguise Self', level: 1, usesPerLongRest: 1, ability: 'any' },
+      { slug: 'hex',           name: 'Hex',           level: 1, usesPerLongRest: 1, ability: 'any' },
     ],
   },
   reborn: {

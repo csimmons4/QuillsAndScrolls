@@ -7,16 +7,16 @@ import { useContent } from '../../content/ContentProvider'
 import { profBonus, skillMod, hpMax, totalLevel, passivePerception, spellAttackBonus, spellSaveDC, abilityModFor, formatMod, deriveClassResources, featureKey, resourceMatchesFeature, hasBardJackOfAllTrades, monkSpeedBonus, sneakAttackDice, paladinAuraBonus, initiativeBonus, spellcastingAbilityFor, type ClassResource } from '../../character/derive'
 import { touchUpdated } from '../../character/create'
 import { CLASS_OPTIONS, LAND_CIRCLE_SPELLS, OPTIONAL_CLASS_FEATURES, isMulticlassSpellcaster, multiclassSpellSlotsMax, optionalFeaturesTaken } from '../../data/classData'
-import { featChoicesOf, featPicksOf, featResources, featWithChoice, sumFeatBonuses } from '../../character/featBonuses'
+import { featChoicesOf, featPicksOf, featResources, featSpellAbility, featWithChoice, sumFeatBonuses } from '../../character/featBonuses'
 import { featSlugsOf, itemBonusesOf, effectiveCharOf, skillCharOf } from '../../character/vitals'
-import { characterRace, fizbanBreath } from '../../character/race'
+import { characterRace, chosenRaceVariants, fizbanBreath, raceSpellAbility, raceVariantPicks } from '../../character/race'
 import type { Coin } from '../../character/currency'
 import { useRecentCharacter } from '../../storage/recentCharacter'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { featArmorKinds } from '../../character/proficiencies'
 import { runningPotions, sumPotionEffects } from '../../character/potionEffects'
 import type { ArmorStats } from '../../content/loaders'
-import { ABILITY_LABELS, Tab, artificerLevelOf, computeFullAC, weaponAbility, deriveResistances, deriveSkillSources, missingProficiencies, resolveArmor, resolveWeapon, magicBonus, isWeaponProficient, weaponUseOf, weaponExtraDamage, fightingStyles, weaponAttackBonus, weaponDamageMod, isMonkWeapon } from './helpers'
+import { ABILITY_LABELS, Tab, artificerLevelOf, computeFullAC, weaponAbility, deriveResistances, deriveSkillSources, missingProficiencies, resolveArmor, resolveWeapon, magicBonus, isWeaponProficient, weaponUseOf, weaponExtraDamage, weaponMagicOf, fightingStyles, weaponAttackBonus, weaponDamageMod, isMonkWeapon } from './helpers'
 import { DRACONIC_ANCESTRIES } from '../../data/raceData'
 import { NumberInput } from '../../components/NumberInput'
 
@@ -430,13 +430,27 @@ export function useSheetModel() {
     const e = featWithChoice(def, featChoicesOf(char), featPicksOf(char))
     const featName = e.name
     for (const s of [...(e.grantedCantrips ?? []), ...(e.grantedSpells ?? [])]) {
-      freeSpells.push({ key: `feat:${slug}:${s.slug}`, slug: s.slug, name: s.name, level: s.level, source: featName, usesPerLongRest: s.usesPerLongRest, ability: e.spellAbility })
+      freeSpells.push({ key: `feat:${slug}:${s.slug}`, slug: s.slug, name: s.name, level: s.level, source: featName, usesPerLongRest: s.usesPerLongRest, ability: featSpellAbility(def, char, content.feats) })
     }
   }
   const subraceOpts = raceDef?.subraces?.find(s => s.slug === char.subraceSlug)
   for (const s of [...(raceDef?.grantedSpells ?? []), ...(subraceOpts?.grantedSpells ?? [])]) {
     if ((s.minLevel ?? 1) > totalLevel(char)) continue
-    freeSpells.push({ key: `race:${char.raceSlug}:${char.subraceSlug ?? ''}:${s.slug}`, slug: s.slug, name: s.name, level: s.level, source: raceDef?.name ?? char.raceSlug, usesPerLongRest: s.usesPerLongRest, castLevel: s.castLevel })
+    freeSpells.push({ key: `race:${char.raceSlug}:${char.subraceSlug ?? ''}:${s.slug}`, slug: s.slug, name: s.name, level: s.level, source: raceDef?.name ?? char.raceSlug, usesPerLongRest: s.usesPerLongRest, castLevel: s.castLevel, ability: raceSpellAbility(s.ability, char) })
+  }
+  /** What a spell on the character's list that something other than a class gave is cast with: a feat's
+   *  ability, the kobold's picked one for its cantrip, a fighting style's (Druidic Warrior WIS, Blessed
+   *  Warrior CHA). Undefined leaves it to the class list it was taken from (High Elf: wizard, INT). */
+  const spellEntryAbility = (entry: Character['spells'][number]): Ability | undefined => {
+    const by = entry.grantedBy ?? ''
+    if (by.startsWith('feat:')) {
+      const feat = content.feats.find(f => f.slug === by.slice(5))
+      return feat && featSpellAbility(feat, char, content.feats)
+    }
+    if (by.startsWith('race:') && chosenRaceVariants(char.raceSlug, char.subraceSlug, raceVariantPicks(char)).some(o => o.grantedCantrip && o.cantripSpellAbility === 'any')) {
+      return raceSpellAbility('any', char)
+    }
+    return by === 'style:druidic-warrior' ? 'wis' : by === 'style:blessed-warrior' ? 'cha' : undefined
   }
   // Subclass-granted "always prepared" spells (domain/oath/circle/patron), gated by class level.
   for (const cc of char.classes) {
@@ -901,7 +915,9 @@ export function useSheetModel() {
       if (!item.equipped) return
       const ws = resolveWeapon(item, content.items)
       if (!ws) return
-      const bonus = magicBonus(item, artificerLevel, content.items)
+      // Bloodrage Greataxe's +2 at half your hit points or fewer
+      const magicCtx = { bloodied: char.hp.current <= maxHp / 2 }
+      const bonus = magicBonus(item, artificerLevel, content.items, magicCtx)
       // Dueling: a one-handed melee weapon and no other weapon held
       const dueling = styles.has('dueling') && !ws.ranged && !ws.twoHanded && item.slot !== 'both' && item.slot !== 'dual' && equippedWeaponCount === 1
       const pw = potionWeaponMods(item.name)
@@ -929,6 +945,7 @@ export function useSheetModel() {
           ws.ranged ? 'Ranged' : '',
           ws.versatile ? `Versatile (${ws.versatile})` : '',
           bonus ? `Magic +${bonus}` : '',
+          weaponMagicOf(item, content.items, magicCtx).note ?? '',
           ws.ranged && styles.has('archery') ? 'Archery +2' : '',
           dueling ? 'Dueling +2 dmg' : '',
           rageBonus ? `Rage +${rageBonus}` : '',
@@ -1200,6 +1217,7 @@ export function useSheetModel() {
     raceDef,
     effectiveCharSkills,
     freeSpells,
+    spellEntryAbility,
     subraceOpts,
     landDruid,
     baseMaxHp,

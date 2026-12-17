@@ -98,6 +98,8 @@ const EquipmentItemSchema = z.object({
   rechargesOnLongRest: z.boolean().optional(),
   // The plain weapon a magic weapon of "any sword" (any weapon…) is: its stats and proficiency
   baseWeapon: z.string().optional(),
+  // The plain armor a magic armor of no one kind is ("medium or heavy, but not hide": Mithral Armor)
+  baseArmor: z.string().optional(),
   // The state a growing weapon is in (a vestige's "awakened") or what it counts (Rakdos Riteknife's souls)
   state: z.string().optional(),
 })

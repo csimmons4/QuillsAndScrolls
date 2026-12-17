@@ -742,6 +742,11 @@ describe('Dragonmarks, Fizban’s dragonborn and race choices', () => {
     await user.click(screen.getByRole('button', { name: 'Fire Bolt' }))
     await user.click(screen.getAllByRole('button', { name: /^Dexterity/ })[0])
     await user.click(screen.getAllByRole('button', { name: /^Constitution/ })[1])
+    // Draconic Sorcery's cantrip is cast with INT, WIS or CHA as the player picks
+    await next()
+    expect(screen.getByText(/Choose the ability your race’s spells are cast with\./)).toBeTruthy()
+    const abilities = screen.getByRole('heading', { name: 'Spellcasting Ability' }).parentElement as HTMLElement
+    await user.click(within(abilities).getByRole('button', { name: /^Wisdom/ }))
     await next()
 
     await user.click((await screen.findAllByRole('button', { name: /^Barbarian\b/ }))[0])
@@ -763,7 +768,7 @@ describe('Dragonmarks, Fizban’s dragonborn and race choices', () => {
     await user.click(await screen.findByRole('button', { name: 'Create Character' }))
     await waitFor(() => expect(server.characters.size).toBe(1), { timeout: 4000 })
     const made = [...server.characters.values()][0]
-    expect(made.featuresChosen).toEqual(expect.arrayContaining([{ key: 'race-variant-kobold', value: 'draconic-sorcery' }]))
+    expect(made.featuresChosen).toEqual(expect.arrayContaining([{ key: 'race-variant-kobold', value: 'draconic-sorcery' }, { key: 'race-spell-ability', value: 'wis' }]))
     expect(made.spells).toEqual(expect.arrayContaining([expect.objectContaining({ spellSlug: 'fire-bolt', classSlug: 'sorcerer', grantedBy: 'race:kobold' })]))
     expect(made.abilityScores).toMatchObject({ dex: 16, con: 14 })   // 14 + 2 and 13 + 1
   }, 30000)
@@ -806,6 +811,17 @@ describe('Dragonmarks, Fizban’s dragonborn and race choices', () => {
     await waitFor(() => expect(server.characters.size).toBe(1), { timeout: 4000 })
     expect([...server.characters.values()][0].featuresChosen).toEqual(expect.arrayContaining([{ key: 'race-size', value: 'Small' }]))
   }, 30000)
+
+  it("a tiefling wizard's Hellish Rebuke uses CHA for its DC, not the wizard's INT", async () => {
+    const char = wizard(3, { name: 'Test Tiefling', raceSlug: 'tiefling', subraceSlug: 'asmodeus', abilityScores: { str: 8, dex: 14, con: 12, int: 16, wis: 10, cha: 12 } })
+    fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await user.click(await screen.findByRole('button', { name: 'Spells' }, find))
+    // 8 + PB 2 + CHA 1 (INT would make it 13)
+    const row = (await screen.findAllByText('Hellish Rebuke')).map(e => e.closest('[data-spell-key]')).find(Boolean)!
+    expect(row.textContent).toMatch(/DEX 11/)
+  }, SLOW.timeout)
 
   it('a Mark of Warding wizard can learn a Spells of the Mark spell from off the wizard list', async () => {
     const dwarf = (subraceSlug: string) => wizard(1, { name: 'Test Dwarf', raceSlug: 'dwarf', subraceSlug })
@@ -1067,6 +1083,43 @@ describe('Backgrounds, feats and optional rules', () => {
     // 8 + PB 4 + WIS 3 (the class's own DC is 8 + 4 + INT 0 = 12)
     const row = (await screen.findAllByText('Burning Hands')).map(e => e.closest('[data-spell-key]')).find(Boolean)!
     expect(row.textContent).toMatch(/DEX 15/)
+  }, SLOW.timeout)
+
+  it('Mithral Armor says which armor it is on its card, and then gives that armor’s AC', async () => {
+    const char = makeChar([{ classSlug: 'fighter', level: 3 }], { str: 14, dex: 12 }, {
+      name: 'Test Mithral', hp: { current: 28, temp: 0 },
+      equipment: [equipped('mithral-armor', 'Mithral Armor')],
+    })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    const acNow = () => document.querySelector('.stat-box')!.textContent!
+    renderApp(`/c/${char.id}`)
+    await screen.findByLabelText('Character name', undefined, find)
+    expect(acNow()).toMatch(/^AC\s*11/)   // no armor known yet: 10 + DEX
+    await user.click(screen.getByRole('button', { name: 'Inventory' }))
+    await openItem(user, 'Mithral Armor')
+    await user.selectOptions((await screen.findAllByRole('combobox', { name: /Which armor\?/ }))[0], 'chain-mail')
+    await saved(server, char.id, c => c.equipment[0].baseArmor === 'chain-mail')
+    await waitFor(() => expect(acNow()).toMatch(/^AC\s*16/))
+    expect(acNow()).not.toMatch(/Stealth/)   // mithral: no Stealth disadvantage
+  }, SLOW.timeout)
+
+  it("Fey Touched's spells use the ability chosen on its card for their DC", async () => {
+    const char = makeChar([{ classSlug: 'wizard', level: 4 }], { int: 16, wis: 10, cha: 14 }, {
+      name: 'Test Fey', hp: { current: 20, temp: 0 },
+      featuresChosen: [{ key: 'feat-wizard-1700000000000', value: 'fey-touched' }],
+      spells: [{ spellSlug: 'command', name: 'Command', classSlug: 'feat', prepared: true, isHomebrew: false, usesPerLongRest: 1, freeUseKey: 'feat:fey-touched:command', grantedBy: 'feat:fey-touched' }],
+    })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await user.click(await screen.findByRole('button', { name: 'Features' }, find))
+    await user.selectOptions(await screen.findByRole('combobox', { name: /Its spells are cast with/ }), 'cha')
+    await saved(server, char.id, c => c.featuresChosen.some(f => f.key === 'featability-fey-touched' && f.value === 'cha'))
+    await user.click(screen.getByRole('button', { name: 'Spells' }))
+    // 8 + PB 2 + CHA 2 (the wizard's INT would make it 13)
+    const row = (await screen.findAllByText('Command')).map(e => e.closest('[data-spell-key]')).find(Boolean)!
+    expect(row.textContent).toMatch(/WIS 12/)
   }, SLOW.timeout)
 
   it("a Skill Expert's expertise pick isn't listed as a second feat", async () => {

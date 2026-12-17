@@ -41,6 +41,7 @@ export function SpellsTab() {
     itemBonuses,
     effectiveChar,
     freeSpells,
+    spellEntryAbility,
     classResources,
     isMulticlassCaster,
     multiclassMaxes,
@@ -247,7 +248,7 @@ export function SpellsTab() {
             ? { usesMax: s.usesPerLongRest, usesLeft: Math.max(0, s.usesPerLongRest - (char.freeSpellUses?.[s.freeUseKey] ?? 0)), useKey: s.freeUseKey }
             : {}
           return {
-            key: `entry:${s.spellSlug}`, name: s.name, level: lvl, def, cls: classForEntry(s.classSlug),
+            key: `entry:${s.spellSlug}`, name: s.name, level: lvl, def, cls: classForEntry(s.classSlug), ability: spellEntryAbility(s),
             dmg: dice ? { dice, type: def?.damage?.type } : null, ...uses,
             source, sourceNote: source ? `Always prepared · ${source}` : undefined,
             slotCast: lvl > 0, entry: s,
@@ -1072,7 +1073,8 @@ export function SpellsTab() {
           ...char.spells.filter(s => s.grantedBy || s.freeUseKey).map(s => ({
             key: `entry:${s.spellSlug}`, slug: s.spellSlug, name: s.name, source: s.grantedBy ? grantSource(s.grantedBy) : 'a feature',
             usesMax: s.freeUseKey ? s.usesPerLongRest : undefined, useKey: s.freeUseKey, castLevel: undefined as number | undefined,
-            ability: undefined as Ability | undefined,
+            // Its own ability, or that of the class list it came from (Magic Initiate's cleric: WIS)
+            ability: spellEntryAbility(s) ?? spellcastingAbilityFor({ classSlug: s.classSlug, level: 1, hitDieRolls: [] }, content) as Ability | undefined,
           })),
           ...freeSpells.filter(f => !f.alwaysPrepared).map(f => ({
             key: f.key, slug: f.slug, name: f.name, source: f.source,

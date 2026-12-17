@@ -42,6 +42,7 @@ export interface RaceVariantOption {
   grantedSpells?: FeatSpell[]
   grantedCantrip?: string     // the class list one cantrip is picked from
   cantripAbility?: string     // its casting ability, if not Intelligence
+  cantripSpellAbility?: 'any' // the player picks INT, WIS or CHA for it (featuresChosen `race-spell-ability`)
   grantedWeapons?: string[]
   skillChoices?: { count: number; from: string[] }
   toolChoice?: { label: string; kind: 'artisan' }  // a tool of that kind, picked in the Creator
@@ -178,9 +179,9 @@ export const RACE_VARIANTS: Record<string, RaceVariantGroup[]> = {
         gains: ['The Dancing Lights cantrip', 'Faerie Fire once per long rest from 3rd level', 'Darkness once per long rest from 5th level', 'Charisma is the casting ability for them'],
         traits: ['Drow Magic (Dancing Lights → Faerie Fire (L3) → Darkness (L5), CHA-based)'],
         grantedSpells: [
-          { slug: 'dancing-lights', name: 'Dancing Lights', level: 0 },
-          { slug: 'faerie-fire',    name: 'Faerie Fire',    level: 1, usesPerLongRest: 1, minLevel: 3 },
-          { slug: 'darkness',       name: 'Darkness',       level: 2, usesPerLongRest: 1, minLevel: 5 },
+          { slug: 'dancing-lights', name: 'Dancing Lights', level: 0, ability: 'cha' },
+          { slug: 'faerie-fire',    name: 'Faerie Fire',    level: 1, usesPerLongRest: 1, minLevel: 3, ability: 'cha' },
+          { slug: 'darkness',       name: 'Darkness',       level: 2, usesPerLongRest: 1, minLevel: 5, ability: 'cha' },
         ],
       },
       {
@@ -255,9 +256,9 @@ export const RACE_VARIANTS: Record<string, RaceVariantGroup[]> = {
           dropTraits: ['Infernal Legacy'],
           dropSpells: 'all',
           grantedSpells: [
-            { slug: 'vicious-mockery', name: 'Vicious Mockery', level: 0 },
-            { slug: 'charm-person',    name: 'Charm Person',    level: 1, usesPerLongRest: 1, minLevel: 3, castLevel: 2 },
-            { slug: 'enthrall',        name: 'Enthrall',        level: 2, usesPerLongRest: 1, minLevel: 5 },
+            { slug: 'vicious-mockery', name: 'Vicious Mockery', level: 0, ability: 'cha' },
+            { slug: 'charm-person',    name: 'Charm Person',    level: 1, usesPerLongRest: 1, minLevel: 3, castLevel: 2, ability: 'cha' },
+            { slug: 'enthrall',        name: 'Enthrall',        level: 2, usesPerLongRest: 1, minLevel: 5, ability: 'cha' },
           ],
         },
         {
@@ -267,7 +268,7 @@ export const RACE_VARIANTS: Record<string, RaceVariantGroup[]> = {
           traits: ['Infernal Legacy with Hellfire (Thaumaturgy → Burning Hands as a 2nd-level spell (L3) → Darkness (L5), CHA-based)'],
           dropTraits: ['Infernal Legacy'],
           dropSpells: ['hellish-rebuke'],
-          grantedSpells: [{ slug: 'burning-hands', name: 'Burning Hands', level: 1, usesPerLongRest: 1, minLevel: 3, castLevel: 2 }],
+          grantedSpells: [{ slug: 'burning-hands', name: 'Burning Hands', level: 1, usesPerLongRest: 1, minLevel: 3, castLevel: 2, ability: 'cha' }],
         },
         {
           slug: 'winged', name: 'Winged',
@@ -360,7 +361,7 @@ export const RACE_VARIANTS: Record<string, RaceVariantGroup[]> = {
       {
         slug: 'draconic-sorcery', name: 'Draconic Sorcery', gains: ['One cantrip of your choice from the sorcerer spell list, cast with Intelligence, Wisdom or Charisma'], givesUp: [],
         traits: ['Draconic Sorcery (one Sorcerer cantrip, cast with INT, WIS or CHA)'],
-        grantedCantrip: 'sorcerer', cantripAbility: 'Intelligence, Wisdom or Charisma (choose one when you make the character)',
+        grantedCantrip: 'sorcerer', cantripAbility: 'Intelligence, Wisdom or Charisma (choose one when you make the character)', cantripSpellAbility: 'any',
       },
     ],
   }],
@@ -389,9 +390,9 @@ export const RACE_VARIANTS: Record<string, RaceVariantGroup[]> = {
     standard: '',
     required: true,
     options: [
-      { slug: 'dancing-lights', name: 'Dancing Lights', gains: ['The Dancing Lights cantrip'], givesUp: [], traits: ['Astral Fire (Dancing Lights cantrip)'], grantedSpells: [{ slug: 'dancing-lights', name: 'Dancing Lights', level: 0 }] },
-      { slug: 'light', name: 'Light', gains: ['The Light cantrip'], givesUp: [], traits: ['Astral Fire (Light cantrip)'], grantedSpells: [{ slug: 'light', name: 'Light', level: 0 }] },
-      { slug: 'sacred-flame', name: 'Sacred Flame', gains: ['The Sacred Flame cantrip'], givesUp: [], traits: ['Astral Fire (Sacred Flame cantrip)'], grantedSpells: [{ slug: 'sacred-flame', name: 'Sacred Flame', level: 0 }] },
+      { slug: 'dancing-lights', name: 'Dancing Lights', gains: ['The Dancing Lights cantrip'], givesUp: [], traits: ['Astral Fire (Dancing Lights cantrip)'], grantedSpells: [{ slug: 'dancing-lights', name: 'Dancing Lights', level: 0, ability: 'any' }] },
+      { slug: 'light', name: 'Light', gains: ['The Light cantrip'], givesUp: [], traits: ['Astral Fire (Light cantrip)'], grantedSpells: [{ slug: 'light', name: 'Light', level: 0, ability: 'any' }] },
+      { slug: 'sacred-flame', name: 'Sacred Flame', gains: ['The Sacred Flame cantrip'], givesUp: [], traits: ['Astral Fire (Sacred Flame cantrip)'], grantedSpells: [{ slug: 'sacred-flame', name: 'Sacred Flame', level: 0, ability: 'any' }] },
     ],
   }],
 

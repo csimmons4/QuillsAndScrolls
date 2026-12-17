@@ -21,10 +21,12 @@ const innate = (name: string, level: number, minLevel?: number): FeatSpell => ({
 })
 
 function mark(name: string, traits: string[], grantedSpells: FeatSpell[], spellsOfTheMark: string[][]): Dragonmark {
+  // The mark's spells are cast with the ability its trait names ("…, each 1/LR, INT-based")
+  const ability = traits.join(' ').match(/\b(STR|DEX|CON|INT|WIS|CHA)-based/)?.[1].toLowerCase() as FeatSpell['ability']
   return {
     name,
     traits: [...traits, `Spells of the Mark (with Spellcasting or Pact Magic, these join your class's spell list): ${spellsOfTheMark.map((names, i) => `${ORDINAL[i]} ${names.join(', ')}`).join(' · ')}`],
-    grantedSpells,
+    grantedSpells: grantedSpells.map(s => ({ ...s, ability })),
     expandedSpells: spellsOfTheMark.flat().map(slugOf),
   }
 }

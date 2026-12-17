@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { ORIGIN_SWAPS_KEY, RACE_SIZE_KEY, applyOriginSwaps, chosenIncreasesText, raceSizeChoices, applyRaceVariants, characterRace, fizbanBreath, originExpandedSpells, originSwapEntries, originSwaps, raceVariantGroups, raceVariantPicks } from './race'
+import { ORIGIN_SWAPS_KEY, RACE_SIZE_KEY, RACE_SPELL_ABILITY_KEY, applyOriginSwaps, chosenIncreasesText, chosenRaceVariants, raceSizeChoices, raceSpellAbility, raceSpellAbilityChoice, applyRaceVariants, characterRace, fizbanBreath, originExpandedSpells, originSwapEntries, originSwaps, raceVariantGroups, raceVariantPicks } from './race'
 import { RACE_VARIANTS } from '../data/raceVariants'
 import { proficiencySources, profKey } from './proficiencies'
 import { content, makeChar } from '../test/fixtures'
@@ -254,5 +254,27 @@ describe('race size', () => {
     expect(chosenIncreasesText(race('custom-lineage'))).toBe('+2 to one score')
     expect(chosenIncreasesText(race('thri-kreen'))).toBe('+2 and +1 to scores you choose')
     expect(chosenIncreasesText(race('dwarf'))).toBe('')
+  })
+})
+
+describe('what a race’s spells are cast with', () => {
+  it('each innate spell names its ability, as the books do', () => {
+    const spells = (c: Character) => [...(raceOf(c).grantedSpells ?? []), ...(subraceOf(c)?.grantedSpells ?? [])]
+    expect(spells(char('tiefling', 'asmodeus')).map(s => s.ability)).toEqual(['cha', 'cha', 'cha'])
+    expect(spells(char('elf', 'dark-elf')).every(s => s.ability === 'cha')).toBe(true)
+    expect(spells(char('elf', 'pallid-elf')).every(s => s.ability === 'wis')).toBe(true)
+    // A dragonmark's comes from its trait ("…, INT-based")
+    expect(spells(char('dwarf', 'mark-of-warding')).every(s => s.ability === 'int')).toBe(true)
+    expect(spells(char('human', undefined, { 'human-variant': 'mark-of-passage' })).every(s => s.ability === 'dex')).toBe(true)
+  })
+  it('a race that lets the player choose (hexblood, the kobold’s Draconic Sorcery) uses the pick', () => {
+    const hex = char('hexblood', undefined)
+    expect(raceSpellAbilityChoice(raceOf(hex), undefined, [])).toBe(true)
+    expect(raceSpellAbility('any', hex)).toBeUndefined()
+    expect(raceSpellAbility('any', char('hexblood', undefined, {}, { featuresChosen: [{ key: RACE_SPELL_ABILITY_KEY, value: 'wis' }] }))).toBe('wis')
+    expect(raceSpellAbility('cha', hex)).toBe('cha')
+    const kobold = char('kobold', undefined, { kobold: 'draconic-sorcery' })
+    expect(raceSpellAbilityChoice(raceOf(kobold), undefined, chosenRaceVariants('kobold', undefined, raceVariantPicks(kobold)))).toBe(true)
+    expect(raceSpellAbilityChoice(raceOf(char('tiefling', 'asmodeus')), 'asmodeus', [])).toBe(false)
   })
 })

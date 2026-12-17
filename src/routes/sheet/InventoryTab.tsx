@@ -7,7 +7,7 @@ import { type Coin, COIN_CP, normalizePurse, addValue, spendValue, formatPurse }
 import { RollingNumber } from '../../components/RollingNumber'
 import { CoinEmblem, COIN_MARK, PouchIcon, ScaleIcon, QuillIcon } from '../../components/PurseIcons'
 import type { ItemDef, WeaponStats } from '../../content/loaders'
-import { ABILITY_FULL, BodySlotKey, detectBodySlot, isArmorProficient, magicBonus, resolveArmor, resolveWeapon, weaponAttackBonus, weaponDamageMod, weaponExtraDamage, weaponUseOf, baseWeaponChoices, baseWeaponOf } from './helpers'
+import { ABILITY_FULL, BodySlotKey, detectBodySlot, isArmorProficient, magicBonus, resolveArmor, resolveWeapon, weaponAttackBonus, weaponDamageMod, weaponExtraDamage, weaponUseOf, baseArmorChoices, baseWeaponChoices, baseWeaponOf } from './helpers'
 import { useSheet } from './SheetContext'
 
 /** The Inventory tab: coin purse, attunement, infusions, loadout and the item lists with the item card */
@@ -69,7 +69,7 @@ export function InventoryTab() {
   // A weapon's to-hit and damage modifier as its attack row works them out: proficiency, Battle Ready
   // and Hex Warrior, the magic bonus and a potion on the blade (Dueling and Rage are the attack row's)
   const weaponNumbers = (item: typeof char.equipment[number], ws: WeaponStats) => {
-    const bonus = magicBonus(item, artificerLevel, content.items)
+    const bonus = magicBonus(item, artificerLevel, content.items, { bloodied: char.hp.current <= maxHp / 2 })
     const use = weaponUseOf(char, item, content.items, bonus)
     const pw = potionWeaponMods(item.name)
     return { atk: weaponAttackBonus(effectiveChar, ws, use.proficient ? pb : 0, bonus, use) + pw.bonus, dmg: weaponDamageMod(effectiveChar, ws, bonus, use) + pw.bonus }
@@ -548,8 +548,9 @@ export function InventoryTab() {
           if (resolveArmor(item, content.items)) return 'armor'
           const def = content.items.find(i => i.slug === item.itemSlug && i.name)
           if (!def) return 'gear'
-          // A magic weapon of no one kind is a weapon before the player says which ("any sword")
+          // A magic weapon or armor of no one kind is one before the player says which ("any sword")
           if (def.type === 'Weapon' && baseWeaponChoices(def, content.items).length) return 'weapon'
+          if (def.type === 'Armor' && baseArmorChoices(def, content.items).length) return 'armor'
           if (def.type === 'Potion') return 'potion'
           if (def.type === 'Ring') return 'ring'
           const n = item.name.toLowerCase()
@@ -564,7 +565,7 @@ export function InventoryTab() {
         char.equipment.forEach((item, idx) => grouped[catOf(item)].push({ item, idx }))
         // A weapon whose kind isn't chosen yet has no stats, and no place in the hands of the Loadout
         const weapons = grouped.weapon.map(({ item, idx }) => ({ item, idx, ws: resolveWeapon(item, content.items) }))
-        const armors  = grouped.armor.map(({ item, idx }) => ({ item, idx, as_: resolveArmor(item, content.items)! }))
+        const armors  = grouped.armor.map(({ item, idx }) => ({ item, idx, as_: resolveArmor(item, content.items) }))
 
         // Armor enforcement: only one armor piece at a time (not shields)
         const equipArmor = (idx: number) => {
@@ -803,7 +804,8 @@ export function InventoryTab() {
                   {/* A magic weapon of no one kind ("any sword"): which weapon it is. A growing weapon's state. */}
                   {(() => {
                     const choices = baseWeaponChoices(def, content.items)
-                    if (!choices.length && !def?.states) return null
+                    const armorChoices = baseArmorChoices(def, content.items)
+                    if (!choices.length && !armorChoices.length && !def?.states) return null
                     const setItem = (change: Partial<typeof item>) => patch({ equipment: char.equipment.map((e, i) => i === idx ? { ...e, ...change } : e) })
                     const base = item.baseWeapon ?? baseWeaponOf(item, content.items)?.slug ?? ''
                     return (
@@ -827,7 +829,18 @@ export function InventoryTab() {
                             </select>
                           </label>
                         )}
-                        {!ws && <p className="w-full text-xs text-amber-700">Choose which weapon it is to see its attack.</p>}
+                        {armorChoices.length > 0 && (
+                          <label className="flex items-center gap-2 text-xs font-semibold text-parchment-600">
+                            Which armor?
+                            <select className={`input py-0.5 text-xs w-auto ${item.baseArmor ? '' : 'border-amber-400'}`} value={item.baseArmor ?? ''}
+                              onChange={e => setItem({ baseArmor: e.target.value || undefined })}>
+                              {!item.baseArmor && <option value="">Choose…</option>}
+                              {armorChoices.map(a => <option key={a.slug} value={a.slug}>{a.name}</option>)}
+                            </select>
+                          </label>
+                        )}
+                        {choices.length > 0 && !ws && <p className="w-full text-xs text-amber-700">Choose which weapon it is to see its attack.</p>}
+                        {armorChoices.length > 0 && !as_ && <p className="w-full text-xs text-amber-700">Choose which armor it is to see its AC.</p>}
                       </div>
                     )
                   })()}
@@ -840,7 +853,7 @@ export function InventoryTab() {
                           ws={ws}
                           attackBonus={atk}
                           damageMod={dmg}
-                          magicBonus={magicBonus(item, artificerLevel, content.items)}
+                          magicBonus={magicBonus(item, artificerLevel, content.items, { bloodied: char.hp.current <= maxHp / 2 })}
                           attackDice={pw.attackDice}
                           damageDice={pw.damageDice}
                           potionBonus={pw.bonus}
@@ -1104,7 +1117,7 @@ export function InventoryTab() {
         // (SectionCard removed — sections now use SecHead pattern below)
 
         // Equipped loadout summary
-        const equippedArmor = armors.find(x => x.item.equipped && x.as_?.type !== 'shield')
+        const equippedArmor = armors.find(x => x.item.equipped && x.as_ && x.as_.type !== 'shield')
         const equippedWeapons = weapons.filter(x => x.item.equipped && x.ws)
         const dualWieldWeapon = equippedWeapons.find(x => x.item.slot === 'dual')
         const mainHandWeapon = dualWieldWeapon ?? equippedWeapons.find(x => x.item.slot === 'main' || x.item.slot === 'both' || (!x.item.slot && x.item.equipped))
@@ -1601,7 +1614,11 @@ export function InventoryTab() {
                           })()}
                           <div className="space-y-1.5">
                             {shown.armor.map(({ item, idx }) => {
-                              const as_ = resolveArmor(item, content.items)!
+                              const as_ = resolveArmor(item, content.items)
+                              if (!as_) {
+                                const def = content.items.find(i => i.slug === item.itemSlug && i.name)
+                                return itemRow({ item, idx, badge: 'Which armor?', badgeColor: 'bg-amber-100 text-amber-700', descriptionText: [def?.description, item.notes].filter(Boolean).join('\n\n') || null, showAttune: def?.attunement })
+                              }
                               const dex = abilityModFor(effectiveChar, 'dex')
                               const mb = magicBonus(item, artificerLevel)
                               const calcAC = as_.type === 'shield' ? `+${as_.acBase + mb} AC` : as_.type === 'light' ? `AC ${as_.acBase + dex + mb}` : as_.type === 'medium' ? `AC ${as_.acBase + Math.min(dex, mediumDexCap) + mb}` : `AC ${as_.acBase + mb}`

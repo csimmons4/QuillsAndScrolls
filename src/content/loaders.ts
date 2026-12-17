@@ -97,6 +97,9 @@ export const FeatSpellSchema = z.object({
   usesPerLongRest: z.number().optional(),
   minLevel: z.number().optional(),   // character level the spell is gained at (racial "once you reach 3rd level")
   castLevel: z.number().optional(),  // cast with a slot of this level (Tiefling: Hellish Rebuke as a 2nd-level spell)
+  // What a race's spell is cast with (Tiefling: CHA), or `any`: INT, WIS or CHA as the player picks
+  // (the Monsters of the Multiverse races, featuresChosen `race-spell-ability`)
+  ability: z.union([z.enum(ABILITY_VALUES), z.literal('any')]).optional(),
 })
 export type FeatSpell = z.infer<typeof FeatSpellSchema>
 
@@ -183,6 +186,11 @@ export const FeatSchema = z.object({
   /** The ability the feat's own spells are cast with (their save DC and attack on the Spells tab); a
    *  `choice` option can set it (Rune Shaper: INT, WIS or CHA) */
   spellAbility: z.enum(ABILITY_VALUES).optional(),
+  /** A feat whose spells' ability the player decides: `any` of INT, WIS or CHA (Strixhaven Initiate),
+   *  `increased`, the one its +1 went to (Fey Touched), or `sameAs` another feat's (the Adept of the
+   *  Robes feats use Initiate of High Sorcery's). Saved as featuresChosen `featability-<slug>`. Read
+   *  from the feat's text by mergeFeats. */
+  spellAbilityChoice: z.union([z.literal('any'), z.literal('increased'), z.object({ sameAs: z.string() })]).optional(),
   uses: z.array(FeatUseSchema).optional(),
 
   // Passive bonuses (migrated from src/data/featEffects.ts → FeatEffect)
@@ -258,6 +266,10 @@ export const ItemSchema = z.object({
   /** A magic weapon's bonus to attack and damage rolls (Holy Avenger's +3): read from its page by
    *  mergeItems ("You gain a +3 bonus to attack and damage rolls…") unless the overlay sets it */
   weaponBonus: z.number().optional(),
+  /** A weapon's bonus while its wielder has half their hit points or fewer (Bloodrage Greataxe's +2) */
+  halfHpBonus: z.number().optional(),
+  /** Armor that drops its kind's Stealth disadvantage and Strength requirement (Mithral Armor) */
+  lightened: z.boolean().optional(),
   /** What a weapon that needs attunement still does without it (Hazirawn: +1 and 1d6 necrotic) */
   unattuned: z.object({ weaponBonus: z.number().optional(), extraDamage: ExtraDamageSchema.optional() }).optional(),
   /** A weapon that grows (a vestige's Dormant / Awakened / Exalted, Dragon's Wrath's Slumbering to
@@ -265,7 +277,10 @@ export const ItemSchema = z.object({
    *  card (EquipmentItem `state`, the first until then); it replaces the weapon's bonus and extra damage. */
   states: z.object({
     label: z.string(),
-    options: z.array(z.object({ key: z.string(), name: z.string(), weaponBonus: z.number().optional(), extraDamage: ExtraDamageSchema.optional() })),
+    options: z.array(z.object({
+      key: z.string(), name: z.string(), weaponBonus: z.number().optional(), extraDamage: ExtraDamageSchema.optional(),
+      damageType: z.string().optional(),   // what it deals in this state (Duskcrusher's radiant head)
+    })),
   }).optional(),
 
   // Passive effect fields — applied when the item is equipped

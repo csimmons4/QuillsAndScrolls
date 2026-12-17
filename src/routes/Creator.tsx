@@ -19,7 +19,7 @@ import { InlinePicker } from '../components/InlinePicker'
 import { resolveFeatGrants, applyGrantPicks, withFeatClassChoice, featAbilityPick, featEntries } from '../character/grants'
 import { FeatAbilityPicker } from '../components/FeatAbilityPicker'
 import { RACE_VARIANTS, type RaceVariantGroup, type RaceVariantOption } from '../data/raceVariants'
-import { ORIGIN_SWAPS_KEY, RACE_SIZE_KEY, RACE_VARIANT_KEY, chosenIncreasesText, raceSizeChoices, applyOriginSwaps, applyRaceVariants, chosenRaceVariants, originExpandedSpells, originSwapEntries, raceVariantGroups, type OriginSwapKind } from '../character/race'
+import { ORIGIN_SWAPS_KEY, RACE_SIZE_KEY, RACE_SPELL_ABILITY_KEY, RACE_VARIANT_KEY, chosenIncreasesText, raceSizeChoices, raceSpellAbilityChoice, applyOriginSwaps, applyRaceVariants, chosenRaceVariants, originExpandedSpells, originSwapEntries, raceVariantGroups, type OriginSwapKind } from '../character/race'
 import type { SpellDef } from '../content/loaders'
 import { BACKGROUND_VARIANT_KEY, applyBackgroundVariant } from '../character/background'
 
@@ -183,6 +183,8 @@ export default function Creator() {
   const [dragonAncestry, setDragonAncestry] = useState('')
   // Small or Medium, for a race that lets the player choose
   const [raceSize, setRaceSize] = useState('')
+  // INT, WIS or CHA for a race whose spells the player picks the ability of
+  const [raceSpellAbilityPick, setRaceSpellAbilityPick] = useState('')
   const [raceCantrip, setRaceCantrip] = useState('')  // High Elf, a half-elf's High Elf heritage, Draconic Sorcery
   const [raceToolPick, setRaceToolPick] = useState('')  // Mark of Making's artisan's tools
 
@@ -349,6 +351,7 @@ export default function Creator() {
       }
       if (char.raceSlug === 'dragonborn' && !dragonAncestry) errs.push('Choose a Draconic Ancestry.')
       if (raceSizeChoices(raceBase?.size).length && !raceSize) errs.push(`Choose your size (${raceBase?.size}).`)
+      if (raceSpellAbilityChoice(raceOpts, selectedSubrace, variantOptions) && !raceSpellAbilityPick) errs.push('Choose the ability your race’s spells are cast with.')
       if (raceCantripFrom && !raceCantrip) errs.push(`Choose your ${raceCantripSource} cantrip.`)
       if (raceToolChoice && !raceToolPick) errs.push(`Choose your ${raceToolChoice.label.split(':')[0]} tool.`)
       const raceSkillDef = raceSkillChoicesFor(opts)
@@ -451,6 +454,7 @@ export default function Creator() {
     setFlexAbility2('')
     setDragonAncestry('')
     setRaceSize('')
+    setRaceSpellAbilityPick('')
     setRaceCantrip('')
     setRaceToolPick('')
     setRaceSkillChoices([])
@@ -657,7 +661,7 @@ export default function Creator() {
     // The race's feat (Variant Human, Custom Lineage)
     if (raceGivesFeat) {
       if (variantFeatDef) {
-        finalChar.featuresChosen = [...finalChar.featuresChosen, ...featEntries('feat-l1', variantFeatDef, variantFeatClass)]
+        finalChar.featuresChosen = [...finalChar.featuresChosen, ...featEntries('feat-l1', variantFeatDef, variantFeatClass, variantFeatPick)]
       }
       // Half-feat +1 is already in finalScores; Resilient also grants that ability's save
       if (variantFeatPick && variantFeatDef?.grantsProficiencies?.saves) {
@@ -672,6 +676,9 @@ export default function Creator() {
 
     if (raceSize && raceSizeChoices(raceBase?.size).includes(raceSize)) {
       finalChar.featuresChosen = [...finalChar.featuresChosen, { key: RACE_SIZE_KEY, value: raceSize }]
+    }
+    if (raceSpellAbilityPick && raceSpellAbilityChoice(raceOpts, selectedSubrace, variantOptions)) {
+      finalChar.featuresChosen = [...finalChar.featuresChosen, { key: RACE_SPELL_ABILITY_KEY, value: raceSpellAbilityPick }]
     }
 
     // Record dragonborn ancestry
@@ -1310,6 +1317,26 @@ export default function Creator() {
                       <span className="text-parchment-500"> — {a.damageType}{fizbanBreathShape ? '' : ` (${a.breathShape})`}</span>
                     </span>
                     <Picked on={dragonAncestry === a.slug} />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* The ability the race's spells are cast with, when the player picks it */}
+          {raceSpellAbilityChoice(raceOpts, selectedSubrace, variantOptions) && (
+            <div className="py-4 first:pt-0 last:pb-0">
+              <h3 className="font-bold mb-2">Spellcasting Ability</h3>
+              <p className="text-sm text-parchment-500 mb-3">Your race’s spells are cast with the ability you choose.</p>
+              <div className="grid grid-cols-3 gap-2">
+                {(['int', 'wis', 'cha'] as const).map(a => (
+                  <button
+                    key={a}
+                    onClick={() => setRaceSpellAbilityPick(a)} aria-pressed={raceSpellAbilityPick === a}
+                    className={`flex items-start justify-between gap-2 text-left p-2 rounded border transition-colors text-sm font-medium ${raceSpellAbilityPick === a ? 'border-parchment-600 bg-parchment-100' : 'border-parchment-200 hover:border-parchment-400'}`}
+                  >
+                    {ABILITY_LABELS[a]}
+                    <Picked on={raceSpellAbilityPick === a} />
                   </button>
                 ))}
               </div>

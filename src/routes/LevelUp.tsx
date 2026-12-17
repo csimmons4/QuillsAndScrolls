@@ -22,7 +22,7 @@ import {
 import { FeatPicker } from '../components/FeatPicker'
 import { FeatGrantsBlock } from '../components/FeatGrantsBlock'
 import { InlinePicker } from '../components/InlinePicker'
-import { resolveFeatGrants, applyGrantPicks, withFeatClassChoice, applyFeatAbilityIncrease, featAbilityPick, FEAT_CHOICE_KEY } from '../character/grants'
+import { resolveFeatGrants, applyGrantPicks, withFeatClassChoice, applyFeatAbilityIncrease, featAbilityPick, featAbilityEntry, FEAT_CHOICE_KEY } from '../character/grants'
 import { FeatAbilityPicker } from '../components/FeatAbilityPicker'
 import { NumberInput } from '../components/NumberInput'
 
@@ -598,6 +598,8 @@ export default function LevelUp() {
         updated = { ...updated, ...applyFeatAbilityIncrease(updated, featDef, featAbility) }
         // The option a choice feat was taken with (Scion of the Outer Planes' plane)
         if (featDef.choice && featClass) updated = { ...updated, featuresChosen: [...updated.featuresChosen, { key: `${FEAT_CHOICE_KEY}${featDef.slug}`, value: featClass }] }
+        // A feat whose spells use the ability its +1 went to (Fey Touched)
+        updated = { ...updated, featuresChosen: [...updated.featuresChosen, ...featAbilityEntry(featDef, featAbility)] }
       }
     }
 

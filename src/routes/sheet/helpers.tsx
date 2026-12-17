@@ -28,12 +28,15 @@ export function hasSlugWords(slug: string, baseSlug: string): boolean {
 
 export const AMMO_RE = /\b(bullets?|arrows?|bolts?|needles?|ammunition)\b/i
 
-export function resolveWeapon(item: { itemSlug: string; name: string; baseWeapon?: string }, items: ItemDef[]): WeaponStats | undefined {
-  // A magic weapon of "any sword" the player said is a greatsword
-  const chosen = item.baseWeapon ? items.find(i => i.slug === item.baseWeapon)?.weaponStats : undefined
-  if (chosen) return chosen
-  const direct = items.find(i => i.slug === item.itemSlug)?.weaponStats
-  if (direct) return direct
+export function resolveWeapon(item: { itemSlug: string; name: string; baseWeapon?: string; attuned?: boolean; state?: string }, items: ItemDef[]): WeaponStats | undefined {
+  // A magic weapon of "any sword" the player said is a greatsword; a state can change what it deals
+  // (Duskcrusher's radiant head)
+  const own = (item.baseWeapon ? items.find(i => i.slug === item.baseWeapon)?.weaponStats : undefined)
+    ?? items.find(i => i.slug === item.itemSlug)?.weaponStats
+  if (own) {
+    const damageType = weaponMagicOf(item, items).damageType
+    return damageType ? { ...own, damageType } : own
+  }
   const byName = items.find(i => i.slug === slugify(item.name))?.weaponStats
   if (byName) return byName
   // Fuzzy: for magic weapons like "Flame Tongue Longsword" match the base weapon.
@@ -45,7 +48,12 @@ export function resolveWeapon(item: { itemSlug: string; name: string; baseWeapon
   return undefined
 }
 
-export function resolveArmor(item: { itemSlug: string; name: string }, items: ItemDef[]): ArmorStats | undefined {
+export function resolveArmor(item: { itemSlug: string; name: string; baseArmor?: string }, items: ItemDef[]): ArmorStats | undefined {
+  // A magic armor of "medium or heavy" the player said is a breastplate (Mithral: no Stealth or STR drawback)
+  const chosen = item.baseArmor ? items.find(i => i.slug === item.baseArmor)?.armorStats : undefined
+  if (chosen) {
+    return items.find(i => i.slug === item.itemSlug)?.lightened ? { ...chosen, stealthDisadvantage: false, minStrength: undefined } : chosen
+  }
   const direct = items.find(i => i.slug === item.itemSlug)?.armorStats
   if (direct) return direct
   const byName = items.find(i => i.slug === slugify(item.name))?.armorStats
@@ -91,22 +99,29 @@ export function detectBodySlot(name: string, description?: string): BodySlotKey 
 // two never stack)
 /** A magic item's bonus: "+1" in its name, an artificer's infusion, or a magic weapon's own (Holy
  *  Avenger's +3, a vestige's by its state), whichever is highest */
-export function magicBonus(item: { name: string; infusion?: string; attuned: boolean; itemSlug?: string; state?: string }, artificerLevel: number, items: ItemDef[] = []): number {
+export function magicBonus(item: { name: string; infusion?: string; attuned: boolean; itemSlug?: string; state?: string }, artificerLevel: number, items: ItemDef[] = [], ctx: WeaponContext = {}): number {
   const m = item.name.match(/\+(\d)\b/)
-  return Math.max(m ? parseInt(m[1]) : 0, infusionBonus(item, artificerLevel), weaponMagicOf(item, items).bonus)
+  return Math.max(m ? parseInt(m[1]) : 0, infusionBonus(item, artificerLevel), weaponMagicOf(item, items, ctx).bonus)
 }
+
+/** What a weapon's magic can depend on besides the weapon: whether its wielder is at half their hit points or fewer */
+export interface WeaponContext { bloodied?: boolean }
 
 /** A magic weapon's own magic as it's carried: its bonus to attack and damage rolls and its extra
  *  damage, in the state the player set (a vestige's Awakened; the first until then), and only while
  *  attuned when it needs attunement (Hazirawn keeps a weaker form without) */
-export function weaponMagicOf(item: { itemSlug?: string; attuned: boolean; state?: string }, items: ItemDef[]): { bonus: number; extra: ExtraDamage[] } {
+export function weaponMagicOf(item: { itemSlug?: string; attuned?: boolean; state?: string }, items: ItemDef[], ctx: WeaponContext = {}): { bonus: number; extra: ExtraDamage[]; damageType?: string; note?: string } {
   const def = item.itemSlug ? items.find(i => i.slug === item.itemSlug) : undefined
   if (!def || def.type !== 'Weapon') return { bonus: 0, extra: [] }
   if (def.attunement && !item.attuned) return { bonus: def.unattuned?.weaponBonus ?? 0, extra: def.unattuned?.extraDamage ?? [] }
   const state = def.states && (def.states.options.find(o => o.key === item.state) ?? def.states.options[0])
-  return state
-    ? { bonus: state.weaponBonus ?? 0, extra: state.extraDamage ?? [] }
-    : { bonus: def.weaponBonus ?? 0, extra: def.extraDamage ?? [] }
+  if (state) return { bonus: state.weaponBonus ?? 0, extra: state.extraDamage ?? [], damageType: state.damageType }
+  // Bloodrage Greataxe: +2 only while you're at half your hit points or fewer
+  const half = def.halfHpBonus ?? 0
+  return {
+    bonus: (def.weaponBonus ?? 0) + (ctx.bloodied ? half : 0), extra: def.extraDamage ?? [],
+    note: half ? (ctx.bloodied ? `+${half} at half HP or fewer` : `+${half} once at half HP or fewer`) : undefined,
+  }
 }
 export const artificerLevelOf = (char: Character) => char.classes.find(c => c.classSlug === 'artificer')?.level ?? 0
 
@@ -359,6 +374,23 @@ export function baseWeaponChoices(def: ItemDef | undefined, items: ItemDef[]): I
     for (const i of list) out.add(i)
   }
   return [...out].sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** The plain armors a magic armor of no one kind can be ("light, medium, or heavy", "medium or heavy,
+ *  but not hide", "breastplate, half plate, or plate"): what the item card offers under "Which armor?".
+ *  Empty for one whose page names its kind (Dwarven Plate) and for shields. */
+export function baseArmorChoices(def: ItemDef | undefined, items: ItemDef[]): ItemDef[] {
+  if (!def || def.type !== 'Armor' || !def.rarity || !def.typeDetail) return []
+  const kind = def.typeDetail.toLowerCase()
+  const plain = items.filter(i => i.armorStats && !i.rarity && i.armorStats.type !== 'shield')
+  const named = (p: string) => plain.find(i => i.name.toLowerCase() === p || i.slug === p.replace(/[^a-z0-9]+/g, '-'))
+  if (/shield/.test(kind) || named(kind)) return []
+  const names = kind.split(/,\s*(?:or\s+)?|\s+or\s+/).map(p => named(p.trim())).filter((i): i is ItemDef => !!i)
+  if (names.length > 1) return names
+  const types = (['light', 'medium', 'heavy'] as const).filter(t => new RegExp(`\\b${t}\\b`).test(kind))
+  const list = plain.filter(i => (types.length ? (types as readonly string[]).includes(i.armorStats!.type) : /^any\b/.test(kind)))
+    .filter(i => !(/(but not|except) hide/.test(kind) && i.slug === 'hide'))
+  return list.sort((a, b) => a.armorStats!.acBase - b.armorStats!.acBase || a.name.localeCompare(b.name))
 }
 
 export function isWeaponProficient(char: Character, item: { itemSlug: string; name: string; baseWeapon?: string }, items: ItemDef[] = []): boolean {

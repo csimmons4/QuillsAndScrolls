@@ -77,6 +77,7 @@ export function mergeFeats(
 ): FeatDef[] {
   const official = safeParseArray(FeatSchema, rawOfficial, 'feat')
   const officialWithOverlay = applyOverlay(official, overlay)
+  officialWithOverlay.forEach((f, i, all) => { all[i] = withSpellAbility(f, all) })
 
   const homebrewStamped = rawHomebrew.map(h => {
     const raw = h as Partial<FeatDef> & { name?: string }
@@ -86,6 +87,25 @@ export function mergeFeats(
 
   const hbSlugs = new Set(homebrew.map(h => h.slug))
   return [...officialWithOverlay.filter(o => !hbSlugs.has(o.slug)), ...homebrew]
+}
+
+/** What a feat's spells are cast with, from its text: "Charisma is your spellcasting ability", "…is
+ *  Intelligence, Wisdom, or Charisma (choose…)", "the ability increased by this feat", "the one chosen
+ *  when you gained the Scion of the Outer Planes feat". One that "depends on the class you chose"
+ *  (Magic Initiate) is left to that class. The overlay's own setting, or a `choice` that sets it (Rune
+ *  Shaper), wins. */
+function withSpellAbility(f: FeatDef, feats: FeatDef[]): FeatDef {
+  if (f.spellAbility || f.spellAbilityChoice || f.choice?.options.some(o => o.spellAbility)) return f
+  for (const sentence of f.description.split(/(?<=\.)\s+|\n/).filter(x => /spellcasting ability/i.test(x))) {
+    const sameAs = sentence.match(/chosen when you gained the (.+?) feat/i)?.[1]
+    const other = sameAs && feats.find(o => o.name.toLowerCase() === sameAs.toLowerCase())
+    if (other) return { ...f, spellAbilityChoice: { sameAs: other.slug } }
+    if (/(ability|score) (?:you )?increased (?:by|with) this feat/i.test(sentence)) return { ...f, spellAbilityChoice: 'increased' }
+    if (/Intelligence, Wisdom,? or Charisma/i.test(sentence)) return { ...f, spellAbilityChoice: 'any' }
+    const fixed = sentence.match(/\b(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) is your spellcasting ability/)?.[1]
+    if (fixed) return { ...f, spellAbility: fixed.slice(0, 3).toLowerCase() as FeatDef['spellAbility'] }
+  }
+  return f
 }
 
 // ── Items ───────────────────────────────────────────────────────────────────

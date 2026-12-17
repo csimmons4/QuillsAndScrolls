@@ -1,7 +1,7 @@
 import type { FeatDef, FeatSpell } from '../content/loaders'
-import type { Character } from './model'
+import type { Ability, Character } from './model'
 import { profBonus, type ClassResource } from './derive'
-import { FEAT_CHOICE_KEY, FEAT_PICKS_KEY, withFeatClassChoice } from './grants'
+import { FEAT_ABILITY_KEY, FEAT_CHOICE_KEY, FEAT_PICKS_KEY, withFeatClassChoice } from './grants'
 
 export interface FeatBonuses {
   initiativeBonus: number
@@ -57,6 +57,27 @@ export function featWithChoice(feat: FeatDef, choices: Record<string, string>, p
     grantedCantrips: [...(chosen.grantedCantrips ?? []), ...picked.flatMap(o => o.grantedCantrips ?? [])],
     grantedSpells: [...(chosen.grantedSpells ?? []), ...picked.flatMap(o => o.grantedSpells ?? [])],
   }
+}
+
+/** The abilities a feat lets the player cast its spells with (`spellAbilityChoice`) */
+export function featAbilityOptions(feat: FeatDef): Ability[] {
+  const c = feat.spellAbilityChoice
+  return c === 'increased' ? (feat.abilityScoreIncrease?.from ?? []) as Ability[] : c === 'any' ? ['int', 'wis', 'cha'] : []
+}
+
+/** What a feat's spells are cast with for this character: the feat's own (Drow High Magic: CHA), the
+ *  option taken with it (Rune Shaper), the ability picked for it or its +1 went to, or another feat's
+ *  (the Adept of the Robes feats). Undefined when it's a class's (Magic Initiate) or isn't picked yet. */
+export function featSpellAbility(feat: FeatDef, char: Pick<Character, 'featuresChosen'>, feats: FeatDef[], seen: string[] = []): Ability | undefined {
+  const own = featWithChoice(feat, featChoicesOf(char)).spellAbility
+  if (own) return own
+  const c = feat.spellAbilityChoice
+  if (c && typeof c === 'object') {
+    const other = feats.find(f => f.slug === c.sameAs)
+    return other && !seen.includes(other.slug) ? featSpellAbility(other, char, feats, [...seen, feat.slug]) : undefined
+  }
+  const v = char.featuresChosen.find(f => f.key === `${FEAT_ABILITY_KEY}${feat.slug}`)?.value
+  return typeof v === 'string' && featAbilityOptions(feat).includes(v as Ability) ? v as Ability : undefined
 }
 
 /** The limited uses a character's feats give, tracked like class resources (classSlug `feat`) */

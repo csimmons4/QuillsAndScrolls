@@ -1203,7 +1203,7 @@ export default function Sheet() {
                   if (picks.length > 0) applyGrantPicks(grantPatch, p, picks, pending)
                 }
                 patch({
-                  featuresChosen: [...char.featuresChosen, ...featEntries(key, pending, addFeatClass)],
+                  featuresChosen: [...char.featuresChosen, ...featEntries(key, pending, addFeatClass, addFeatAbility)],
                   ...grantPatch,
                   ...(pending.abilityScoreIncrease ? (() => {
                     const inc = applyFeatAbilityIncrease(char, pending, addFeatAbility)

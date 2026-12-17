@@ -56,6 +56,11 @@ export const ITEM_OVERLAY: Record<string, Partial<ItemDef>> = {
   'longbow':        { weaponStats: { damage: '1d8',  damageType: 'piercing',    label: 'Longbow',         weight: 2,  ranged: true, twoHanded: true, heavy: true } },
   'net':            { weaponStats: { damage: '—',    damageType: '—',           label: 'Net',             weight: 3,  ranged: true } },
 
+  // ── Firearms (Dungeon Master's Guide p.267, the Renaissance ones: what Thunderbuss and Lucent
+  //    Destroyer are made from). Proficiency is the DM's call; martial weapons proficiency covers them here.
+  'pistol': firearm('Pistol', { damage: '1d10', damageType: 'piercing', label: 'Pistol', weight: 3, ranged: true }),
+  'musket': firearm('Musket', { damage: '1d12', damageType: 'piercing', label: 'Musket', weight: 10, ranged: true, twoHanded: true }),
+
   // ── Light armor ───────────────────────────────────────────────────────────
   'padded':          { armorStats: { acBase: 11, type: 'light',  stealthDisadvantage: true,  label: 'Padded (AC 11+DEX)',          weight: 8 } },
   'leather':         { armorStats: { acBase: 11, type: 'light',                               label: 'Leather (AC 11+DEX)',         weight: 10 } },
@@ -391,7 +396,6 @@ const WEAPON_EXTRA_DAMAGE: Record<string, ExtraDamage[]> = {
   'dragonlance':            [{ dice: '3d6', type: 'force', when: 'vs dragons' }],
   'dragontooth-dagger':     [{ dice: '1d6', type: 'acid' }],
   'drown':                  [{ dice: '1d8', type: 'cold' }],
-  'duskcrusher':            [{ dice: '1d8', type: 'radiant', when: 'vs undead' }],
   'dyrrns-tentacle-whip':   [{ dice: '1d6', type: 'psychic' }],
   'fane-eater':             [{ dice: '2d8', type: 'necrotic', when: 'on a 20' }],
   'fate-cutter-shears':     [{ dice: '1d6', type: 'force' }],
@@ -452,6 +456,16 @@ const WEAPON_STATES: Record<string, WeaponStates> = {
     { key: 'wakened', name: 'Wakened', weaponBonus: 2, extraDamage: [breath('2d6'), breathOn20] },
     { key: 'ascendant', name: 'Ascendant', weaponBonus: 3, extraDamage: [breath('3d6'), breathOn20] },
   ] },
+  // A rod until its radiant head springs out (bonus action): then +2, radiant, and 1d8 more to undead
+  'duskcrusher': { label: 'Radiant head', options: [
+    { key: 'off', name: 'Not active' },
+    { key: 'on', name: 'Active', weaponBonus: 2, damageType: 'radiant', extraDamage: [{ dice: '1d8', type: 'radiant', when: 'vs undead' }] },
+  ] },
+  // +3 while you stand in the circle of runes it makes (1 charge, 1 minute)
+  'hammer-of-runic-focus': { label: 'Rune circle', options: [
+    { key: 'outside', name: 'Not in it' },
+    { key: 'inside', name: 'Inside it', weaponBonus: 3 },
+  ] },
   // 1d4 necrotic for each soul it holds (up to five)
   'rakdos-riteknife': { label: 'Souls held', options: [0, 1, 2, 3, 4, 5].map(n => ({
     key: String(n), name: n === 1 ? '1 soul' : `${n} souls`, weaponBonus: 1,
@@ -459,6 +473,13 @@ const WEAPON_STATES: Record<string, WeaponStates> = {
   })) },
 }
 for (const [slug, states] of Object.entries(WEAPON_STATES)) ITEM_OVERLAY[slug] = { ...ITEM_OVERLAY[slug], states }
+// Magic firearms that change their weapon's damage
+ITEM_OVERLAY.thunderbuss = { ...ITEM_OVERLAY.thunderbuss, weaponStats: { damage: '1d10', damageType: 'thunder', label: 'Thunderbuss', ranged: true } }
+ITEM_OVERLAY['lucent-destroyer'] = { ...ITEM_OVERLAY['lucent-destroyer'], weaponStats: { damage: '1d12', damageType: 'radiant', label: 'Lucent Destroyer', ranged: true, twoHanded: true } }
+ITEM_OVERLAY['topaz-annihilator'] = { ...ITEM_OVERLAY['topaz-annihilator'], weaponStats: { damage: '2d6', damageType: 'necrotic', label: 'Topaz Annihilator', ranged: true, twoHanded: true } }
+ITEM_OVERLAY['bloodrage-greataxe'] = { ...ITEM_OVERLAY['bloodrage-greataxe'], halfHpBonus: 2 }
+// Mithral: "If the armor normally imposes disadvantage on Stealth or has a Strength requirement, the mithral version doesn't"
+ITEM_OVERLAY['mithral-armor'] = { ...ITEM_OVERLAY['mithral-armor'], lightened: true }
 // Hazirawn works for anyone (+1, 1d6 necrotic) and more for the one attuned to it (+2, 2d6)
 ITEM_OVERLAY.hazirawn = { ...ITEM_OVERLAY.hazirawn, weaponBonus: 2, extraDamage: [{ dice: '2d6', type: 'necrotic' }], unattuned: { weaponBonus: 1, extraDamage: [{ dice: '1d6', type: 'necrotic' }] } }
 
@@ -468,6 +489,15 @@ function potionEntry(name: string, rarity: string, description: string): Partial
   return {
     name, type: 'Potion', rarity, attunement: false, description,
     source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' },
+  }
+}
+
+// A plain firearm: a full entry, since it isn't a Player's Handbook weapon
+function firearm(name: string, weaponStats: NonNullable<ItemDef['weaponStats']>): Partial<ItemDef> {
+  return {
+    name, type: 'Weapon', rarity: '', attunement: false, weaponStats,
+    description: 'Ammunition (bullets), loading. Proficiency with firearms is up to the DM.',
+    source: { site: "Dungeon Master's Guide", license: '', url: '', book: "Dungeon Master's Guide" },
   }
 }
 

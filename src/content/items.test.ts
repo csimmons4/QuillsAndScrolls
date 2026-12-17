@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { content, equipped } from '../test/fixtures'
-import { baseWeaponChoices, magicBonus, resolveWeapon, weaponExtraDamage, weaponMagicOf } from '../routes/sheet/helpers'
+import { baseArmorChoices, baseWeaponChoices, magicBonus, resolveArmor, resolveWeapon, weaponExtraDamage, weaponMagicOf } from '../routes/sheet/helpers'
 
 const data = content()
 const item = (slug: string) => data.items.find(i => i.slug === slug)!
@@ -13,7 +13,8 @@ describe('magic items as the books have them', () => {
       expect(types, `${i.slug}: ${i.type}`).toContain(i.type)
     }
     expect(data.items.some(i => /^(Magic Items|Homebrew Items|Wondrous Items)/i.test(i.name))).toBe(false)
-    for (const i of data.items.filter(i => i.source.site !== "Player's Handbook")) expect(i.rarity, i.slug).toBeTruthy()
+    // Every item from a page has a rarity; the plain weapons and armor (PHB, the DMG's firearms) have none
+    for (const i of data.items.filter(i => i.source.url)) expect(i.rarity, i.slug).toBeTruthy()
   })
 
   it('type, rarity and attunement come from the line under the source (DMG p.170)', () => {
@@ -135,5 +136,44 @@ describe('magic weapons: their own bonus, states and the weapon they are', () =>
     expect(resolveWeapon(equipped('dragon-slayer', 'Dragon Slayer'), data.items)).toBeUndefined()
     expect(resolveWeapon(equipped('dragon-slayer', 'Dragon Slayer', { baseWeapon: 'greatsword' }), data.items)).toMatchObject({ damage: '2d6', heavy: true })
     expect(resolveWeapon(equipped('flame-tongue', 'Flame Tongue', { baseWeapon: 'scimitar' }), data.items)).toMatchObject({ damage: '1d6', finesse: true, light: true })
+  })
+})
+
+describe('magic armor of no one kind, firearms, and weapons whose bonus depends on something', () => {
+  it('a magic armor of no one kind offers the plain armors it can be, by AC', () => {
+    const names = (slug: string) => baseArmorChoices(item(slug), data.items).map(i => i.slug)
+    // Mithral's page says "medium or heavy"; Adamantine's "medium or heavy, but not hide"
+    expect(names('mithral-armor')).toEqual(['hide', 'chain-shirt', 'breastplate', 'ring-mail', 'scale-mail', 'half-plate', 'chain-mail', 'splint', 'plate'])
+    expect(names('adamantine-armor')).toEqual(['chain-shirt', 'breastplate', 'ring-mail', 'scale-mail', 'half-plate', 'chain-mail', 'splint', 'plate'])
+    expect(names('armor-of-resistance')).toContain('padded')
+    expect(names('molten-bronze-skin')).toEqual(['breastplate', 'half-plate', 'plate'])
+    expect(names('dwarven-plate')).toEqual([])          // its page says plate
+    expect(names('sentinel-shield')).toEqual([])
+    // Mithral drops the kind's Stealth disadvantage and Strength requirement (DMG p.182)
+    expect(resolveArmor(equipped('mithral-armor', 'Mithral Armor', { baseArmor: 'chain-mail' }), data.items))
+      .toMatchObject({ acBase: 16, type: 'heavy', stealthDisadvantage: false, minStrength: undefined })
+    expect(resolveArmor(equipped('adamantine-armor', 'Adamantine Armor', { baseArmor: 'chain-mail' }), data.items))
+      .toMatchObject({ acBase: 16, stealthDisadvantage: true, minStrength: 13 })
+    expect(resolveArmor(equipped('mithral-armor', 'Mithral Armor'), data.items)).toBeUndefined()
+  })
+
+  it('the DMG’s pistol and musket are weapons, and magic firearms deal what their pages say', () => {
+    expect(item('pistol').weaponStats).toMatchObject({ damage: '1d10', damageType: 'piercing', ranged: true })
+    expect(item('musket').weaponStats).toMatchObject({ damage: '1d12', twoHanded: true })
+    expect(item('pistol').source.site).toBe("Dungeon Master's Guide")
+    expect(item('thunderbuss').weaponStats).toMatchObject({ damage: '1d10', damageType: 'thunder' })
+    expect(item('lucent-destroyer').weaponStats).toMatchObject({ damage: '1d12', damageType: 'radiant' })
+    expect(item('thunderbuss').weaponBonus).toBe(1)
+  })
+
+  it('Duskcrusher’s radiant head, Hammer of Runic Focus’s circle and Bloodrage Greataxe at half hit points', () => {
+    const dusk = (state?: string) => equipped('duskcrusher', 'Duskcrusher', { attuned: true, state })
+    expect(resolveWeapon(dusk(), data.items)?.damageType).toBe('bludgeoning')
+    expect(resolveWeapon(dusk('on'), data.items)?.damageType).toBe('radiant')
+    expect(weaponMagicOf(dusk('on'), data.items)).toMatchObject({ bonus: 2, extra: [{ dice: '1d8', type: 'radiant', when: 'vs undead' }] })
+    expect(magicBonus(equipped('hammer-of-runic-focus', 'Hammer of Runic Focus', { attuned: true, state: 'inside' }), 0, data.items)).toBe(3)
+    const axe = equipped('bloodrage-greataxe', 'Bloodrage Greataxe')
+    expect(magicBonus(axe, 0, data.items)).toBe(0)
+    expect(magicBonus(axe, 0, data.items, { bloodied: true })).toBe(2)
   })
 })

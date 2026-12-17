@@ -3,10 +3,10 @@ import { abilityModFor, profBonus, spellSaveDC, spellAttackBonus, monkSpeedBonus
 import { CLASS_OPTIONS, OPTIONAL_CLASS_FEATURES, OPTIONAL_FEATURES_KEY, optionalFeaturesTaken, type OptionalClassFeature, ELDRITCH_INVOCATIONS, METAMAGIC_OPTIONS, ARTIFICER_INFUSIONS, findInfusion, RUNE_KNIGHT_RUNES, HUNTER_CHOICES, TOTEM_ANIMALS, STORM_AURA_OPTIONS, FOUR_ELEMENTS_DISCIPLINES, BATTLE_MASTER_MANEUVERS } from '../../data/classData'
 import { asiLevelsForClass } from '../../character/levelUp'
 import { DRACONIC_ANCESTRIES, RACE_OPTIONS, languageChoicePlaceholder } from '../../data/raceData'
-import { RACE_SIZE_KEY, RACE_VARIANT_KEY, chosenIncreasesText, fizbanBreath, raceSizeChoices, raceSizePick, raceVariantGroups, raceVariantPicks } from '../../character/race'
+import { RACE_SIZE_KEY, RACE_SPELL_ABILITY_KEY, RACE_VARIANT_KEY, chosenIncreasesText, chosenRaceVariants, fizbanBreath, raceSpellAbility, raceSpellAbilityChoice, raceSizeChoices, raceSizePick, raceVariantGroups, raceVariantPicks } from '../../character/race'
 import { backgroundVariantPick, characterBackground } from '../../character/background'
-import { featChoicesOf, featPickCount, featPicksOf, featWithChoice } from '../../character/featBonuses'
-import { FEAT_CHOICE_KEY, FEAT_PICKS_BASE_KEY, FEAT_PICKS_KEY } from '../../character/grants'
+import { featAbilityOptions, featChoicesOf, featPickCount, featPicksOf, featSpellAbility, featWithChoice } from '../../character/featBonuses'
+import { FEAT_ABILITY_KEY, FEAT_CHOICE_KEY, FEAT_PICKS_BASE_KEY, FEAT_PICKS_KEY } from '../../character/grants'
 import { isFeatKey } from '../../character/vitals'
 import { ABILITY_LABELS, fightingStyles, toSkillKey } from './helpers'
 import { useSheet } from './SheetContext'
@@ -479,6 +479,9 @@ export function FeaturesTab() {
         const dragonInfo = dragonSlug ? DRACONIC_ANCESTRIES.find(d => d.slug === dragonSlug) : null
         const sizeChoices = raceSizeChoices(content.races.find(r => r.slug === char.raceSlug)?.size)
         const sizePick = raceSizePick(char)
+        // A race whose spells the player picks the ability of (INT, WIS or CHA)
+        const spellAbilityChoice = raceSpellAbilityChoice(race, char.subraceSlug, chosenRaceVariants(char.raceSlug, char.subraceSlug, picks))
+        const spellAbilityPick = raceSpellAbility('any', char)
         return (
           <div className="card order-2">
             <div className="flex flex-wrap items-center gap-2 mb-3">
@@ -497,6 +500,18 @@ export function FeaturesTab() {
                   {sizeChoices.map(sz => <option key={sz} value={sz}>{sz}</option>)}
                 </select>
               ) : race.size && <span className="text-xs bg-parchment-100 text-parchment-600 rounded px-2 py-0.5">{race.size}</span>}
+              {spellAbilityChoice && (
+                <select
+                  aria-label="Race spells' ability"
+                  title="Your race's spells are cast with the ability you choose"
+                  className={`text-xs rounded px-2 py-0.5 bg-parchment-100 text-parchment-600 border ${spellAbilityPick ? 'border-transparent' : 'border-amber-400'}`}
+                  value={spellAbilityPick ?? ''}
+                  onChange={e => patch({ featuresChosen: [...char.featuresChosen.filter(f => f.key !== RACE_SPELL_ABILITY_KEY), ...(e.target.value ? [{ key: RACE_SPELL_ABILITY_KEY, value: e.target.value }] : [])] })}
+                >
+                  {!spellAbilityPick && <option value="">Spells: choose ability</option>}
+                  {(['int', 'wis', 'cha'] as const).map(a => <option key={a} value={a}>Spells with {ABILITY_LABELS[a]}</option>)}
+                </select>
+              )}
               {race.speed > 0 && <span className="text-xs bg-parchment-100 text-parchment-600 rounded px-2 py-0.5">{race.speed}ft speed</span>}
               {race.extraSpeeds?.map(s => (
                 <span key={s.mode} className="text-xs bg-parchment-100 text-parchment-600 rounded px-2 py-0.5">{s.mode} {s.feet}ft</span>
@@ -1900,7 +1915,7 @@ export function FeaturesTab() {
                       type="button"
                       title="Remove feat"
                       className="ml-auto text-xs text-red-400 hover:text-red-600 transition-colors"
-                      onClick={() => { offerUndo(`Removed ${content.feats.find(f => f.slug === fc.value)?.name ?? 'the feat'}`); patch({ featuresChosen: char.featuresChosen.filter(f => f.key !== fc.key && f.key !== `${FEAT_CHOICE_KEY}${slug}` && f.key !== `${FEAT_PICKS_KEY}${slug}` && f.key !== `${FEAT_PICKS_BASE_KEY}${slug}` && f.key !== `feat-expertise-${slug}`) }) }}
+                      onClick={() => { offerUndo(`Removed ${content.feats.find(f => f.slug === fc.value)?.name ?? 'the feat'}`); patch({ featuresChosen: char.featuresChosen.filter(f => f.key !== fc.key && f.key !== `${FEAT_CHOICE_KEY}${slug}` && f.key !== `${FEAT_PICKS_KEY}${slug}` && f.key !== `${FEAT_PICKS_BASE_KEY}${slug}` && f.key !== `${FEAT_ABILITY_KEY}${slug}` && f.key !== `feat-expertise-${slug}`) }) }}
                     >Remove</button>
                   </div>
                   {featDef?.choice && (() => {
@@ -1920,6 +1935,24 @@ export function FeaturesTab() {
                           </label>
                         ) : <>{choice.label}: {option ? <strong>{option.name}</strong> : <em>not chosen (remove the feat and add it again to choose)</em>}</>}
                       </div>
+                    )
+                  })()}
+                  {/* The ability its spells are cast with, when the player decides it (Strixhaven Initiate; Fey
+                      Touched's is the one its +1 went to, which older saves don't record) */}
+                  {featDef && (featDef.spellAbilityChoice === 'any' || featDef.spellAbilityChoice === 'increased')
+                    && (featDef.grantedSpells?.length || featDef.grantedCantrips?.length || featDef.grantsSpells || featDef.choice?.options.some(o => o.grantsSpells || o.grantedSpells || o.grantedCantrips)) && (() => {
+                    const key = `${FEAT_ABILITY_KEY}${slug}`
+                    const current = featSpellAbility(featDef, char, content.feats)
+                    return (
+                      <label className={`mt-1 inline-flex items-center gap-2 rounded px-2 py-1 text-xs ${current ? 'text-parchment-600' : 'border border-amber-300 bg-amber-50 text-amber-700'}`}>
+                        Its spells are cast with
+                        <select className="input py-0.5 text-xs w-auto" value={current ?? ''}
+                          onChange={e => patch({ featuresChosen: [...char.featuresChosen.filter(f => f.key !== key), ...(e.target.value ? [{ key, value: e.target.value }] : [])] })}>
+                          {!current && <option value="">Choose…</option>}
+                          {featAbilityOptions(featDef).map(a => <option key={a} value={a}>{ABILITY_LABELS[a] ?? a.toUpperCase()}</option>)}
+                        </select>
+                        {featDef.spellAbilityChoice === 'increased' && <span className="text-parchment-500">(the score this feat raised)</span>}
+                      </label>
                     )
                   })()}
                   {/* Options picked on the card, as many as the feat allows (Rune Shaper's runes) */}

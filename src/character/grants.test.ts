@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { featUnmet } from '../components/FeatPicker'
-import { FEAT_CHOICE_KEY, FEAT_PICKS_KEY, featEntries, resolveFeatGrants, withFeatClassChoice } from './grants'
-import { featChoicesOf, featPickCount, featPicksOf, featResources, featWithChoice, sumFeatBonuses } from './featBonuses'
+import { FEAT_ABILITY_KEY, FEAT_CHOICE_KEY, FEAT_PICKS_KEY, featEntries, resolveFeatGrants, withFeatClassChoice } from './grants'
+import { featAbilityOptions, featChoicesOf, featPickCount, featPicksOf, featResources, featSpellAbility, featWithChoice, sumFeatBonuses } from './featBonuses'
 import { featSlugsOf } from './vitals'
 import { content, makeChar } from '../test/fixtures'
 
@@ -172,5 +172,29 @@ describe('feat keys', () => {
       { key: 'feat-expertise-skill-expert', value: ['perception'] },
       { key: 'feat-l1', value: 'alert' },
     ] })).toEqual(['skill-expert', 'alert'])
+  })
+})
+
+describe('what a feat’s spells are cast with', () => {
+  const chosen = (entries: Array<[string, string]>) => ({ featuresChosen: entries.map(([key, value]) => ({ key, value })) })
+  it('is read from its text: fixed, picked, the +1, another feat’s, or the class chosen', () => {
+    expect(feat('drow-high-magic').spellAbility).toBe('cha')
+    expect(feat('aberrant-dragonmark').spellAbility).toBe('con')
+    expect(feat('strixhaven-initiate').spellAbilityChoice).toBe('any')
+    expect(feat('fey-touched').spellAbilityChoice).toBe('increased')
+    expect(feat('adept-of-the-red-robes').spellAbilityChoice).toEqual({ sameAs: 'initiate-of-high-sorcery' })
+    expect(feat('magic-initiate').spellAbility).toBeUndefined()   // the class's
+    expect(feat('magic-initiate').spellAbilityChoice).toBeUndefined()
+    expect(feat('rune-shaper').spellAbilityChoice).toBeUndefined() // chosen with its own option
+    expect(featAbilityOptions(feat('fey-touched'))).toEqual(feat('fey-touched').abilityScoreIncrease!.from)
+  })
+  it('resolves for a character, and a +1 taken with Fey Touched is recorded as its ability', () => {
+    expect(featSpellAbility(feat('drow-high-magic'), chosen([]), data.feats)).toBe('cha')
+    expect(featSpellAbility(feat('strixhaven-initiate'), chosen([]), data.feats)).toBeUndefined()
+    expect(featSpellAbility(feat('strixhaven-initiate'), chosen([[`${FEAT_ABILITY_KEY}strixhaven-initiate`, 'wis']]), data.feats)).toBe('wis')
+    expect(featSpellAbility(feat('adept-of-the-red-robes'), chosen([[`${FEAT_ABILITY_KEY}initiate-of-high-sorcery`, 'int']]), data.feats)).toBe('int')
+    expect(featSpellAbility(feat('rune-shaper'), chosen([[`${FEAT_CHOICE_KEY}rune-shaper`, 'cha']]), data.feats)).toBe('cha')
+    expect(featEntries('feat-l1', feat('fey-touched'), '', 'wis')).toEqual([{ key: 'feat-l1', value: 'fey-touched' }, { key: `${FEAT_ABILITY_KEY}fey-touched`, value: 'wis' }])
+    expect(featEntries('feat-l1', feat('alert'), '', 'wis')).toEqual([{ key: 'feat-l1', value: 'alert' }])
   })
 })
