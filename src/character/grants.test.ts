@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { FEAT_CHOICE_KEY, featEntries, resolveFeatGrants, withFeatClassChoice } from './grants'
-import { featChoicesOf, featResources, featWithChoice, sumFeatBonuses } from './featBonuses'
+import { featUnmet } from '../components/FeatPicker'
+import { FEAT_CHOICE_KEY, FEAT_PICKS_KEY, featEntries, resolveFeatGrants, withFeatClassChoice } from './grants'
+import { featChoicesOf, featPickCount, featPicksOf, featResources, featWithChoice, sumFeatBonuses } from './featBonuses'
+import { featSlugsOf } from './vitals'
 import { content, makeChar } from '../test/fixtures'
 
 const data = content()
@@ -109,5 +111,66 @@ describe('feats from later books', () => {
     }
     const feats = new Set(data.feats.map(f => f.slug))
     for (const bg of data.backgrounds) for (const s of bg.grantsFeat?.slugs ?? []) expect(feats, `${bg.slug}: ${s}`).toContain(s)
+  })
+})
+
+describe('feat prerequisites the pickers enforce', () => {
+  const feat = (slug: string) => data.feats.find(f => f.slug === slug)!
+  it('a feat needing 4th level or another feat can’t be taken without them (BGG p.53, PS p.36)', () => {
+    expect(featUnmet(feat('ember-of-the-fire-giant'), 1, [])).toBe('Needs character level 4')
+    expect(featUnmet(feat('ember-of-the-fire-giant'), 4, [])).toBe('Needs the Strike of the Giants feat')
+    expect(featUnmet(feat('ember-of-the-fire-giant'), 4, ['Strike of the Giants'])).toBeNull()
+    expect(featUnmet(feat('knight-of-the-rose'), 8, ['Squire of Solamnia'])).toBeNull()
+    expect(featUnmet(feat('cartomancer'), 3, [])).toBe('Needs character level 4')
+  })
+  it('a race or an ability score of 13 is checked once it is known (XGtE p.73–75, PHB p.165)', () => {
+    const race = (slug: string, subraceSlug?: string, subraceName?: string, size = 'Medium') => ({ race: { slug, name: slug, size, subraceSlug, subraceName } })
+    expect(featUnmet(feat('elven-accuracy'), 4, [], race('half-elf'))).toBeNull()
+    expect(featUnmet(feat('elven-accuracy'), 4, [], race('human'))).toMatch(/Elf or Half-Elf/)
+    expect(featUnmet(feat('drow-high-magic'), 4, [], race('elf', 'dark-elf', 'Dark Elf (Drow)'))).toBeNull()
+    expect(featUnmet(feat('drow-high-magic'), 4, [], race('elf', 'high-elf', 'High Elf'))).not.toBeNull()
+    expect(featUnmet(feat('drow-high-magic'), 4, [], race('half-elf'))).not.toBeNull()
+    expect(featUnmet(feat('squat-nimbleness'), 4, [], race('goblin', undefined, undefined, 'Small'))).toBeNull()
+    expect(featUnmet(feat('prodigy'), 4, [], race('human'))).toBeNull()
+    expect(featUnmet(feat('grappler'), 4, [], { scores: { str: 12 } })).toBe('Needs Strength 13 or higher')
+    expect(featUnmet(feat('grappler'), 4, [], { scores: { str: 13 } })).toBeNull()
+    expect(featUnmet(feat('grappler'), 4, [])).toBeNull()   // scores not known yet (the Creator's race feat)
+  })
+  it('other prerequisites are shown but not enforced', () => {
+    expect(featUnmet(feat('elven-accuracy'), 1, [])).toBeNull()
+    expect(featUnmet(feat('rune-shaper'), 1, [])).toBeNull()
+    expect(featUnmet(feat('alert'), 1, [])).toBeNull()
+    expect(featUnmet(feat('heavy-armor-master'), 4, [], { scores: { str: 8 } })).toBeNull()   // a proficiency
+  })
+})
+
+describe('Rune Shaper (Bigby Presents: Glory of the Giants)', () => {
+  it('knows runes equal to half the proficiency bonus, each a 1st-level spell once a long rest', () => {
+    const rs = feat('rune-shaper')
+    expect([1, 9, 17].map(level => featPickCount(rs, makeChar([{ classSlug: 'wizard', level }])))).toEqual([1, 2, 3])
+    expect(rs.picks!.options).toHaveLength(13)
+    for (const o of rs.picks!.options) {
+      for (const sp of o.grantedSpells ?? []) expect(data.spells.find(x => x.slug === sp.slug && x.level === 1), sp.slug).toBeTruthy()
+    }
+    const picks = featPicksOf({ featuresChosen: [{ key: `${FEAT_PICKS_KEY}rune-shaper`, value: ['cloud', 'storm'] }] })
+    expect(picks).toEqual({ 'rune-shaper': ['cloud', 'storm'] })
+    expect(featWithChoice(rs, {}, picks).grantedSpells!.map(s => [s.slug, s.usesPerLongRest]))
+      .toEqual([['comprehend-languages', 1], ['fog-cloud', 1], ['thunderwave', 1]])
+    expect(sumFeatBonuses(['rune-shaper'], data.feats, {}, { 'rune-shaper': ['frost'] }).grantedSpells.map(s => s.slug)).toContain('armor-of-agathys')
+  })
+  it('its spells are cast with the ability chosen with it', () => {
+    expect(feat('rune-shaper').choice!.options.map(o => o.spellAbility)).toEqual(['int', 'wis', 'cha'])
+    expect(featWithChoice(feat('rune-shaper'), { 'rune-shaper': 'wis' }).spellAbility).toBe('wis')
+    expect(feat('rune-shaper').spellAbility).toBeUndefined()
+  })
+})
+
+describe('feat keys', () => {
+  it("a feat's expertise pick (feat-expertise-…) isn't a feat", () => {
+    expect(featSlugsOf({ featuresChosen: [
+      { key: 'feat-rogue-1700000000000', value: 'skill-expert' },
+      { key: 'feat-expertise-skill-expert', value: ['perception'] },
+      { key: 'feat-l1', value: 'alert' },
+    ] })).toEqual(['skill-expert', 'alert'])
   })
 })

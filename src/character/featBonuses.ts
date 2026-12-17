@@ -1,7 +1,7 @@
 import type { FeatDef, FeatSpell } from '../content/loaders'
 import type { Character } from './model'
 import { profBonus, type ClassResource } from './derive'
-import { FEAT_CHOICE_KEY, withFeatClassChoice } from './grants'
+import { FEAT_CHOICE_KEY, FEAT_PICKS_KEY, withFeatClassChoice } from './grants'
 
 export interface FeatBonuses {
   initiativeBonus: number
@@ -31,9 +31,32 @@ export function featChoicesOf(char: Pick<Character, 'featuresChosen'>): Record<s
   return out
 }
 
-/** A feat as it applies to this character: with the option they picked, if it has one */
-export function featWithChoice(feat: FeatDef, choices: Record<string, string>): FeatDef {
-  return feat.choice && choices[feat.slug] ? withFeatClassChoice(feat, choices[feat.slug]) : feat
+/** The options picked for each feat with `picks` (feat slug → option keys) */
+export function featPicksOf(char: Pick<Character, 'featuresChosen'>): Record<string, string[]> {
+  const out: Record<string, string[]> = {}
+  for (const f of char.featuresChosen) {
+    if (f.key.startsWith(FEAT_PICKS_KEY)) out[f.key.slice(FEAT_PICKS_KEY.length)] = Array.isArray(f.value) ? f.value : [f.value]
+  }
+  return out
+}
+
+/** How many options a feat's `picks` allows at this character's level */
+export function featPickCount(feat: FeatDef, char: Character): number {
+  const count = feat.picks?.count ?? 0
+  return count === 'half-pb' ? Math.floor(profBonus(char) / 2) : count
+}
+
+/** A feat as it applies to this character: with the option they picked, if it has one, and the
+ *  spells of the options picked from its `picks` */
+export function featWithChoice(feat: FeatDef, choices: Record<string, string>, picks: Record<string, string[]> = {}): FeatDef {
+  const chosen = feat.choice && choices[feat.slug] ? withFeatClassChoice(feat, choices[feat.slug]) : feat
+  const picked = feat.picks?.options.filter(o => picks[feat.slug]?.includes(o.key)) ?? []
+  if (!picked.length) return chosen
+  return {
+    ...chosen,
+    grantedCantrips: [...(chosen.grantedCantrips ?? []), ...picked.flatMap(o => o.grantedCantrips ?? [])],
+    grantedSpells: [...(chosen.grantedSpells ?? []), ...picked.flatMap(o => o.grantedSpells ?? [])],
+  }
 }
 
 /** The limited uses a character's feats give, tracked like class resources (classSlug `feat`) */
@@ -52,7 +75,7 @@ export function featResources(char: Character, featSlugs: string[], feats: FeatD
   return out
 }
 
-export function sumFeatBonuses(featSlugs: string[], feats: FeatDef[], choices: Record<string, string> = {}): FeatBonuses {
+export function sumFeatBonuses(featSlugs: string[], feats: FeatDef[], choices: Record<string, string> = {}, picks: Record<string, string[]> = {}): FeatBonuses {
   const out: FeatBonuses = {
     initiativeBonus: 0, speedBonus: 0, passivePerceptionBonus: 0,
     passiveInvestigationBonus: 0, hpBonusPerLevel: 0, naturalArmorBase: 0,
@@ -66,7 +89,7 @@ export function sumFeatBonuses(featSlugs: string[], feats: FeatDef[], choices: R
   for (const slug of featSlugs) {
     const def = bySlug.get(slug)
     if (!def) continue
-    const f = featWithChoice(def, choices)
+    const f = featWithChoice(def, choices, picks)
     out.initiativeBonus += f.initiativeBonus ?? 0
     out.speedBonus += f.speedBonus ?? 0
     out.passivePerceptionBonus += f.passivePerceptionBonus ?? 0

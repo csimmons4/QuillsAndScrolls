@@ -302,6 +302,16 @@
     transition: background-color 0.25s ease, border-color 0.25s ease;
   }
 
+  /* A list that scrolls inside a card: a soft shadow at an edge says more is hidden there
+     (covers in the card's colour scroll with the content and hide the shadow at either end) */
+  .scroll-hint {
+    background:
+      linear-gradient(rgb(var(--p-50)) 30%, rgb(var(--p-50) / 0)) center top / 100% 2rem no-repeat local,
+      linear-gradient(rgb(var(--p-50) / 0), rgb(var(--p-50)) 70%) center bottom / 100% 2rem no-repeat local,
+      radial-gradient(farthest-side at 50% 0, rgb(var(--p-900) / 0.18), transparent) center top / 100% 0.6rem no-repeat scroll,
+      radial-gradient(farthest-side at 50% 100%, rgb(var(--p-900) / 0.18), transparent) center bottom / 100% 0.6rem no-repeat scroll;
+  }
+
   /* The tick on a chosen card (the Creator's race, class, background…): the checkboxes' quill
      stroke in an accent circle. Size it with w-/h- classes */
   .pick-tick {

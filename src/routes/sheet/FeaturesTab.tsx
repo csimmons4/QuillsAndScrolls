@@ -3,10 +3,11 @@ import { abilityModFor, profBonus, spellSaveDC, spellAttackBonus, monkSpeedBonus
 import { CLASS_OPTIONS, OPTIONAL_CLASS_FEATURES, OPTIONAL_FEATURES_KEY, optionalFeaturesTaken, type OptionalClassFeature, ELDRITCH_INVOCATIONS, METAMAGIC_OPTIONS, ARTIFICER_INFUSIONS, findInfusion, RUNE_KNIGHT_RUNES, HUNTER_CHOICES, TOTEM_ANIMALS, STORM_AURA_OPTIONS, FOUR_ELEMENTS_DISCIPLINES, BATTLE_MASTER_MANEUVERS } from '../../data/classData'
 import { asiLevelsForClass } from '../../character/levelUp'
 import { DRACONIC_ANCESTRIES, RACE_OPTIONS, languageChoicePlaceholder } from '../../data/raceData'
-import { RACE_VARIANT_KEY, fizbanBreath, raceVariantGroups, raceVariantPicks } from '../../character/race'
+import { RACE_SIZE_KEY, RACE_VARIANT_KEY, chosenIncreasesText, fizbanBreath, raceSizeChoices, raceSizePick, raceVariantGroups, raceVariantPicks } from '../../character/race'
 import { backgroundVariantPick, characterBackground } from '../../character/background'
-import { featChoicesOf, featWithChoice } from '../../character/featBonuses'
-import { FEAT_CHOICE_KEY } from '../../character/grants'
+import { featChoicesOf, featPickCount, featPicksOf, featWithChoice } from '../../character/featBonuses'
+import { FEAT_CHOICE_KEY, FEAT_PICKS_BASE_KEY, FEAT_PICKS_KEY } from '../../character/grants'
+import { isFeatKey } from '../../character/vitals'
 import { ABILITY_LABELS, fightingStyles, toSkillKey } from './helpers'
 import { useSheet } from './SheetContext'
 
@@ -276,7 +277,7 @@ export function FeaturesTab() {
           const featEntriesAlt = char.featuresChosen
             .filter(fc => {
               if (typeof fc.key !== 'string') return false
-              if (!fc.key.startsWith('feat-')) return false
+              if (!isFeatKey(fc.key)) return false
               // Exclude keys already captured above
               return !fc.key.startsWith(`feat-${cc.classSlug}-`) && fc.key.includes(cc.classSlug)
             })
@@ -417,7 +418,7 @@ export function FeaturesTab() {
                                 )}
                                 {/* ASI or Feat */}
                                 {row.asiOrFeat?.kind === 'feat' && (
-                                  <span className="text-xs font-semibold bg-amber-200 text-amber-800 rounded px-1.5 py-0.5" title={`Feat: ${row.asiOrFeat.slug}`}>
+                                  <span className="text-xs font-semibold bg-amber-200 text-amber-800 rounded px-1.5 py-0.5">
                                     Feat: {row.asiOrFeat.name}
                                   </span>
                                 )}
@@ -476,12 +477,26 @@ export function FeaturesTab() {
         const dragonChoice = char.featuresChosen.find(fc => fc.key === 'dragonborn-ancestry')
         const dragonSlug = typeof dragonChoice?.value === 'string' ? dragonChoice.value : null
         const dragonInfo = dragonSlug ? DRACONIC_ANCESTRIES.find(d => d.slug === dragonSlug) : null
+        const sizeChoices = raceSizeChoices(content.races.find(r => r.slug === char.raceSlug)?.size)
+        const sizePick = raceSizePick(char)
         return (
           <div className="card order-2">
             <div className="flex flex-wrap items-center gap-2 mb-3">
               <h2 className="section-header mb-0">{race.name} Traits</h2>
               {featSubraceOpts && <span className="text-sm text-parchment-500 font-medium">— {featSubraceOpts.name}</span>}
-              {race.size && <span className="text-xs bg-parchment-100 text-parchment-600 rounded px-2 py-0.5">{race.size}</span>}
+              {sizeChoices.length > 0 ? (
+                // Small or Medium as the player chose (older characters pick here)
+                <select
+                  aria-label="Size"
+                  title="Your race lets you choose your size"
+                  className={`text-xs rounded px-2 py-0.5 bg-parchment-100 text-parchment-600 border ${sizePick ? 'border-transparent' : 'border-amber-400'}`}
+                  value={sizePick ?? ''}
+                  onChange={e => patch({ featuresChosen: [...char.featuresChosen.filter(f => f.key !== RACE_SIZE_KEY), ...(e.target.value ? [{ key: RACE_SIZE_KEY, value: e.target.value }] : [])] })}
+                >
+                  {!sizePick && <option value="">Size: choose</option>}
+                  {sizeChoices.map(sz => <option key={sz} value={sz}>{sz}</option>)}
+                </select>
+              ) : race.size && <span className="text-xs bg-parchment-100 text-parchment-600 rounded px-2 py-0.5">{race.size}</span>}
               {race.speed > 0 && <span className="text-xs bg-parchment-100 text-parchment-600 rounded px-2 py-0.5">{race.speed}ft speed</span>}
               {race.extraSpeeds?.map(s => (
                 <span key={s.mode} className="text-xs bg-parchment-100 text-parchment-600 rounded px-2 py-0.5">{s.mode} {s.feet}ft</span>
@@ -500,7 +515,7 @@ export function FeaturesTab() {
                 ))}
                 {race.chooseAbilityBonuses ? (
                   <span className="text-xs bg-green-100 text-green-700 border border-green-300 rounded px-2 py-0.5">
-                    +1 to {race.chooseAbilityBonuses} ability score{race.chooseAbilityBonuses !== 1 ? 's' : ''} of choice
+                    {chosenIncreasesText(race)}
                   </span>
                 ) : null}
               </div>
@@ -836,6 +851,63 @@ export function FeaturesTab() {
                   </>
                 )
               })()
+            ) : f.name === 'Steel Defender' && cc.classSlug === 'artificer' ? (
+              (() => {
+                // The Battle Smith's construct (TCoE p.18): one at a time, rebuilt with a long rest or a slot
+                const lvl = cc.level
+                const pb = profBonus(char)
+                const intMod = abilityModFor(effectiveChar, 'int')
+                const atk = spellAttackBonus(effectiveChar, 'artificer', content) + itemBonuses.spellAttackBonus
+                const improved = lvl >= 15
+                const maxHp = 2 + intMod + 5 * lvl
+                const active = char.summons.find(s => s.templateKey === 'steel-defender')
+                const summon = () => {
+                  const defender: Summon = {
+                    id: Math.random().toString(36).slice(2, 10),
+                    name: 'Steel Defender',
+                    templateKey: 'steel-defender',
+                    hp: { current: maxHp, max: maxHp },
+                    ac: improved ? 17 : 15, speed: 40,
+                    abilityScores: { str: 14, dex: 12, con: 14, int: 4, wis: 10, cha: 6 },
+                    saveProficiencies: ['dex', 'con'],
+                    immunities: ['poison', 'charmed', 'exhaustion', 'poisoned'],
+                    resistances: [],
+                    attacks: [
+                      { name: 'Force-Empowered Rend', toHit: atk, damage: `1d8+${pb}`, damageType: 'force', range: '5 ft', notes: 'Melee weapon attack, one target it can see' },
+                    ],
+                    abilities: [
+                      { name: 'Repair (3/day)', description: `Restores 2d8+${pb} hit points to itself or to one construct or object within 5 ft.` },
+                      { name: 'Deflect Attack', description: `Reaction: a creature it can see within 5 ft has disadvantage on an attack roll against a creature other than the defender.${improved ? ` That creature then takes 1d4+${intMod} force damage.` : ''}` },
+                      { name: 'Vigilant', description: "Can't be surprised." },
+                      { name: 'In combat', description: 'Shares your initiative, acting right after you. It only Dodges unless you use a bonus action to command it (any action, or one in its stat block).' },
+                    ],
+                    notes: `Artificer level ${lvl}. Medium construct. Proficient in Athletics (+${2 + pb}) and Perception (+${pb * 2}); darkvision 60 ft. Rebuilt after a long rest, or with an action and a spell slot of 1st level or higher within 1 hour of its destruction.`,
+                  }
+                  patch({ summons: [...char.summons.filter(s => s.templateKey !== 'steel-defender'), defender] })
+                  setTab('summons')
+                }
+                return (
+                  <>
+                    {f.description && featureText(featureAnchor(cc.classSlug, f), f.description, 'mb-3')}
+                    {active && (
+                      <div className="flex items-center gap-3 p-3 rounded border border-indigo-200 bg-indigo-50 mb-3">
+                        <span className="flex-1 text-xs text-indigo-700">{active.name} — {active.hp.current}/{active.hp.max} HP</span>
+                        <button type="button" onClick={() => setTab('summons')}
+                          className="shrink-0 text-xs bg-indigo-600 text-white rounded px-3 py-1.5 hover:bg-indigo-700 font-semibold transition-colors">
+                          View in Summons →
+                        </button>
+                      </div>
+                    )}
+                    <button type="button" onClick={summon}
+                      className="w-full p-2.5 rounded border text-left transition-colors border-slate-200 hover:border-slate-400 bg-slate-50 hover:bg-slate-100 mb-3">
+                      <div className="text-xs font-bold text-slate-700">{active ? 'Rebuild the Steel Defender' : 'Build the Steel Defender'}</div>
+                      <div className="text-[10px] text-parchment-500 mt-0.5 leading-tight">
+                        HP {maxHp} · AC {improved ? 17 : 15} · Speed 40 ft · Force-Empowered Rend {atk >= 0 ? `+${atk}` : atk}, 1d8+{pb} force
+                      </div>
+                    </button>
+                  </>
+                )
+              })()
             ) : f.name === 'Wildfire Spirit' ? (
               (() => {
                 const druidLevel = cc.level
@@ -980,7 +1052,7 @@ export function FeaturesTab() {
           ...optionals.filter(isTaken).map(o => ({ f: o as { level: number; name: string; description?: string }, sub: false, opt: o as OptionalClassFeature | undefined })),
         ].sort((x, y) => x.f.level - y.f.level || Number(x.sub) - Number(y.sub))
         const inUse = (f: { level: number; name: string }) =>
-          resourcesAt(featureAnchor(cc.classSlug, f)).length > 0 || ['Eldritch Cannon', 'Wildfire Spirit', 'Drake Companion', 'Primal Companion'].includes(f.name)
+          resourcesAt(featureAnchor(cc.classSlug, f)).length > 0 || ['Eldritch Cannon', 'Steel Defender', 'Wildfire Spirit', 'Drake Companion', 'Primal Companion'].includes(f.name)
         const pinned = featureList.filter(x => inUse(x.f))
         const others = featureList.filter(x => !inUse(x.f))
         const renderFeature = (x: (typeof featureList)[number]) => {
@@ -1769,9 +1841,7 @@ export function FeaturesTab() {
 
       {/* Feats */}
       {(() => {
-        const featChoices = char.featuresChosen.filter(fc =>
-          fc.key === 'feat-l1' || fc.key.startsWith('feat-')
-        )
+        const featChoices = char.featuresChosen.filter(fc => isFeatKey(fc.key))
         const options = featChoicesOf(char)
         return (
           <div id="feats-card" className="card order-4 scroll-mt-16">
@@ -1790,7 +1860,7 @@ export function FeaturesTab() {
               const slug = typeof fc.value === 'string' ? fc.value : fc.value[0]
               const featDef = content.feats.find(f => f.slug === slug)
               // With the option picked (Scion of the Outer Planes' plane): its spells, resistance and uses
-              const effect = featDef && featWithChoice(featDef, options)
+              const effect = featDef && featWithChoice(featDef, options, featPicksOf(char))
               const option = featDef?.choice?.options.find(o => o.key === options[slug])
               const sourceLabel = fc.key === 'feat-l1'
                 ? 'Level 1'
@@ -1830,14 +1900,70 @@ export function FeaturesTab() {
                       type="button"
                       title="Remove feat"
                       className="ml-auto text-xs text-red-400 hover:text-red-600 transition-colors"
-                      onClick={() => { offerUndo(`Removed ${content.feats.find(f => f.slug === fc.value)?.name ?? 'the feat'}`); patch({ featuresChosen: char.featuresChosen.filter(f => f.key !== fc.key && f.key !== `${FEAT_CHOICE_KEY}${slug}`) }) }}
+                      onClick={() => { offerUndo(`Removed ${content.feats.find(f => f.slug === fc.value)?.name ?? 'the feat'}`); patch({ featuresChosen: char.featuresChosen.filter(f => f.key !== fc.key && f.key !== `${FEAT_CHOICE_KEY}${slug}` && f.key !== `${FEAT_PICKS_KEY}${slug}` && f.key !== `${FEAT_PICKS_BASE_KEY}${slug}` && f.key !== `feat-expertise-${slug}`) }) }}
                     >Remove</button>
                   </div>
-                  {featDef?.choice && (
-                    <div className="mt-1 text-xs text-parchment-600">
-                      {featDef.choice.label}: {option ? <strong>{option.name}</strong> : <em>not chosen (remove the feat and add it again to choose)</em>}
-                    </div>
-                  )}
+                  {featDef?.choice && (() => {
+                    const choice = featDef.choice
+                    // An option that brings spells to pick (Strixhaven's college) is chosen by taking the feat again
+                    const pickHere = !option && !choice.options.some(o => o.grantsSpells)
+                    return (
+                      <div className="mt-1 text-xs text-parchment-600">
+                        {pickHere ? (
+                          <label className="inline-flex items-center gap-2 rounded border border-amber-300 bg-amber-50 px-2 py-1 text-amber-700">
+                            {choice.label}:
+                            <select className="input py-0.5 text-xs w-auto" value=""
+                              onChange={e => e.target.value && patch({ featuresChosen: [...char.featuresChosen, { key: `${FEAT_CHOICE_KEY}${slug}`, value: e.target.value }] })}>
+                              <option value="">Choose…</option>
+                              {choice.options.map(o => <option key={o.key} value={o.key}>{o.name}</option>)}
+                            </select>
+                          </label>
+                        ) : <>{choice.label}: {option ? <strong>{option.name}</strong> : <em>not chosen (remove the feat and add it again to choose)</em>}</>}
+                      </div>
+                    )
+                  })()}
+                  {/* Options picked on the card, as many as the feat allows (Rune Shaper's runes) */}
+                  {featDef?.picks && (() => {
+                    const picks = featDef.picks
+                    const key = `${FEAT_PICKS_KEY}${slug}`
+                    const chosen = featPicksOf(char)[slug] ?? []
+                    const max = featPickCount(featDef, char)
+                    // Each time you gain a level you can replace one: the picks this level started with
+                    // are kept as [level, ...picks], so only one of them can be dropped until the next
+                    const baseKey = `${FEAT_PICKS_BASE_KEY}${slug}`
+                    const stored = char.featuresChosen.find(f => f.key === baseKey)?.value
+                    const baseline = Array.isArray(stored) && Number(stored[0]) === level ? stored.slice(1) : chosen
+                    const replaced = baseline.filter(k => !chosen.includes(k)).length
+                    const setPicks = (next: string[]) => patch({ featuresChosen: [
+                      ...char.featuresChosen.filter(f => f.key !== key && f.key !== baseKey),
+                      ...(next.length ? [{ key, value: next }] : []),
+                      { key: baseKey, value: [String(level), ...baseline] },
+                    ] })
+                    return (
+                      <div className={`mt-2 p-2 rounded border ${chosen.length < max ? 'border-amber-200 bg-amber-50' : 'border-parchment-200'}`}>
+                        <p className={`text-xs mb-1.5 ${chosen.length < max ? 'text-amber-700' : 'text-parchment-600'}`}>
+                          {picks.label}: {chosen.length} of {max}{chosen.length < max ? `, choose ${max - chosen.length} more` : ''}
+                          {replaced > 0 && ' · one replaced this level'}
+                        </p>
+                        <div className="flex flex-wrap gap-1">
+                          {picks.options.map(o => {
+                            const on = chosen.includes(o.key)
+                            const full = !on && chosen.length >= max
+                            const kept = on && baseline.includes(o.key) && replaced > 0
+                            return (
+                              <button key={o.key} type="button" aria-pressed={on} disabled={full || kept}
+                                title={full ? `You know ${max}; drop one to choose another` : kept ? 'You can replace one each time you gain a level' : undefined}
+                                onClick={() => setPicks(on ? chosen.filter(k => k !== o.key) : [...chosen, o.key])}
+                                className={`text-xs rounded px-2 py-0.5 border transition-colors ${on ? 'bg-indigo-100 border-indigo-300 text-indigo-700 font-semibold' : 'border-parchment-300 text-parchment-700 hover:bg-parchment-100 disabled:opacity-40 disabled:hover:bg-transparent'}`}
+                              >
+                                {on ? '✓ ' : ''}{o.name}{o.summary && <span className="font-normal text-parchment-500"> · {o.summary}</span>}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    )
+                  })()}
                   {featDef && featureTrackers(`feat-card-${slug}`, featDef.name)}
 
                   {/* Passive stat badges */}

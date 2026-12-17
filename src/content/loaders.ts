@@ -16,6 +16,7 @@ const SourceSchema = z.object({
   site: z.string(),
   license: z.string(),
   url: z.string(),
+  book: z.string().optional(),   // "Player's Handbook", "Xanathar's Guide to Everything"
 })
 
 const ABILITY_VALUES = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const
@@ -144,6 +145,7 @@ const FeatOptionSchema = z.object({
   resistances: z.array(z.string()).optional(),
   notes: z.array(z.string()).optional(),
   uses: z.array(FeatUseSchema).optional(),
+  spellAbility: z.enum(ABILITY_VALUES).optional(),   // the ability the feat's spells are cast with (Rune Shaper's)
 })
 export type FeatOption = z.infer<typeof FeatOptionSchema>
 
@@ -175,6 +177,12 @@ export const FeatSchema = z.object({
   repeatable: z.boolean().optional(),
   /** An option the player picks when taking the feat; saved as featuresChosen `featchoice-<slug>` */
   choice: z.object({ label: z.string(), options: z.array(FeatOptionSchema) }).optional(),
+  /** Several options picked on the feat's card, as many as `count` (`half-pb`: half the proficiency
+   *  bonus, rounded down): Rune Shaper's runes. Saved as featuresChosen `featpicks-<slug>` */
+  picks: z.object({ label: z.string(), count: z.union([z.number(), z.literal('half-pb')]), options: z.array(FeatOptionSchema) }).optional(),
+  /** The ability the feat's own spells are cast with (their save DC and attack on the Spells tab); a
+   *  `choice` option can set it (Rune Shaper: INT, WIS or CHA) */
+  spellAbility: z.enum(ABILITY_VALUES).optional(),
   uses: z.array(FeatUseSchema).optional(),
 
   // Passive bonuses (migrated from src/data/featEffects.ts → FeatEffect)
@@ -209,6 +217,7 @@ export const WeaponStatsSchema = z.object({
   versatile: z.string().optional(),
   twoHanded: z.boolean().optional(),
   light: z.boolean().optional(),
+  heavy: z.boolean().optional(),   // a Small creature attacks with it at disadvantage
   label: z.string().optional(),
   weight: z.number().optional(),
 })
@@ -224,12 +233,18 @@ export const ArmorStatsSchema = z.object({
 })
 export type ArmorStats = z.infer<typeof ArmorStatsSchema>
 
+/** Extra damage a magic weapon deals on a hit: `type` left out is the weapon's own; `when` is the condition, kept short */
+const ExtraDamageSchema = z.array(z.object({ dice: z.string(), type: z.string().optional(), when: z.string().optional() }))
+export type ExtraDamage = z.infer<typeof ExtraDamageSchema>[number]
+
 export const ItemSchema = z.object({
   slug: z.string(),
   name: z.string(),
   type: z.string().default(''),
+  typeDetail: z.string().optional(),            // "any sword", "light, medium, or heavy", "tattoo"
   rarity: z.string().default(''),
   attunement: z.boolean().default(false),
+  attunementNote: z.string().optional(),        // "by a wizard", "by a creature of non-evil alignment"
   description: z.string().default(''),
   weight: z.number().optional(),
   cost: z.string().optional(),
@@ -238,6 +253,20 @@ export const ItemSchema = z.object({
   // Enrichment fields (overlay-supplied)
   weaponStats: WeaponStatsSchema.optional(),
   armorStats: ArmorStatsSchema.optional(),
+  /** A magic weapon's extra damage on a hit (Flame Tongue: 2d6 fire while ablaze) */
+  extraDamage: ExtraDamageSchema.optional(),
+  /** A magic weapon's bonus to attack and damage rolls (Holy Avenger's +3): read from its page by
+   *  mergeItems ("You gain a +3 bonus to attack and damage rolls…") unless the overlay sets it */
+  weaponBonus: z.number().optional(),
+  /** What a weapon that needs attunement still does without it (Hazirawn: +1 and 1d6 necrotic) */
+  unattuned: z.object({ weaponBonus: z.number().optional(), extraDamage: ExtraDamageSchema.optional() }).optional(),
+  /** A weapon that grows (a vestige's Dormant / Awakened / Exalted, Dragon's Wrath's Slumbering to
+   *  Ascendant) or counts something (Rakdos Riteknife's souls). The player sets which on the item
+   *  card (EquipmentItem `state`, the first until then); it replaces the weapon's bonus and extra damage. */
+  states: z.object({
+    label: z.string(),
+    options: z.array(z.object({ key: z.string(), name: z.string(), weaponBonus: z.number().optional(), extraDamage: ExtraDamageSchema.optional() })),
+  }).optional(),
 
   // Passive effect fields — applied when the item is equipped
   acBonus: z.number().optional(),               // flat AC bonus (stacks with armor)

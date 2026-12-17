@@ -1,6 +1,11 @@
 {
-  "scrapedAt": "2026-12-15T04:45:19.614Z",
+  "scrapedAt": "2026-12-16T04:07:51.301Z",
   "counts": {
-    "backgrounds": 88
+    "spells": 524,
+    "items": 828,
+    "races": 63,
+    "classes": 13,
+    "backgrounds": 88,
+    "feats": 105
   }
 }

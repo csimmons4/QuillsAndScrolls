@@ -1,9 +1,10 @@
-import { useState, useEffect, useRef } from 'react'
+import { Fragment, useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { listCharactersFromDisk, saveCharacterToDisk, takeSnapshot } from '../storage/charApi'
 import { useContent } from '../content/ContentProvider'
 import { applyLevelUp, LevelUpChoices, asiLevelsForClass, shiftBaselines } from '../character/levelUp'
 import { totalLevel, profBonus, hpMax } from '../character/derive'
+import { featSlugsOf } from '../character/vitals'
 import { characterRace, originExpandedSpells } from '../character/race'
 import { sumFeatBonuses } from '../character/featBonuses'
 import { MUSICAL_INSTRUMENTS } from '../character/proficiencies'
@@ -624,7 +625,7 @@ export default function LevelUp() {
 
     // Current HP goes up by as much as the maximum did (hit die, CON, Tough, Hill Dwarf, …)
     const fullMaxHp = (c: Character) => {
-      const featSlugs = c.featuresChosen.filter(f => f.key.startsWith('feat-') && typeof f.value === 'string').map(f => f.value as string)
+      const featSlugs = featSlugsOf(c)
       return hpMax(c, content) + sumFeatBonuses(featSlugs, content.feats).hpBonusPerLevel * totalLevel(c)
     }
     const hpGain = Math.max(0, fullMaxHp(updated) - fullMaxHp(char))
@@ -804,10 +805,24 @@ export default function LevelUp() {
               value={hpRoll === null ? null : Math.min(hitDie, hpRoll)} onValue={setHpRoll} />
           </div>
         )}
-        <p className="text-sm text-parchment-600 mt-3">
-          HP gained: <strong>{effectiveHpRoll}</strong> + CON modifier ({char.abilityScores.con >= 10 ? '+' : ''}{Math.floor((char.abilityScores.con - 10) / 2)})
-          = <strong>{Math.max(1, effectiveHpRoll + Math.floor((char.abilityScores.con - 10) / 2))}</strong>
-        </p>
+        {(() => {
+          // What else every level adds: Tough, Dwarven Toughness, Draconic Resilience
+          const race = content.races.find(r => r.slug === char.raceSlug)
+          const sub = race?.subraces?.find(x => x.slug === char.subraceSlug)
+          const extras = [
+            ...featSlugsOf(char).map(sl => content.feats.find(f => f.slug === sl)).flatMap(f => f?.hpBonusPerLevel ? [{ name: f.name, n: f.hpBonusPerLevel }] : []),
+            ...[race, sub].flatMap(r => r?.hpBonusPerLevel ? [{ name: r.name, n: r.hpBonusPerLevel }] : []),
+            ...(selectedClass === 'sorcerer' && currentEntry?.subclassSlug === 'draconic' ? [{ name: 'Draconic Resilience', n: 1 }] : []),
+          ]
+          const conMod = Math.floor((char.abilityScores.con - 10) / 2)
+          return (
+            <p className="text-sm text-parchment-600 mt-3">
+              HP gained: <strong>{effectiveHpRoll}</strong> + CON modifier ({conMod >= 0 ? '+' : ''}{conMod})
+              {extras.map(x => <Fragment key={x.name}> + {x.name} (+{x.n})</Fragment>)}
+              {' '}= <strong>{Math.max(1, effectiveHpRoll + conMod) + extras.reduce((t, x) => t + x.n, 0)}</strong>
+            </p>
+          )
+        })()}
       </div>
 
       {/* New class features */}
@@ -937,6 +952,13 @@ export default function LevelUp() {
             <>
               <FeatPicker
                 feats={content.feats}
+                level={newTotalLevel}
+                ownedFeatNames={featSlugsOf(char).map(sl => content.feats.find(f => f.slug === sl)?.name ?? sl)}
+                check={(() => {
+                  const race = characterRace(content.races, char)
+                  const sub = race?.subraces?.find(x => x.slug === char.subraceSlug)
+                  return { race: race && { slug: race.slug, name: race.name, size: race.size, subraceSlug: char.subraceSlug, subraceName: sub?.name }, scores: char.abilityScores }
+                })()}
                 value={featSlug}
                 onChange={slug => {
                   setFeatSlug(slug)
@@ -975,7 +997,7 @@ export default function LevelUp() {
           <p className="text-sm text-parchment-500 mb-3">
             Choose {cantripsToGain} new cantrip{cantripsToGain !== 1 ? 's' : ''} to learn. ({newCantrips.length}/{cantripsToGain} chosen)
           </p>
-          <div className="grid grid-cols-2 gap-1 max-h-60 overflow-y-auto">
+          <div className="grid grid-cols-2 gap-1 max-h-60 overflow-y-auto scroll-hint">
             {content.spells
               .filter(s => s.level === 0 && ((s.classLists ?? []).includes(progression?.spellList ?? selectedClass) || originSpells.has(s.slug)))
               .filter(s => !char.spells.find(cs => cs.spellSlug === s.slug))
@@ -1027,7 +1049,7 @@ export default function LevelUp() {
             {currentInvocations.length > 0 && <> (you have {currentInvocations.length}; gaining {invocationsToGain})</>}
           </p>
           <p className="text-sm text-amber-600 mb-3">({invocationChoices.length}/{invocationsToGain} selected)</p>
-          <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
+          <div className="space-y-2 max-h-96 overflow-y-auto pr-1 scroll-hint">
             {ELDRITCH_INVOCATIONS
               .filter(inv => !currentInvocations.includes(inv.slug))
               .filter(inv => !inv.levelRequirement || nextLevel >= inv.levelRequirement)
@@ -1186,7 +1208,7 @@ export default function LevelUp() {
             const replicas = offer.filter(inf => inf.kind === 'replicate')
             const pickedReplicas = replicas.filter(inf => infusionChoices.includes(inf.slug)).length
             return (
-              <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
+              <div className="space-y-2 max-h-96 overflow-y-auto pr-1 scroll-hint">
                 {offer.filter(inf => inf.kind !== 'replicate').map(option)}
                 {/* Replicate Magic Item: learned once per item, so each item is its own pick */}
                 <details className="rounded border border-parchment-100" open={pickedReplicas > 0}>
@@ -1329,7 +1351,7 @@ export default function LevelUp() {
                   value={newSpellSearch}
                   onChange={e => setNewSpellSearch(e.target.value)}
                 />
-                <div className="space-y-1 max-h-80 overflow-y-auto">
+                <div className="space-y-1 max-h-80 overflow-y-auto scroll-hint">
                   {filtered.map(s => {
                     const sel = newSpells.includes(s.slug)
                     return (
@@ -1428,7 +1450,7 @@ export default function LevelUp() {
           <p className="text-sm text-parchment-500 mb-3">
             ({maneuverChoices.length}/{maneuversToGain} chosen)
           </p>
-          <div className="space-y-1 max-h-80 overflow-y-auto pr-1">
+          <div className="space-y-1 max-h-80 overflow-y-auto pr-1 scroll-hint">
             {BATTLE_MASTER_MANEUVERS.filter(m => !currentManeuvers.includes(m.slug)).map(m => {
               const selected = maneuverChoices.includes(m.slug)
               const atMax = maneuverChoices.length >= maneuversToGain

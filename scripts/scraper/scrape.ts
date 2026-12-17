@@ -60,9 +60,11 @@ async function run() {
     }
   }
 
-  // Write meta
-  const meta = { scrapedAt: new Date().toISOString(), counts }
-  fs.writeFileSync(path.join(OUT_DIR, 'meta.json'), JSON.stringify(meta, null, 2))
+  // Write meta, keeping the counts of categories this run skipped (--only)
+  const metaPath = path.join(OUT_DIR, 'meta.json')
+  const before = fs.existsSync(metaPath) ? (JSON.parse(fs.readFileSync(metaPath, 'utf8')).counts ?? {}) : {}
+  const meta = { scrapedAt: new Date().toISOString(), counts: { ...before, ...counts } }
+  fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2))
 
   console.log('\n=== Summary ===')
   for (const [name, count] of Object.entries(counts)) {

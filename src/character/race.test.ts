@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { ORIGIN_SWAPS_KEY, applyOriginSwaps, applyRaceVariants, characterRace, fizbanBreath, originExpandedSpells, originSwapEntries, originSwaps, raceVariantGroups, raceVariantPicks } from './race'
+import { ORIGIN_SWAPS_KEY, RACE_SIZE_KEY, applyOriginSwaps, chosenIncreasesText, raceSizeChoices, applyRaceVariants, characterRace, fizbanBreath, originExpandedSpells, originSwapEntries, originSwaps, raceVariantGroups, raceVariantPicks } from './race'
 import { RACE_VARIANTS } from '../data/raceVariants'
 import { proficiencySources, profKey } from './proficiencies'
 import { content, makeChar } from '../test/fixtures'
@@ -35,7 +35,7 @@ describe('race variants', () => {
     expect(raceOf(char('half-elf', undefined, { 'half-elf': 'fleet-of-foot' })).speed).toBe(35)
     const trained = char('half-elf', undefined, { 'half-elf': 'elf-weapon-training' })
     expect(raceOf(trained).grantedWeapons).toEqual(['longswords', 'shortswords', 'shortbows', 'longbows'])
-    expect(proficiencySources(trained, data, []).weapons.get(profKey('longswords'))).toEqual(expect.arrayContaining(['Half Elf']))
+    expect(proficiencySources(trained, data, []).weapons.get(profKey('longswords'))).toEqual(expect.arrayContaining(['Half-Elf']))
   })
 
   it('a Feral, Winged tiefling has +2 DEX +1 INT, flies 30 ft and loses the Infernal Legacy spells (SCAG p.118)', () => {
@@ -225,5 +225,34 @@ describe('races added later', () => {
     expect(grung.extraSpeeds).toEqual([{ mode: 'climb', feet: 25 }])
     expect(grung.immunities).toContain('poison')
     expect(grung.abilityBonuses).toEqual({ dex: 2, con: 1 })
+  })
+})
+
+describe('race size', () => {
+  it('comes from the Size trait: Small, Medium, or a choice of the two', () => {
+    const size = (slug: string) => data.races.find(r => r.slug === slug)?.size
+    expect(['halfling', 'gnome', 'kobold', 'goblin'].map(size)).toEqual(['Small', 'Small', 'Small', 'Small'])
+    expect(['human', 'bugbear', 'aarakocra', 'goliath'].map(size)).toEqual(['Medium', 'Medium', 'Medium', 'Medium'])
+    expect(size('dhampir')).toBe('Small or Medium')
+    expect(size('custom-lineage')).toBe('Small or Medium')
+    // Races the app has from their older book, where they were Medium (the page's newer version chooses)
+    expect(['tabaxi', 'aasimar', 'genasi-fire', 'yuan-ti'].map(size)).toEqual(['Medium', 'Medium', 'Medium', 'Medium'])
+  })
+
+  it('a race that lets the player choose takes the size they picked; a fixed size stays', () => {
+    expect(raceSizeChoices('Small or Medium')).toEqual(['Small', 'Medium'])
+    expect(raceSizeChoices('Medium')).toEqual([])
+    const small = [{ key: RACE_SIZE_KEY, value: 'Small' }]
+    expect(raceOf(char('dhampir', undefined, {}, { featuresChosen: small })).size).toBe('Small')
+    expect(raceOf(char('dhampir', undefined)).size).toBe('Small or Medium')
+    expect(raceOf(char('human', undefined, {}, { featuresChosen: small })).size).toBe('Medium')
+  })
+
+  it('the increases a race lets the player place are said as the Creator says them', () => {
+    const race = (slug: string) => data.races.find(r => r.slug === slug)!
+    expect(chosenIncreasesText(race('half-elf'))).toBe('+1 to two others')
+    expect(chosenIncreasesText(race('custom-lineage'))).toBe('+2 to one score')
+    expect(chosenIncreasesText(race('thri-kreen'))).toBe('+2 and +1 to scores you choose')
+    expect(chosenIncreasesText(race('dwarf'))).toBe('')
   })
 })

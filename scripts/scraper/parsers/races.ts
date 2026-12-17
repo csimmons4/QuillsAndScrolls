@@ -32,6 +32,8 @@ const RACE_URLS = [
 
 /** Wiki pages whose slug isn't the race's name */
 const APP_SLUG: Record<string, string> = { 'custom': 'custom-lineage', 'elf-astral': 'astral-elf' }
+// The books hyphenate these; the wiki doesn't
+const BOOK_NAME: Record<string, string> = { 'half-elf': 'Half-Elf', 'half-orc': 'Half-Orc', 'yuan-ti': 'Yuan-ti', 'shadar-kai': 'Shadar-kai' }
 
 const ABILITY_MAP: Record<string, string> = {
   strength: 'str', dexterity: 'dex', constitution: 'con',
@@ -49,11 +51,12 @@ async function parseRace(url: string, force: boolean): Promise<Record<string, un
     const html = await fetchPage(`${BASE}${url}`, force)
     const $ = cheerio.load(html)
     const content = $('#page-content')
-    const name = pageTitle($)
-    if (!name) return null
-    const text = content.text()
     const wikiSlug = url.split('/lineage:')[1] ?? url.split('/').pop() ?? ''
     const slug = APP_SLUG[wikiSlug] ?? wikiSlug
+    // "Owlin (SCC)", "Grung (OGA)": the wiki tags some names with their book
+    const name = BOOK_NAME[slug] ?? pageTitle($).replace(/\s*\([A-Z]{2,4}\)$/, '')
+    if (!name) return null
+    const text = content.text()
 
     const abilityBonuses: Record<string, number> = {}
     const bonusRegex = /([+\-]\d+)\s+(?:to\s+)?([A-Za-z]+(?:\s+[A-Za-z]+)?)\s*(?:score)?/g
@@ -71,8 +74,12 @@ async function parseRace(url: string, force: boolean): Promise<Record<string, un
     const speedMatch = text.match(/walking speed is (\d+)\s*feet/i)
     const speed = speedMatch ? parseInt(speedMatch[1], 10) : 30
 
-    const sizeMatch = text.match(/\b(Tiny|Small|Medium|Large|Huge|Gargantuan)\b/i)
-    const size = sizeMatch ? sizeMatch[1] : 'Medium'
+    // The Size trait: "Your size is Medium", "You are Small or Medium (your choice)". The first word
+    // naming a size anywhere on the page was often another one (an aarakocra's "large" wingspan)
+    const SIZE = '(Tiny|Small|Medium|Large)'
+    const sizeMatch = text.match(new RegExp(`Size\\.[^]*?(?:Your size is|You are)\\s+(?:a\\s+)?${SIZE}(?:\\s+or\\s+${SIZE})?`, 'i'))
+    const cap = (w: string) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()
+    const size = sizeMatch ? [sizeMatch[1], sizeMatch[2]].filter(Boolean).map(w => cap(w!)).sort().reverse().join(' or ') : 'Medium'
 
     const traits: string[] = []
     content.find('strong, h2, h3').each((_, el) => {

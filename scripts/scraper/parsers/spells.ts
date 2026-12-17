@@ -1,5 +1,6 @@
 import * as cheerio from 'cheerio'
 import { fetchPage } from '../fetcher.js'
+import { bookTitle } from '../bookTitle.js'
 
 const BASE = 'https://dnd5e.wikidot.com'
 const SOURCE = { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' }
@@ -22,19 +23,23 @@ async function enumerateSpellUrls(force: boolean): Promise<string[]> {
   return urls
 }
 
-async function parseSpell(url: string, force: boolean): Promise<Record<string, unknown> | null> {
+/** A spell, null when the page failed, or 'playtest' for Unearthed Arcana (left out, like UA races and feats) */
+async function parseSpell(url: string, force: boolean): Promise<Record<string, unknown> | 'playtest' | null> {
   try {
     const html = await fetchPage(url, force)
     const $ = cheerio.load(html)
     const content = $('#page-content')
 
-    const name = $('.page-title span, .page-title').first().text().trim()
+    let name = $('.page-title span, .page-title').first().text().trim()
       || $('h1').first().text().replace(/- DND 5th Edition/i, '').trim()
       || content.find('strong').first().text().trim()
     if (!name) return null
+    name = bookTitle(name)
 
     const text = content.text()
     const lines = text.split('\n').map(l => l.trim()).filter(Boolean)
+    const book = lines.find(l => /^Sources?\s*[:-]/i.test(l))?.replace(/^Sources?\s*[:-]\s*/i, '').trim()
+    if (book && /^Unearthed Arcana/i.test(book)) return 'playtest'
 
     let level = 0
     let school = ''
@@ -52,7 +57,7 @@ async function parseSpell(url: string, force: boolean): Promise<Record<string, u
       else if (lower.startsWith('range:')) range = line.replace(/range:/i, '').trim()
       else if (lower.startsWith('components:')) components = line.replace(/components:/i, '').trim()
       else if (lower.startsWith('duration:')) duration = line.replace(/duration:/i, '').trim()
-      else if (lower.startsWith('spell lists.') || lower.startsWith('spell list:')) {
+      else if (/^spell lists?\s*[.:]/.test(lower)) {
         const rest = line.replace(/spell lists?[:.]*/i, '').trim()
         rest.split(',').forEach(c => {
           // Normalize: lowercase, strip "(Optional)"/"(Dunamancy)"/"(Graviturgy)" etc., skip "None"
@@ -82,8 +87,12 @@ async function parseSpell(url: string, force: boolean): Promise<Record<string, u
       const rest = text.slice(descStart + duration.length).trim()
       const higherIdx = rest.toLowerCase().indexOf('at higher levels')
       if (higherIdx > -1) {
-        description = rest.slice(0, higherIdx).trim()
-        higherLevels = rest.slice(higherIdx).trim()
+        // "At Higher Levels" is one paragraph; anything after it (Summon Draconic Spirit's stat
+        // block) belongs to the spell's text
+        const hl = rest.slice(higherIdx).trim()
+        const nl = hl.indexOf('\n')
+        higherLevels = nl > -1 ? hl.slice(0, nl).trim() : hl
+        description = [rest.slice(0, higherIdx).trim(), nl > -1 ? hl.slice(nl).trim() : ''].filter(Boolean).join('\n')
       } else {
         description = rest.trim()
       }
@@ -98,12 +107,12 @@ async function parseSpell(url: string, force: boolean): Promise<Record<string, u
       range,
       components,
       duration,
-      description: description.replace(/\s*Spell Lists?\..*$/is, '').trim().slice(0, 5000),
+      description: description.replace(/\s*Spell Lists?\s*[.:].*$/is, '').trim().slice(0, 5000),
       // Drop the "At Higher Levels." label (the UI adds its own) and the trailing class list
       higherLevels: higherLevels.replace(/^At Higher Levels[.:]?\s*/i, '').replace(/\s*Spell Lists?[.:].*$/is, '').trim().slice(0, 1000) || undefined,
       classes,
       ...(ritual ? { ritual: true } : {}),
-      source: { ...SOURCE, url },
+      source: { ...SOURCE, url, ...(book ? { book } : {}) },
     }
   } catch (err) {
     console.warn(`  WARN: failed to parse ${url}: ${err}`)
@@ -119,6 +128,7 @@ export async function scrapeSpells(force: boolean): Promise<{ results: unknown[]
   const failures: string[] = []
   for (const url of urls) {
     const spell = await parseSpell(url, force)
+    if (spell === 'playtest') continue
     if (spell) results.push(spell)
     else failures.push(url)
   }

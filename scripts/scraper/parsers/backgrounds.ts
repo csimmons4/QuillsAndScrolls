@@ -1,5 +1,6 @@
 import * as cheerio from 'cheerio'
 import { fetchPage } from '../fetcher.js'
+import { bookTitle } from '../bookTitle.js'
 
 const BASE = 'https://dnd5e.wikidot.com'
 const SOURCE = { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' }
@@ -285,7 +286,7 @@ async function parseBackground(url: string, book: string, force: boolean): Promi
     const content = $('#page-content')
     const rawName = pageTitle($)
     if (!rawName) return null
-    const name = rawName.replace(/^background:\s*/i, '').trim()
+    const name = bookTitle(rawName.replace(/^background:\s*/i, '').trim())
     const text = content.text()
     const slug = url.split('/background:')[1]
 

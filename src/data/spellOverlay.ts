@@ -18,7 +18,6 @@ import type { SpellDef } from '../content/loaders'
  */
 export const SPELL_OVERLAY: Record<string, Partial<SpellDef>> = {
   // ── Variable-type damage (player chooses element / random table) ──────────
-  'arcane-weapon':      { damage: { dice: '1d6',     type: 'varies' } },
   'chaos-bolt':         { damage: { dice: '2d8+1d6', type: 'varies' } },
   'chromatic-orb':      { damage: { dice: '3d8',     type: 'varies' } },
   'dragons-breath':     { damage: { dice: '3d6',     type: 'varies' } },
@@ -33,11 +32,6 @@ export const SPELL_OVERLAY: Record<string, Partial<SpellDef>> = {
 
   // ── Missing class lists (scraper failed to capture) ──────────────────────
   'encode-thoughts':      { classLists: ['wizard'] },
-  'hand-of-radiance':     { classLists: ['cleric'] },
-  'fast-friends':         { classLists: ['bard', 'wizard'] },
-  'intellect-fortress':   { classLists: ['artificer', 'sorcerer', 'warlock', 'wizard'] },
-  'life-transference':    { classLists: ['cleric', 'wizard'] },
-  'motivational-speech':  { classLists: ['bard'] },
 
   // ── Flat damage (no dice notation — auto-derivation always misses these) ──
   // armor-of-agathys: "takes 5 cold damage" (scales by slot: +5 per level)

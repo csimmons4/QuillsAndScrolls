@@ -20,6 +20,28 @@ const MIGRATIONS: Record<number, (c: Record<string, unknown>) => Record<string, 
       return s
     }),
   }),
+  // v6 → v7: a Strixhaven student's college picks become the Strixhaven Initiate feat the background
+  // now gives, so the Features tab doesn't offer it again: the feat and its college are recorded, the
+  // picks re-tagged, and the 1st-level spell's free cast moves to the feat's key.
+  6: c => {
+    const spells = (c.spells as Record<string, unknown>[] | undefined) ?? []
+    const chosen = (c.featuresChosen as { key: string; value: unknown }[] | undefined) ?? []
+    const college = String(c.backgroundSlug ?? '').match(/^(lorehold|prismari|quandrix|silverquill|witherbloom)-student$/)?.[1]
+    if (!college || !spells.some(s => s.grantedBy === 'strixhaven') || chosen.some(f => f.key === 'feat-background')) return c
+    const uses = { ...((c.freeSpellUses as Record<string, number> | undefined) ?? {}) }
+    return {
+      ...c,
+      featuresChosen: [...chosen, { key: 'feat-background', value: 'strixhaven-initiate' }, { key: 'featchoice-strixhaven-initiate', value: college }],
+      spells: spells.map(s => {
+        if (s.grantedBy !== 'strixhaven') return s
+        const old = typeof s.freeUseKey === 'string' ? s.freeUseKey : undefined
+        const freeUseKey = old && `feat:strixhaven-initiate:${s.spellSlug}`
+        if (old && freeUseKey && uses[old] !== undefined) { uses[freeUseKey] = uses[old]; delete uses[old] }
+        return { ...s, grantedBy: 'feat:strixhaven-initiate', ...(freeUseKey ? { freeUseKey } : {}) }
+      }),
+      freeSpellUses: uses,
+    }
+  },
 }
 
 /**

@@ -50,6 +50,10 @@ export function featEntries(key: string, feat: FeatDef, choice: string): Charact
 
 /** featuresChosen key prefix for a feat's option: `featchoice-<feat slug>` → option key */
 export const FEAT_CHOICE_KEY = 'featchoice-'
+/** The options picked for a feat with `picks` (Rune Shaper's runes): featuresChosen `featpicks-<feat slug>` */
+export const FEAT_PICKS_KEY = 'featpicks-'
+/** The picks a feat's `picks` started the character's current level with, as [level, ...picks]: one may be replaced per level */
+export const FEAT_PICKS_BASE_KEY = 'featpicksbase-'
 
 /** The feat with the player's choice made: a class for a `fromClassChoice` feat (Magic Initiate)
  *  collapses into a `fromList` one; an option of a `choice` feat (Scion of the Outer Planes) adds
@@ -66,6 +70,7 @@ export function withFeatClassChoice(feat: FeatDef, classSlug: string): FeatDef {
       resistances: [...(feat.resistances ?? []), ...(option.resistances ?? [])],
       notes: [...(option.summary ? [option.summary] : []), ...(feat.notes ?? []), ...(option.notes ?? [])],
       uses: [...(feat.uses ?? []), ...(option.uses ?? [])],
+      spellAbility: option.spellAbility ?? feat.spellAbility,
     }
   }
   if (!feat.grantsSpells?.fromClassChoice?.length) return feat

@@ -1,13 +1,13 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { useParams } from 'react-router-dom'
-import { Character, ABILITIES, type Summon } from '../../character/model'
+import { Character, ABILITIES, type Ability, type Summon } from '../../character/model'
 import type { Beast } from '../../data/wildShapeBeasts'
 import { listCharactersFromDisk, saveCharacterToDisk } from '../../storage/charApi'
 import { useContent } from '../../content/ContentProvider'
 import { profBonus, skillMod, hpMax, totalLevel, passivePerception, spellAttackBonus, spellSaveDC, abilityModFor, formatMod, deriveClassResources, featureKey, resourceMatchesFeature, hasBardJackOfAllTrades, monkSpeedBonus, sneakAttackDice, paladinAuraBonus, initiativeBonus, spellcastingAbilityFor, type ClassResource } from '../../character/derive'
 import { touchUpdated } from '../../character/create'
 import { CLASS_OPTIONS, LAND_CIRCLE_SPELLS, OPTIONAL_CLASS_FEATURES, isMulticlassSpellcaster, multiclassSpellSlotsMax, optionalFeaturesTaken } from '../../data/classData'
-import { featChoicesOf, featResources, featWithChoice, sumFeatBonuses } from '../../character/featBonuses'
+import { featChoicesOf, featPicksOf, featResources, featWithChoice, sumFeatBonuses } from '../../character/featBonuses'
 import { featSlugsOf, itemBonusesOf, effectiveCharOf, skillCharOf } from '../../character/vitals'
 import { characterRace, fizbanBreath } from '../../character/race'
 import type { Coin } from '../../character/currency'
@@ -16,7 +16,7 @@ import { useConfirm } from '../../components/ConfirmDialog'
 import { featArmorKinds } from '../../character/proficiencies'
 import { runningPotions, sumPotionEffects } from '../../character/potionEffects'
 import type { ArmorStats } from '../../content/loaders'
-import { ABILITY_LABELS, Tab, artificerLevelOf, computeFullAC, deriveResistances, deriveSkillSources, missingProficiencies, resolveArmor, resolveWeapon, magicBonus, isWeaponProficient, fightingStyles, weaponAttackBonus, weaponDamageMod, isMonkWeapon } from './helpers'
+import { ABILITY_LABELS, Tab, artificerLevelOf, computeFullAC, weaponAbility, deriveResistances, deriveSkillSources, missingProficiencies, resolveArmor, resolveWeapon, magicBonus, isWeaponProficient, weaponUseOf, weaponExtraDamage, fightingStyles, weaponAttackBonus, weaponDamageMod, isMonkWeapon } from './helpers'
 import { DRACONIC_ANCESTRIES } from '../../data/raceData'
 import { NumberInput } from '../../components/NumberInput'
 
@@ -358,7 +358,7 @@ export function useSheetModel() {
 
   // Collect all feat slugs and derive passive bonuses
   const featSlugs = featSlugsOf(char)
-  const featBonuses = sumFeatBonuses(featSlugs, content.feats, featChoicesOf(char))
+  const featBonuses = sumFeatBonuses(featSlugs, content.feats, featChoicesOf(char), featPicksOf(char))
   // Armor proficiency from feats (Heavily Armored, …): counted without being stored
   const featArmor = featArmorKinds(featSlugs, content)
   const artificerLevel = artificerLevelOf(char)
@@ -421,15 +421,16 @@ export function useSheetModel() {
 
   // Collect all free spells from feats + race/subrace
   // Single source of truth for granted/innate spells (feats, race, subclass) — rendered once.
-  const freeSpells: Array<{ key: string; slug: string; name: string; level: number; source: string; usesPerLongRest?: number; alwaysPrepared?: boolean; castLevel?: number }> = []
+  // `ability`: what it's cast with when that isn't the class's (a feat's own: Rune Shaper's choice)
+  const freeSpells: Array<{ key: string; slug: string; name: string; level: number; source: string; usesPerLongRest?: number; alwaysPrepared?: boolean; castLevel?: number; ability?: Ability }> = []
   for (const slug of featSlugs) {
     const def = content.feats.find(f => f.slug === slug)
     if (!def) continue
     // With the option picked (Scion of the Outer Planes' cantrip comes from its plane)
-    const e = featWithChoice(def, featChoicesOf(char))
+    const e = featWithChoice(def, featChoicesOf(char), featPicksOf(char))
     const featName = e.name
     for (const s of [...(e.grantedCantrips ?? []), ...(e.grantedSpells ?? [])]) {
-      freeSpells.push({ key: `feat:${slug}:${s.slug}`, slug: s.slug, name: s.name, level: s.level, source: featName, usesPerLongRest: s.usesPerLongRest })
+      freeSpells.push({ key: `feat:${slug}:${s.slug}`, slug: s.slug, name: s.name, level: s.level, source: featName, usesPerLongRest: s.usesPerLongRest, ability: e.spellAbility })
     }
   }
   const subraceOpts = raceDef?.subraces?.find(s => s.slug === char.subraceSlug)
@@ -764,7 +765,7 @@ export function useSheetModel() {
           return next
         })}
         // line-clamp sets its own display, so `block` only when open
-        className={`w-full text-left text-sm text-parchment-600 ${open ? 'block' : 'line-clamp-1'} ${className}`}
+        className={`w-full text-left text-sm text-parchment-600 whitespace-pre-line ${open ? 'block' : 'line-clamp-1'} ${className}`}
       >{text}</button>
     )
   }
@@ -861,6 +862,7 @@ export function useSheetModel() {
     toHit: string
     damage: string
     rider?: string                  // a concentration spell's extra damage against its target
+    extra?: Array<{ dice: string; type: string; when?: string }>  // a magic weapon's own extra damage (Flame Tongue)
     notes: string
     tone?: 'attuned' | 'unproficient'
     breath?: { used: number; max: number }  // Dragonborn Breath Weapon: once per short rest, or Fizban's PB per long rest
@@ -899,25 +901,31 @@ export function useSheetModel() {
       if (!item.equipped) return
       const ws = resolveWeapon(item, content.items)
       if (!ws) return
-      const bonus = magicBonus(item, artificerLevel)
-      const proficient = isWeaponProficient(char, item)
+      const bonus = magicBonus(item, artificerLevel, content.items)
       // Dueling: a one-handed melee weapon and no other weapon held
       const dueling = styles.has('dueling') && !ws.ranged && !ws.twoHanded && item.slot !== 'both' && item.slot !== 'dual' && equippedWeaponCount === 1
       const pw = potionWeaponMods(item.name)
+      // A magic weapon: a bonus, an infusion, or a magic item's own entry (Battle Ready)
+      const use = weaponUseOf(char, item, content.items, bonus)
+      const proficient = use.proficient
+      const ability = weaponAbility(effectiveChar, ws, bonus, use)
       // Rage adds to melee attacks made with Strength
-      const usesStr = !ws.ranged && (!(ws.finesse || isMonkWeapon(char, ws)) || strMod >= dexMod)
+      const usesStr = !ws.ranged && !ability.label && (!(ws.finesse || isMonkWeapon(char, ws, use.base)) || strMod >= dexMod)
       const rageBonus = raging && barbarianLevel > 0 && usesStr ? rageDamage : 0
-      const atk = weaponAttackBonus(effectiveChar, ws, proficient ? pb : 0, bonus) + pw.bonus
-      const dmgMod = weaponDamageMod(effectiveChar, ws, bonus) + (dueling ? 2 : 0) + pw.bonus + rageBonus
+      const atk = weaponAttackBonus(effectiveChar, ws, proficient ? pb : 0, bonus, use) + pw.bonus
+      const dmgMod = weaponDamageMod(effectiveChar, ws, bonus, use) + (dueling ? 2 : 0) + pw.bonus + rageBonus
       rows.push({
         key: `weapon-${idx}`, name: item.name,
         toHit: formatMod(atk) + pw.attackDice,
         damage: ws.damage === '—' ? '—' : `${ws.damage}${dmgMod !== 0 ? ` ${formatMod(dmgMod)}` : ''}${pw.damageDice} ${ws.damageType}`,
         rider: concRider && ws.damage !== '—' ? concRider.dice : undefined,
+        extra: weaponExtraDamage(item, content.items, ws),
         notes: [
           proficient ? '' : '⚠ Not proficient',
+          ws.heavy && raceDef?.size === 'Small' ? '⚠ Disadvantage (heavy, you are Small)' : '',
           ws.finesse ? 'Finesse' : '',
-          isMonkWeapon(char, ws) ? 'Monk weapon' : '',
+          isMonkWeapon(char, ws, use.base) ? 'Monk weapon' : '',
+          ability.label ?? '',
           ws.ranged ? 'Ranged' : '',
           ws.versatile ? `Versatile (${ws.versatile})` : '',
           bonus ? `Magic +${bonus}` : '',

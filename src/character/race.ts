@@ -72,6 +72,30 @@ export function applyRaceVariants(race: RaceDef, subraceSlug: string | undefined
 
 /** featuresChosen key for Tasha's Customizing Your Origin: swaps like "asi:dex>con", "skill:perception>stealth" */
 export const ORIGIN_SWAPS_KEY = 'origin-swaps'
+
+/** The size picked for a race that lets the player choose ("Small or Medium": Custom Lineage, the
+ *  aasimar, genasi, tabaxi…), saved as featuresChosen `race-size` */
+export const RACE_SIZE_KEY = 'race-size'
+
+/** The sizes a race offers ("Small or Medium" → Small, Medium); none when its size is fixed */
+export function raceSizeChoices(size: string | undefined): string[] {
+  const m = size?.match(/^(\w+) or (\w+)$/)
+  return m ? [m[1], m[2]] : []
+}
+
+/** The increases a race lets the player place, in words: `chooseAbilityBonuses` 1 is +1 to another score,
+ *  2 is +2 to one (Custom Lineage) and 3 is +2 and +1 (the Monsters of the Multiverse races); the
+ *  half-elf's own 2 is +1 to two others */
+export function chosenIncreasesText(race: Pick<RaceDef, 'slug' | 'chooseAbilityBonuses'>): string {
+  const n = race.chooseAbilityBonuses
+  if (race.slug === 'half-elf' && n === 2) return '+1 to two others'
+  return n === 1 ? '+1 to another' : n === 2 ? '+2 to one score' : n === 3 ? '+2 and +1 to scores you choose' : ''
+}
+
+export function raceSizePick(char: Pick<Character, 'featuresChosen'>): string | undefined {
+  const v = char.featuresChosen.find(f => f.key === RACE_SIZE_KEY)?.value
+  return typeof v === 'string' ? v : undefined
+}
 export type OriginSwapKind = 'asi' | 'skill' | 'weapon' | 'tool' | 'lang'
 
 /** A character's origin swaps ("skill:perception" → "stealth") */
@@ -147,7 +171,9 @@ export function characterRace(races: RaceDef[], char: Pick<Character, 'raceSlug'
   const race = races.find(r => r.slug === char.raceSlug)
   if (!race) return undefined
   const options = chosenRaceVariants(race.slug, char.subraceSlug, raceVariantPicks(char))
-  const applied = applyOriginSwaps(applyRaceVariants(race, char.subraceSlug, options), char.subraceSlug, originSwaps(char))
+  const varied = applyOriginSwaps(applyRaceVariants(race, char.subraceSlug, options), char.subraceSlug, originSwaps(char))
+  const size = raceSizePick(char)
+  const applied = size && raceSizeChoices(varied.size).includes(size) ? { ...varied, size } : varied
   if (!race.hasDraconicAncestry || options.some(o => o.dropResistances)) return applied
   const pick = char.featuresChosen.find(f => f.key === 'dragonborn-ancestry')?.value
   const dragon = DRACONIC_ANCESTRIES.find(d => d.slug === pick)

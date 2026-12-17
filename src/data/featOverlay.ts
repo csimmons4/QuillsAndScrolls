@@ -887,11 +887,38 @@ export const FEAT_OVERLAY: Record<string, Partial<FeatDef>> = {
 
   'rune-shaper': {
     grantedSpells: [{ slug: 'comprehend-languages', name: 'Comprehend Languages', level: 1, usesPerLongRest: 1 }],
+    choice: {
+      label: 'Spellcasting ability',
+      options: [
+        { key: 'int', name: 'Intelligence', summary: 'Its spells are cast with Intelligence.', spellAbility: 'int' },
+        { key: 'wis', name: 'Wisdom', summary: 'Its spells are cast with Wisdom.', spellAbility: 'wis' },
+        { key: 'cha', name: 'Charisma', summary: 'Its spells are cast with Charisma.', spellAbility: 'cha' },
+      ],
+    },
+    // Rune Magic: the runes known, each a spell (picked on the feat's card)
+    picks: {
+      label: 'Runes',
+      count: 'half-pb',
+      options: [
+        { key: 'cloud', name: 'Cloud', summary: 'Fog Cloud', grantedSpells: [{ slug: 'fog-cloud', name: 'Fog Cloud', level: 1, usesPerLongRest: 1 }] },
+        { key: 'death', name: 'Death', summary: 'Inflict Wounds', grantedSpells: [{ slug: 'inflict-wounds', name: 'Inflict Wounds', level: 1, usesPerLongRest: 1 }] },
+        { key: 'dragon', name: 'Dragon', summary: 'Chromatic Orb', grantedSpells: [{ slug: 'chromatic-orb', name: 'Chromatic Orb', level: 1, usesPerLongRest: 1 }] },
+        { key: 'enemy', name: 'Enemy', summary: 'Disguise Self', grantedSpells: [{ slug: 'disguise-self', name: 'Disguise Self', level: 1, usesPerLongRest: 1 }] },
+        { key: 'fire', name: 'Fire', summary: 'Burning Hands', grantedSpells: [{ slug: 'burning-hands', name: 'Burning Hands', level: 1, usesPerLongRest: 1 }] },
+        { key: 'friend', name: 'Friend', summary: 'Speak with Animals', grantedSpells: [{ slug: 'speak-with-animals', name: 'Speak with Animals', level: 1, usesPerLongRest: 1 }] },
+        { key: 'frost', name: 'Frost', summary: 'Armor of Agathys', grantedSpells: [{ slug: 'armor-of-agathys', name: 'Armor of Agathys', level: 1, usesPerLongRest: 1 }] },
+        { key: 'hill', name: 'Hill', summary: 'Goodberry', grantedSpells: [{ slug: 'goodberry', name: 'Goodberry', level: 1, usesPerLongRest: 1 }] },
+        { key: 'journey', name: 'Journey', summary: 'Longstrider', grantedSpells: [{ slug: 'longstrider', name: 'Longstrider', level: 1, usesPerLongRest: 1 }] },
+        { key: 'king', name: 'King', summary: 'Command', grantedSpells: [{ slug: 'command', name: 'Command', level: 1, usesPerLongRest: 1 }] },
+        { key: 'mountain', name: 'Mountain', summary: 'Entangle', grantedSpells: [{ slug: 'entangle', name: 'Entangle', level: 1, usesPerLongRest: 1 }] },
+        { key: 'stone', name: 'Stone', summary: 'Sanctuary', grantedSpells: [{ slug: 'sanctuary', name: 'Sanctuary', level: 1, usesPerLongRest: 1 }] },
+        { key: 'storm', name: 'Storm', summary: 'Thunderwave', grantedSpells: [{ slug: 'thunderwave', name: 'Thunderwave', level: 1, usesPerLongRest: 1 }] },
+      ],
+    },
     notes: [
       "Comprehend Languages once per long rest without a slot, or with your slots.",
       "Rune Magic: you know runes equal to half your PB (rounded down). After a long rest, inscribe each on an object; while you carry it you know its spell, can cast it with your slots, and once per long rest without a slot or material components.",
-      "Runes: Cloud (Fog Cloud), Death (Inflict Wounds), Dragon (Chromatic Orb), Enemy (Disguise Self), Fire (Burning Hands), Friend (Speak with Animals), Frost (Armor of Agathys), Hill (Goodberry), Journey (Longstrider), King (Command), Mountain (Entangle), Stone (Sanctuary), Storm (Thunderwave).",
-      "Your spellcasting ability for these spells is INT, WIS or CHA (chosen when you take the feat). Each level you can swap one rune.",
+      "Each time you gain a level, you can replace one rune you know with another.",
     ],
   },
 

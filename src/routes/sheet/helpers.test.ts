@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { computeFullAC, resolveWeapon, weaponAttackBonus, weaponDamageMod, isMonkWeapon, isWeaponProficient, spellRole, spellHealing } from './helpers'
+import { computeFullAC, resolveWeapon, weaponAttackBonus, weaponDamageMod, isMonkWeapon, isWeaponProficient, baseWeaponOf, weaponUseOf, spellRole, spellHealing } from './helpers'
 import { content, makeChar, equipped } from '../../test/fixtures'
 
 const ac = (c: ReturnType<typeof makeChar>) => computeFullAC(c, 0, content().items, undefined).ac
@@ -37,6 +37,16 @@ describe('armor class', () => {
 })
 
 describe('weapon attacks', () => {
+  it('a Battle Smith attacks with INT using a magic weapon, a Hexblade with CHA using a one-handed one', () => {
+    const smith = makeChar([{ classSlug: 'artificer', level: 3, subclassSlug: 'battle-smith' }], { str: 10, int: 16 })
+    expect(weaponAttackBonus(smith, weapon('mace'), 2)).toBe(0 + 2)                        // plain mace: STR
+    expect(weaponAttackBonus(smith, weapon('mace'), 2, 1)).toBe(3 + 2 + 1)                 // +1 mace: INT
+    expect(weaponDamageMod(smith, weapon('flame-tongue'), 0, { magic: true })).toBe(3)    // a magic item without a bonus
+    const hex = makeChar([{ classSlug: 'warlock', level: 1, subclassSlug: 'hexblade' }], { str: 10, cha: 16 })
+    expect(weaponAttackBonus(hex, weapon('longsword'), 2)).toBe(3 + 2)
+    expect(weaponAttackBonus(hex, weapon('greatsword'), 2)).toBe(0 + 2)                   // two-handed: no
+    expect(weaponAttackBonus(hex, weapon('longsword'), 0, 0, { proficient: false })).toBe(0) // not proficient: no
+  })
   it('uses STR for melee, the better of STR/DEX for finesse, DEX for ranged', () => {
     const c = makeChar([{ classSlug: 'fighter', level: 1 }], { str: 16, dex: 12 })
     expect(weaponAttackBonus(c, weapon('longsword'), 2)).toBe(3 + 2)
@@ -64,6 +74,25 @@ describe('weapon attacks', () => {
     const c = makeChar([{ classSlug: 'wizard', level: 1 }], {}, { weaponProficiencies: ['simple', 'Pistol'] })
     expect(isWeaponProficient(c, equipped('dagger'))).toBe(true)
     expect(isWeaponProficient(c, equipped('longsword'))).toBe(false)
+  })
+  it('counts a magic weapon as the plain weapon it is made from (a bard with Flame Tongue, PHB p.51)', () => {
+    const items = content().items
+    const bard = makeChar([{ classSlug: 'bard', level: 5 }], {}, { weaponProficiencies: ['simple', 'hand crossbows', 'longswords', 'rapiers', 'shortswords'] })
+    expect(baseWeaponOf(equipped('sun-blade'), items)?.slug).toBe('longsword')       // its page says longsword
+    expect(baseWeaponOf(equipped('flame-tongue'), items)?.slug).toBe('longsword')    // any sword, with a longsword's stats
+    expect(baseWeaponOf(equipped('longsword'), items)).toBeUndefined()
+    expect(isWeaponProficient(bard, equipped('flame-tongue', 'Flame Tongue'), items)).toBe(true)
+    expect(isWeaponProficient(bard, equipped('sun-blade', 'Sun Blade'), items)).toBe(true)
+    expect(isWeaponProficient(bard, equipped('hazirawn', 'Hazirawn'), items)).toBe(false)   // a greatsword
+  })
+  it('a monk uses DEX with a magic simple weapon (Mace of Disruption is a mace)', () => {
+    const items = content().items
+    const monk = makeChar([{ classSlug: 'monk', level: 5 }], { str: 10, dex: 18 }, { weaponProficiencies: ['simple', 'shortswords'] })
+    const mace = equipped('mace-of-disruption', 'Mace of Disruption', { attuned: true })
+    const use = weaponUseOf(monk, mace, items, 0)
+    expect(use.base).toBe('mace')
+    expect(weaponAttackBonus(monk, resolveWeapon(mace, items)!, 3, 0, use)).toBe(4 + 3)
+    expect(isMonkWeapon(monk, resolveWeapon(mace, items)!)).toBe(false)   // by its own name it isn't
   })
 })
 

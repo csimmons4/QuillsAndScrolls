@@ -178,7 +178,7 @@ export default function PrintSheet() {
                     <tr key={row.key} className="ps-rule border-t align-top">
                       <td className="py-0.5 pr-2 font-semibold">{row.name}</td>
                       <td className="py-0.5 pr-2 tabular-nums whitespace-nowrap">{row.toHit}</td>
-                      <td className="py-0.5 pr-2">{row.damage}{row.rider ? ` + ${row.rider}` : ''}</td>
+                      <td className="py-0.5 pr-2">{row.damage}{row.rider ? ` + ${row.rider}` : ''}{row.extra?.map(x => ` + ${x.dice} ${x.type}${x.when ? ` (${x.when})` : ''}`).join('')}</td>
                       <td className="py-0.5 ps-muted text-[9px]">{row.notes}</td>
                     </tr>
                   ))}

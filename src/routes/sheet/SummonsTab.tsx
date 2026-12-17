@@ -1,6 +1,10 @@
 import { Summon } from '../../character/model'
 import { useSheet } from './SheetContext'
 import { NumberInput } from '../../components/NumberInput'
+import { CLASS_OPTIONS, OPTIONAL_CLASS_FEATURES, optionalFeaturesTaken } from '../../data/classData'
+
+/** Features whose card creates a summon */
+const SUMMONING_FEATURES = new Set(['Eldritch Cannon', 'Steel Defender', 'Wildfire Spirit', 'Drake Companion', 'Primal Companion'])
 
 // Summons share one colour: amber, like a conjured spark
 const SUMMON_HEX = '#d97706'
@@ -21,7 +25,17 @@ export function SummonsTab() {
     speed,
     resistances,
     hpPct,
+    featureAnchor,
+    jumpToFeature,
   } = useSheet()
+  // The character's features that create a summon, so the empty list can point to them
+  const taken = optionalFeaturesTaken(char)
+  const summoners = char.classes.flatMap(cc => {
+    const sub = CLASS_OPTIONS[cc.classSlug]?.subclasses.find(x => x.slug === cc.subclassSlug)
+    const own = (sub?.features ?? []).filter(f => f.level <= cc.level && SUMMONING_FEATURES.has(f.name))
+    const optional = OPTIONAL_CLASS_FEATURES.filter(o => o.classSlug === cc.classSlug && o.level <= cc.level && SUMMONING_FEATURES.has(o.name) && taken.has(`${cc.classSlug}:${o.slug}`))
+    return [...own, ...optional].map(f => ({ name: f.name, anchor: featureAnchor(cc.classSlug, f) }))
+  })
   const activeSummon = activeSummonId ? char.summons.find(s => s.id === activeSummonId) : null
   // A druid's Wild Shape form is kept with the summons but is the druid, so it's shown on the Stats tab
   const summonsShown = char.summons.filter(s => s.templateKey !== 'wild-shape')
@@ -182,7 +196,17 @@ export function SummonsTab() {
         <div className="card text-center py-8 text-parchment-400">
           <div className="text-2xl mb-2">✦</div>
           <div className="font-medium">No active summons</div>
-          <div className="text-sm mt-1">Summon creatures from their feature cards, or add a custom one below.</div>
+          {summoners.length > 0 ? (
+            <div className="mt-3 flex flex-wrap justify-center gap-2">
+              {summoners.map(x => (
+                <button key={x.anchor} type="button" onClick={() => jumpToFeature(x.anchor)} className="btn-secondary text-sm">
+                  {x.name} →
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="text-sm mt-1">Summon creatures from their feature cards, or add a custom one below.</div>
+          )}
         </div>
       ) : (
         <div className="space-y-3">

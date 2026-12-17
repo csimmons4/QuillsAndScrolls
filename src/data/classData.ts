@@ -132,7 +132,7 @@ const SUBCLASS_EXTRA_PROFICIENCIES: Record<string, SubclassProficiencies> = {
   'cleric:life':      { armor: ['heavy'] },
   'cleric:nature':    { armor: ['heavy'] },
   'cleric:order':     { armor: ['heavy'] },
-  'cleric:forge':     { armor: ['heavy'], tools: ["Smith's Tools"] },
+  'cleric:forge':     { armor: ['heavy'], tools: ["Smith's tools"] },
   'cleric:tempest':   { armor: ['heavy'], weapons: ['martial'] },
   'cleric:war':       { armor: ['heavy'], weapons: ['martial'] },
   'cleric:twilight':  { armor: ['heavy'], weapons: ['martial'] },
@@ -141,10 +141,10 @@ const SUBCLASS_EXTRA_PROFICIENCIES: Record<string, SubclassProficiencies> = {
   'bard:swords':      { armor: ['medium'], weapons: ['scimitars'] },
   'warlock:hexblade': { armor: ['medium', 'shields'], weapons: ['martial'] },
   'wizard:bladesinging':   { armor: ['light'] },
-  'artificer:alchemist':   { tools: ["Alchemist's Supplies"] },
-  'artificer:artillerist': { tools: ["Woodcarver's Tools"] },
-  'artificer:armorer':     { armor: ['heavy'], tools: ["Smith's Tools"] },
-  'artificer:battle-smith': { weapons: ['martial'], tools: ["Smith's Tools"] },
+  'artificer:alchemist':   { tools: ["Alchemist's supplies"] },
+  'artificer:artillerist': { tools: ["Woodcarver's tools"] },
+  'artificer:armorer':     { armor: ['heavy'], tools: ["Smith's tools"] },
+  'artificer:battle-smith': { weapons: ['martial'], tools: ["Smith's tools"] },
   'rogue:scout':      { skills: ['nature', 'survival'] },
   'sorcerer:draconic': { languages: ['Draconic'] },
 }
@@ -921,7 +921,7 @@ export const CLASS_OPTIONS: Record<string, ClassOptionsDef> = {
         { level: 7, name: 'Telekinetic Adept', description: 'Psi-Powered Leap: bonus action — fly speed = twice your walking speed until end of your turn. Telekinetic Thrust: on a Psionic Strike, if target fails STR save (DC 8+PB+INT), knock it prone or move it up to 10ft.' },
         { level: 15, name: 'Guarded Mind', description: 'Resistance to psychic damage. You can expend one Psionic Energy die (no action) to end one condition (charmed, frightened) affecting you.' },
       ] },
-      { slug: 'rune-knight', name: 'Rune Knight', level: 3, grantedProficiencies: { tools: ['Smith\'s Tools'] }, description: 'Giant\'s Might (bonus action: grow Large, advantage STR, extra weapon die). Inscribe runes: Cloud, Fire, Frost, Stone, Storm runes for various bonuses.', features: [
+      { slug: 'rune-knight', name: 'Rune Knight', level: 3, grantedProficiencies: { tools: ['Smith\'s tools'] }, description: 'Giant\'s Might (bonus action: grow Large, advantage STR, extra weapon die). Inscribe runes: Cloud, Fire, Frost, Stone, Storm runes for various bonuses.', features: [
         { level: 3, name: 'Bonus Proficiencies', description: 'You gain proficiency with smith\'s tools and learn to speak, read, and write Giant.' },
         { level: 3, name: 'Rune Carving', description: 'You can inscribe runes on weapons, armor, or an object. You know 2 runes (Cloud, Fire, Frost, Stone, or Storm) and learn one more at L7 and L15. You can activate a rune\'s larger effect 1/short rest.' },
         { level: 3, name: 'Giant\'s Might', description: 'Bonus action: grow to Large (or larger if already Large) for 1 minute. For the duration: advantage on STR checks and saves, attack with Large weapon for +1d6 damage. Uses = PB per long rest.' },
@@ -1007,7 +1007,7 @@ export const CLASS_OPTIONS: Record<string, ClassOptionsDef> = {
         { level: 11, name: 'Body of the Astral Self', description: 'Manifest spectral torso/legs. When Arms of the Astral Self are active, you have resistance to bludgeoning, piercing, and slashing damage. When you\'re hit by an attack, use reaction to deal force damage equal to WIS modifier.' },
         { level: 17, name: 'Awakened Astral Self', description: 'If Arms and Visage are active together, spend 5 ki to awaken full astral form for 10 min. Each turn, gain 2 extra attacks with the arms. Also: gain +2 AC and force damage from arms increases to 2d10.' },
       ] },
-      { slug: 'drunken-master', name: 'Way of the Drunken Master', level: 3, grantedProficiencies: { skills: ['performance'], tools: ['Brewer\'s Supplies'] }, description: 'Bonus proficiency in Performance and Brewer\'s Supplies. Drunken Technique: Flurry of Blows includes free Disengage; move 10ft when an enemy misses you.', features: [
+      { slug: 'drunken-master', name: 'Way of the Drunken Master', level: 3, grantedProficiencies: { skills: ['performance'], tools: ['Brewer\'s supplies'] }, description: 'Bonus proficiency in Performance and Brewer\'s Supplies. Drunken Technique: Flurry of Blows includes free Disengage; move 10ft when an enemy misses you.', features: [
         { level: 3, name: 'Bonus Proficiencies', description: 'You gain proficiency with the Performance skill and Brewer\'s Supplies if you don\'t already have them.' },
         { level: 3, name: 'Drunken Technique', description: 'When you use Flurry of Blows, you gain the benefit of the Disengage action and your walking speed increases by 10ft until end of your turn.' },
         { level: 6, name: 'Tipsy Sway', description: 'Leap to Your Feet: you can stand from prone by spending 5ft of movement instead of half your speed. Redirect Attack: when a melee attack misses you, spend 1 ki as a reaction — redirect the attack to a different target within 5ft (attacker must reroll against the new target).' },
@@ -1332,7 +1332,7 @@ export const CLASS_OPTIONS: Record<string, ClassOptionsDef> = {
         { level: 13, name: 'Use Magic Device', description: 'Ignore class, race, and level requirements on magic item usage.' },
         { level: 17, name: 'Thief\'s Reflexes', description: 'Take two turns during the first round of any combat. Take your first turn at your initiative and your second turn at initiative minus 10.' },
       ] },
-      { slug: 'assassin', name: 'Assassin', level: 3, grantedProficiencies: { tools: ['Disguise Kit', 'Poisoner\'s Kit'] }, description: 'Assassinate: advantage on attacks vs creatures that haven\'t acted; auto-crit on surprised creatures. Infiltration Expertise: create false identities. Impostor: perfectly mimic another person.', features: [
+      { slug: 'assassin', name: 'Assassin', level: 3, grantedProficiencies: { tools: ['Disguise kit', 'Poisoner\'s kit'] }, description: 'Assassinate: advantage on attacks vs creatures that haven\'t acted; auto-crit on surprised creatures. Infiltration Expertise: create false identities. Impostor: perfectly mimic another person.', features: [
         { level: 3, name: 'Bonus Proficiencies', description: 'Gain proficiency with the disguise kit and the poisoner\'s kit.' },
         { level: 3, name: 'Assassinate', description: 'Advantage on attack rolls against creatures that haven\'t taken a turn yet in combat. Any hit against a surprised creature is a critical hit.' },
         { level: 9, name: 'Infiltration Expertise', description: 'Spend 7 days and 25gp creating a false identity with forged documents, established contacts, and a disguise. You can\'t establish an identity for a real person.' },
@@ -1354,7 +1354,7 @@ export const CLASS_OPTIONS: Record<string, ClassOptionsDef> = {
         { level: 13, name: 'Unerring Eye', description: 'As an action (WIS mod uses per long rest), sense magical deceptions: reveal illusions, shapechanged creatures, and other magical obfuscations within 30ft.' },
         { level: 17, name: 'Eye for Weakness', description: 'While Insightful Fighting is active, add 3d6 to Sneak Attack damage against the target.' },
       ] },
-      { slug: 'mastermind', name: 'Mastermind', level: 3, grantedProficiencies: { tools: ['Disguise Kit', 'Forgery Kit'] }, description: 'Master of Intrigue: disguise self, forge documents, mimic speech. Master of Tactics: Help as bonus action from 30ft away. Misdirection: redirect enemy\'s Perception check to nearby ally.', features: [
+      { slug: 'mastermind', name: 'Mastermind', level: 3, grantedProficiencies: { tools: ['Disguise kit', 'Forgery kit'] }, description: 'Master of Intrigue: disguise self, forge documents, mimic speech. Master of Tactics: Help as bonus action from 30ft away. Misdirection: redirect enemy\'s Perception check to nearby ally.', features: [
         { level: 3, name: 'Master of Intrigue', description: 'Gain proficiency with the disguise kit, the forgery kit, and two gaming sets. You can unerringly mimic the accent and mannerisms of another language speaker if you have heard them speak for 1 minute.' },
         { level: 3, name: 'Master of Tactics', description: 'You can use the Help action as a bonus action. Additionally, you can use the Help action to aid an ally in attacking a creature even if the ally and the creature are up to 30ft from you.' },
         { level: 9, name: 'Insightful Manipulator', description: 'Spend 1 minute observing a creature to learn two of: STR/DEX/CON/INT comparison to you, class levels (if any), potential vulnerabilities. The DM chooses which two to reveal.' },
@@ -2133,7 +2133,7 @@ export interface MulticlassProfGrant {
 }
 
 export const MULTICLASS_PROF_GRANTS: Record<string, MulticlassProfGrant> = {
-  artificer:  { armor: ['Light Armor', 'Medium Armor', 'Shields'], tools: ["Thieves' Tools", "Tinker's Tools"] }, // TCoE p.10
+  artificer:  { armor: ['Light Armor', 'Medium Armor', 'Shields'], tools: ["Thieves' tools", "Tinker's tools"] }, // TCoE p.10
   barbarian:  { armor: ['Shields'], weapons: ['Simple Weapons', 'Martial Weapons'] },
   bard:       { armor: ['Light Armor'], skills: { count: 1, from: [] }, toolChoice: 'musical instrument' }, // any skill
   cleric:     { armor: ['Light Armor', 'Medium Armor', 'Shields'] },
@@ -2142,7 +2142,7 @@ export const MULTICLASS_PROF_GRANTS: Record<string, MulticlassProfGrant> = {
   monk:       { weapons: ['Simple Weapons', 'Shortswords'] },
   paladin:    { armor: ['Light Armor', 'Medium Armor', 'Shields'], weapons: ['Simple Weapons', 'Martial Weapons'] },
   ranger:     { armor: ['Light Armor', 'Medium Armor', 'Shields'], weapons: ['Simple Weapons', 'Martial Weapons'], skills: { count: 1, from: ['Animal Handling', 'Athletics', 'Insight', 'Investigation', 'Nature', 'Perception', 'Stealth', 'Survival'] } },
-  rogue:      { armor: ['Light Armor'], tools: ["Thieves' Tools"], skills: { count: 1, from: ['Acrobatics', 'Athletics', 'Deception', 'Insight', 'Intimidation', 'Investigation', 'Perception', 'Performance', 'Persuasion', 'Sleight of Hand', 'Stealth'] } },
+  rogue:      { armor: ['Light Armor'], tools: ["Thieves' tools"], skills: { count: 1, from: ['Acrobatics', 'Athletics', 'Deception', 'Insight', 'Intimidation', 'Investigation', 'Perception', 'Performance', 'Persuasion', 'Sleight of Hand', 'Stealth'] } },
   sorcerer:   {},
   warlock:    { armor: ['Light Armor'], weapons: ['Simple Weapons'] },
   wizard:     {},

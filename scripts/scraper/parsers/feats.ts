@@ -1,5 +1,6 @@
 import * as cheerio from 'cheerio'
 import { fetchPage } from '../fetcher.js'
+import { bookTitle } from '../bookTitle.js'
 
 const BASE = 'https://dnd5e.wikidot.com'
 const SOURCE = { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' }
@@ -62,16 +63,32 @@ async function parseFeat(slug: string, force: boolean): Promise<Record<string, u
     const html = await fetchPage(url, force)
     const $ = cheerio.load(html)
     const content = $('#page-content')
-    const name = pageTitle($)
+    const name = bookTitle(pageTitle($))
     if (!name || name.toLowerCase().includes('404') || name.toLowerCase().includes('does not exist')) return null
-    const text = content.text()
+    // The page's lines in order: "Source: …" and "Prerequisite: …" (sometimes one paragraph split
+    // by a line break), then the feat's paragraphs, lists and tables
+    const clean = (t: string) => t.replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim()
+    const blocks = content.find('p, ul, ol, table, h1, h2, h3, h4').toArray().filter(el => $(el).parents('table, ul, ol').length === 0)
+    const lines = blocks.flatMap(el => {
+      const $el = $(el)
+      if ($el.is('ul, ol')) return [$el.children('li').toArray().map(li => `• ${clean($(li).text())}`).join('\n')]
+      if ($el.is('table')) return [$el.find('tr').toArray().map(tr => $(tr).find('th, td').toArray().map(c => clean($(c).text())).join(' · ')).join('\n')]
+      return ($el.html() ?? '').split(/<br\s*\/?>/i).map(h => clean(cheerio.load(h).text()))
+    }).filter(Boolean)
+    let book: string | undefined
+    let prerequisite: string | undefined
+    const body: string[] = []
+    for (const line of lines) {
+      const src = line.match(/^Sour?ces?\s*:\s*(.*)$/i)  // one page spells it "Souce"
+      const pre = line.match(/^Prerequisites?\s*:\s*(.*)$/i)
+      if (src && !book) book = src[1]
+      else if (pre && !prerequisite) prerequisite = pre[1].replace(/\.$/, '')
+      else body.push(line)
+    }
+    // A blank line between paragraphs; a list's items stay together
+    const description = body.reduce((acc, line, i) => i === 0 ? line : acc + (line.startsWith('•') && body[i - 1].startsWith('•') ? '\n' : '\n\n') + line, '')
 
-    const prereqMatch = text.match(/prerequisite[s]?:([^\n.]+)/i)
-    const prerequisite = prereqMatch ? prereqMatch[1].trim() : undefined
-
-    const description = text.replace(/\s+/g, ' ').trim().slice(0, 3000)
-
-    return { slug: APP_SLUG[slug] ?? slug, name, prerequisite, description, source: { ...SOURCE, url } }
+    return { slug: APP_SLUG[slug] ?? slug, name, prerequisite, description, source: { ...SOURCE, url, ...(book ? { book } : {}) } }
   } catch (err) {
     console.warn(`  WARN: failed to parse feat ${slug}: ${err}`)
     return null

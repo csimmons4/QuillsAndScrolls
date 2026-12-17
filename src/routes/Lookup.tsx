@@ -4,6 +4,10 @@ import { cleanFeatDesc, FeatEffectBadges } from '../components/FeatPicker'
 import { cleanHigherLevels } from '../components/SpellStatBlock'
 import type { SpellDef, ItemDef, FeatDef, RaceDef, BackgroundDef, ClassDef } from '../content/loaders'
 import { RACE_VARIANTS } from '../data/raceVariants'
+import { CLASS_OPTIONS } from '../data/classData'
+import { Paragraphs } from '../components/Paragraphs'
+import { SKILL_LABELS, type Skill } from '../character/model'
+import { chosenIncreasesText } from '../character/race'
 
 type Category = 'all' | 'spells' | 'items' | 'feats' | 'races' | 'backgrounds' | 'classes'
 
@@ -22,9 +26,14 @@ const RARITY_COLORS: Record<string, string> = {
   common: 'text-parchment-500',
   uncommon: 'bg-green-100 text-green-700',
   rare: 'bg-blue-100 text-blue-700',
-  'very rare': 'bg-purple-100 text-purple-700',
+  'very rare': 'bg-violet-100 text-violet-700',
   legendary: 'bg-amber-100 text-amber-700',
-  artifact: 'bg-red-100 text-red-700',
+  artifact: 'bg-orange-100 text-orange-700',
+}
+
+/** The book an entry comes from, under its text */
+function SourceBook({ book }: { book?: string }) {
+  return book ? <p className="text-xs text-parchment-500 italic mt-3">Source: {book.replace(/\//g, ' / ')}</p> : null
 }
 
 function Tag({ children, className = '' }: { children: React.ReactNode; className?: string }) {
@@ -59,10 +68,11 @@ function spellParts(spell: SpellDef): Parts {
         </div>
       )}
     </div>
-    <p className="text-sm text-parchment-700 leading-relaxed whitespace-pre-line">{spell.description}</p>
+    <Paragraphs text={spell.description} className="text-sm text-parchment-700 leading-relaxed" />
     {spell.higherLevels && (
       <p className="text-sm text-parchment-600 mt-2 italic"><span className="font-medium not-italic text-parchment-800">At Higher Levels:</span> {cleanHigherLevels(spell.higherLevels)}</p>
     )}
+    <SourceBook book={spell.source.book} />
     </>,
   }
 }
@@ -72,9 +82,9 @@ function itemParts(item: ItemDef): Parts {
   return {
     title: item.name,
     meta: <>
-      {item.type && <Tag className="bg-parchment-100 text-parchment-600">{item.type}</Tag>}
+      {item.type && <Tag className="bg-parchment-100 text-parchment-600">{item.type}{item.typeDetail && ` (${item.typeDetail})`}</Tag>}
       {item.rarity && <Tag className={rarityClass.includes('bg-') ? rarityClass : `bg-parchment-50 ${rarityClass}`}>{item.rarity}</Tag>}
-      {item.attunement && <Tag className="bg-violet-100 text-violet-700">Attunement</Tag>}
+      {item.attunement && <Tag className="bg-violet-100 text-violet-700">Attunement{item.attunementNote && ` ${item.attunementNote}`}</Tag>}
     </>,
     body: <>
     {item.weaponStats && (
@@ -83,8 +93,10 @@ function itemParts(item: ItemDef): Parts {
         {item.weaponStats.finesse && <span>Finesse</span>}
         {item.weaponStats.ranged && <span>Ranged</span>}
         {item.weaponStats.versatile && <span>Versatile ({item.weaponStats.versatile})</span>}
+        {item.weaponStats.heavy && <span>Heavy</span>}
         {item.weaponStats.twoHanded && <span>Two-handed</span>}
         {item.weaponStats.light && <span>Light</span>}
+        {item.extraDamage?.map(x => <span key={x.dice + x.type}><span className="font-medium">Extra:</span> +{x.dice} {x.type ?? item.weaponStats!.damageType}{x.when ? ` ${x.when}` : ''}</span>)}
       </div>
     )}
     {item.armorStats && (
@@ -94,8 +106,9 @@ function itemParts(item: ItemDef): Parts {
         {item.armorStats.minStrength && <span>Min STR {item.armorStats.minStrength}</span>}
       </div>
     )}
-    {item.description && <p className="text-sm text-parchment-700 leading-relaxed">{item.description}</p>}
+    {item.description && <Paragraphs text={item.description} className="text-sm text-parchment-700 leading-relaxed" />}
     {!item.description && <p className="text-xs text-parchment-400 italic">No description available.</p>}
+    <SourceBook book={item.source.book} />
     </>,
   }
 }
@@ -110,14 +123,18 @@ function featParts(feat: FeatDef): Parts {
     </>,
     body: <>
     {feat.notes && feat.notes.length > 0 && (
-      <ul className="text-sm text-parchment-700 list-disc list-inside space-y-0.5 mb-2">
-        {feat.notes.map(n => <li key={n}>{n}</li>)}
-      </ul>
+      <div className="rounded border border-parchment-200 bg-parchment-100/60 px-3 py-2 mb-3">
+        <div className="text-[10px] font-bold uppercase tracking-wider text-parchment-500 mb-1">In short</div>
+        <ul className="text-sm text-parchment-700 list-disc list-inside space-y-0.5">
+          {feat.notes.map(n => <li key={n}>{n}</li>)}
+        </ul>
+      </div>
     )}
     {description
-      ? <p className="text-sm text-parchment-700 leading-relaxed">{description}</p>
+      ? <Paragraphs text={description} className="text-sm text-parchment-700 leading-relaxed" />
       : <p className="text-xs text-parchment-400 italic">No description available.</p>
     }
+    <SourceBook book={feat.source.book} />
     </>,
   }
 }
@@ -127,9 +144,15 @@ const ABILITY_LABELS: Record<string, string> = {
 }
 
 function raceParts(race: RaceDef): Parts {
-  const bonuses = race.abilityBonuses
-    ? Object.entries(race.abilityBonuses).filter(([, v]) => v !== 0).map(([k, v]) => `${ABILITY_LABELS[k] ?? k.toUpperCase()} +${v}`).join(', ')
-    : null
+  const fixed = Object.entries(race.abilityBonuses ?? {}).filter(([, v]) => v !== 0)
+  // The increases the player places, as the Creator says them (MotM races choose all of theirs)
+  const flex = chosenIncreasesText(race)
+  const bonuses = [
+    fixed.length === 6 && fixed.every(([, v]) => v === 1) ? 'Every score +1'
+      : fixed.map(([k, v]) => `${ABILITY_LABELS[k] ?? k.toUpperCase()} +${v}`).join(', '),
+    flex,
+  ].filter(Boolean).join(', ') || null
+  const languages = race.grantedLanguages ?? race.languages
   return {
     title: race.name,
     meta: <>
@@ -160,10 +183,10 @@ function raceParts(race: RaceDef): Parts {
         <span className="text-xs text-parchment-600">{race.grantedSkills.join(', ')}</span>
       </div>
     )}
-    {race.languages.length > 0 && (
+    {languages.length > 0 && !race.traits.some(t => /^Languages:/.test(t)) && (
       <div className="mb-2">
         <span className="text-xs font-medium text-parchment-700">Languages: </span>
-        <span className="text-xs text-parchment-600">{race.languages.join(', ')}</span>
+        <span className="text-xs text-parchment-600">{languages.join(', ')}</span>
       </div>
     )}
     {race.subraces && race.subraces.length > 0 && (
@@ -214,35 +237,30 @@ function raceParts(race: RaceDef): Parts {
 }
 
 function backgroundParts(bg: BackgroundDef): Parts {
+  const skill = (k: string) => SKILL_LABELS[k as Skill] ?? k
+  const title = (slug: string) => slug.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
+  const line = (label: string, text: string) => (
+    <div className="text-xs text-parchment-600 mb-1"><span className="font-medium text-parchment-800">{label}: </span>{text}</div>
+  )
   return {
     title: bg.name,
     meta: <>
       {bg.skillProficiencies.length > 0 && (
-        <Tag className="bg-blue-100 text-blue-700">{bg.skillProficiencies.join(', ')}</Tag>
+        <Tag className="bg-blue-100 text-blue-700">{bg.skillProficiencies.map(skill).join(', ')}</Tag>
       )}
     </>,
     body: <>
     {[bg.feature, ...bg.extraFeatures].filter(f => f.name).map(f => (
-      <div key={f.name} className="mb-2">
+      <div key={f.name} className="mb-3">
         <div className="text-xs font-semibold text-parchment-800 mb-0.5">Feature: {f.name}</div>
-        {f.description && <p className="text-sm text-parchment-700 whitespace-pre-line">{f.description}</p>}
+        {f.description && <Paragraphs text={f.description} className="text-sm text-parchment-700" />}
       </div>
     ))}
-    {bg.grantsFeat && (
-      <div className="text-xs text-parchment-600 mb-1">
-        <span className="font-medium text-parchment-800">Feat: </span>{bg.grantsFeat.slugs.join(', ').replace(/-/g, ' ')}{bg.grantsFeat.slugs.length > 1 ? ' (one of your choice)' : ''}
-      </div>
-    )}
-    {bg.toolProficiencies.length > 0 && (
-      <div className="text-xs text-parchment-600 mb-1">
-        <span className="font-medium text-parchment-800">Tools: </span>{bg.toolProficiencies.join(', ')}
-      </div>
-    )}
-    {bg.languages > 0 && (
-      <div className="text-xs text-parchment-600 mb-1">
-        <span className="font-medium text-parchment-800">Languages: </span>+{bg.languages} of your choice
-      </div>
-    )}
+    {bg.grantsFeat && line('Feat', `${bg.grantsFeat.slugs.map(title).join(', ')}${bg.grantsFeat.slugs.length > 1 ? ' (one of your choice)' : ''}${bg.grantsFeat.choice ? ` (${title(bg.grantsFeat.choice)})` : ''}`)}
+    {bg.skillChoices && line('Skills to choose', `${bg.skillChoices.count} of ${bg.skillChoices.from.map(skill).join(', ')}`)}
+    {bg.toolProficiencies.length > 0 && line('Tools', bg.toolProficiencies.join(', '))}
+    {bg.languages > 0 && line('Languages', `${bg.languages} of your choice`)}
+    {bg.startingEquipment.length > 0 && line('Equipment', bg.startingEquipment.filter(e => !e.includes('\n')).join(', ') + (bg.startingGold ? `, and ${bg.startingGold} gp` : ''))}
     {bg.variants?.length ? (
       <div className="mt-3">
         <div className="text-xs font-semibold text-parchment-800 mb-1">Variants</div>
@@ -255,11 +273,27 @@ function backgroundParts(bg: BackgroundDef): Parts {
         ))}
       </div>
     ) : null}
+    <SourceBook book={bg.book} />
     </>,
   }
 }
 
 function classParts(cls: ClassDef): Parts {
+  // Class and subclass features live in classData (the scraped class pages don't list them)
+  const opts = CLASS_OPTIONS[cls.slug]
+  const features = opts?.features?.length ? opts.features : cls.features
+  const line = (label: string, text: string) => (
+    <div className="text-xs text-parchment-600 mb-1"><span className="font-medium text-parchment-800">{label}: </span>{text}</div>
+  )
+  const featureRows = (list: { level: number; name: string; description?: string }[]) => list.map(f => (
+    <div key={`${f.level}-${f.name}`} className="pl-3 border-l-2 border-parchment-200">
+      <div className="flex items-center gap-2">
+        <Tag className="bg-parchment-100 text-parchment-500 shrink-0">Lvl {f.level}</Tag>
+        <span className="text-sm font-medium text-parchment-800">{f.name}</span>
+      </div>
+      {f.description && <p className="text-xs text-parchment-600 mt-0.5">{f.description}</p>}
+    </div>
+  ))
   return {
     title: cls.name,
     meta: <>
@@ -269,42 +303,31 @@ function classParts(cls: ClassDef): Parts {
       )}
     </>,
     body: <>
-    {cls.saveProficiencies.length > 0 && (
-      <div className="text-xs text-parchment-600 mb-1">
-        <span className="font-medium text-parchment-800">Saving Throws: </span>
-        {cls.saveProficiencies.map(s => ABILITY_LABELS[s] ?? s.toUpperCase()).join(', ')}
-      </div>
-    )}
-    {cls.armorProficiencies.length > 0 && (
-      <div className="text-xs text-parchment-600 mb-1">
-        <span className="font-medium text-parchment-800">Armor: </span>{cls.armorProficiencies.join(', ')}
-      </div>
-    )}
-    {cls.weaponProficiencies.length > 0 && (
-      <div className="text-xs text-parchment-600 mb-1">
-        <span className="font-medium text-parchment-800">Weapons: </span>{cls.weaponProficiencies.join(', ')}
-      </div>
-    )}
-    {cls.skillChoices.length > 0 && (
-      <div className="text-xs text-parchment-600 mb-2">
-        <span className="font-medium text-parchment-800">Skills (choose {cls.numSkillChoices}): </span>
-        {cls.skillChoices.join(', ')}
-      </div>
-    )}
-    {cls.features.length > 0 && (
-      <div className="mt-2 space-y-1">
+    {cls.saveProficiencies.length > 0 && line('Saving Throws', cls.saveProficiencies.map(s => ABILITY_LABELS[s] ?? s.toUpperCase()).join(', '))}
+    {cls.armorProficiencies.length > 0 && line('Armor', cls.armorProficiencies.join(', '))}
+    {cls.weaponProficiencies.length > 0 && line('Weapons', cls.weaponProficiencies.join(', '))}
+    {cls.toolProficiencies.length > 0 && line('Tools', cls.toolProficiencies.join(', '))}
+    {cls.skillChoices.length > 0 && line(`Skills (choose ${cls.numSkillChoices})`, cls.skillChoices.map(k => SKILL_LABELS[k as Skill] ?? k).join(', '))}
+    {features.length > 0 && (
+      <div className="mt-3 space-y-1">
         <div className="text-xs font-semibold text-parchment-800 mb-1">Class Features</div>
-        {cls.features.map(f => (
-          <div key={`${f.level}-${f.name}`} className="pl-3 border-l-2 border-parchment-200">
-            <div className="flex items-center gap-2">
-              <Tag className="bg-parchment-100 text-parchment-500 shrink-0">Lvl {f.level}</Tag>
-              <span className="text-sm font-medium text-parchment-800">{f.name}</span>
-            </div>
-            {f.description && <p className="text-xs text-parchment-600 mt-0.5">{f.description}</p>}
-          </div>
-        ))}
+        {featureRows(features)}
       </div>
     )}
+    {opts?.subclasses.length ? (
+      <div className="mt-4">
+        <div className="text-xs font-semibold text-parchment-800 mb-1">Subclasses (from level {opts.subclasses[0].level})</div>
+        <div className="space-y-1">
+          {opts.subclasses.map(sc => (
+            <details key={sc.slug} className="rounded border border-parchment-200 px-3 py-1.5">
+              <summary className="cursor-pointer text-sm font-medium text-parchment-800">{sc.name}</summary>
+              {sc.description && <p className="text-xs text-parchment-600 mt-1 mb-2">{sc.description}</p>}
+              <div className="space-y-1 mb-1">{featureRows(sc.features ?? [])}</div>
+            </details>
+          ))}
+        </div>
+      </div>
+    ) : null}
     </>,
   }
 }
@@ -385,7 +408,11 @@ export default function Lookup() {
       }
     }
     if (category === 'all' || category === 'items') {
-      for (const i of items) {
+      // Plain gear first, then by rarity, each by name (the wiki lists them by rarity, plain gear last)
+      const RARITY_ORDER = ['', 'common', 'uncommon', 'rare', 'very rare', 'legendary', 'artifact', 'varies', 'unknown']
+      const rank = (r: string) => { const i = RARITY_ORDER.indexOf(r.toLowerCase()); return i < 0 ? RARITY_ORDER.length : i }
+      const sorted = [...items].sort((a, b) => rank(a.rarity) - rank(b.rarity) || a.name.localeCompare(b.name))
+      for (const i of sorted) {
         if (!q || matches(i.name) || matches(i.description) || matches(i.type) || matches(i.rarity)) {
           out.push({ kind: 'item', data: i })
         }
@@ -407,20 +434,28 @@ export default function Lookup() {
     }
     if (category === 'all' || category === 'backgrounds') {
       for (const b of backgrounds) {
-        if (!q || matches(b.name) || b.skillProficiencies.some(s => matches(s)) || matches(b.feature.name) || matches(b.feature.description)) {
+        if (!q || matches(b.name) || b.skillProficiencies.some(s => matches(s) || matches(SKILL_LABELS[s as Skill])) || matches(b.feature.name) || matches(b.feature.description)) {
           out.push({ kind: 'background', data: b })
         }
       }
     }
     if (category === 'all' || category === 'classes') {
       for (const c of classes) {
-        if (!q || matches(c.name) || c.features.some(f => matches(f.name) || matches(f.description))) {
+        const opts = CLASS_OPTIONS[c.slug]
+        const features = [...(opts?.features?.length ? opts.features : c.features), ...(opts?.subclasses ?? []).flatMap(sc => [{ name: sc.name, description: sc.description ?? '' }, ...(sc.features ?? [])])]
+        if (!q || matches(c.name) || features.some(f => matches(f.name) || matches(f.description))) {
           out.push({ kind: 'class', data: c })
         }
       }
     }
 
-    return out
+    if (!q) return out
+    // Best matches first: the exact name, then names starting with the search, then names holding it
+    const rank = (e: ResultEntry) => {
+      const name = e.data.name.toLowerCase()
+      return name === q ? 0 : name.startsWith(q) ? 1 : name.includes(q) ? 2 : 3
+    }
+    return out.map((e, i) => ({ e, i, r: rank(e) })).sort((a, b) => a.r - b.r || a.i - b.i).map(x => x.e)
   }, [search, category, spellLevel, spellClass, spellSchool, spells, items, feats, races, backgrounds, classes])
 
   const PAGE = 50

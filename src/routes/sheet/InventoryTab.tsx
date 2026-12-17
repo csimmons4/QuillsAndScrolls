@@ -6,8 +6,8 @@ import { WeaponStatBlock, ArmorStatBlock, MagicItemStatBlock } from '../../compo
 import { type Coin, COIN_CP, normalizePurse, addValue, spendValue, formatPurse } from '../../character/currency'
 import { RollingNumber } from '../../components/RollingNumber'
 import { CoinEmblem, COIN_MARK, PouchIcon, ScaleIcon, QuillIcon } from '../../components/PurseIcons'
-import type { ItemDef } from '../../content/loaders'
-import { ABILITY_FULL, BodySlotKey, detectBodySlot, isArmorProficient, magicBonus, resolveArmor, resolveWeapon, weaponAttackBonus, weaponDamageMod } from './helpers'
+import type { ItemDef, WeaponStats } from '../../content/loaders'
+import { ABILITY_FULL, BodySlotKey, detectBodySlot, isArmorProficient, magicBonus, resolveArmor, resolveWeapon, weaponAttackBonus, weaponDamageMod, weaponExtraDamage, weaponUseOf, baseWeaponChoices, baseWeaponOf } from './helpers'
 import { useSheet } from './SheetContext'
 
 /** The Inventory tab: coin purse, attunement, infusions, loadout and the item lists with the item card */
@@ -66,9 +66,18 @@ export function InventoryTab() {
     attuned,
     resistances,
   } = useSheet()
-  return (
-    <div>
-      {/* Top row: Currency + Attunement */}
+  // A weapon's to-hit and damage modifier as its attack row works them out: proficiency, Battle Ready
+  // and Hex Warrior, the magic bonus and a potion on the blade (Dueling and Rage are the attack row's)
+  const weaponNumbers = (item: typeof char.equipment[number], ws: WeaponStats) => {
+    const bonus = magicBonus(item, artificerLevel, content.items)
+    const use = weaponUseOf(char, item, content.items, bonus)
+    const pw = potionWeaponMods(item.name)
+    return { atk: weaponAttackBonus(effectiveChar, ws, use.proficient ? pb : 0, bonus, use) + pw.bonus, dmg: weaponDamageMod(effectiveChar, ws, bonus, use) + pw.bonus }
+  }
+
+  // Top row: the purse and, beside it, Attunement and an artificer's Infusions. Without Infusions that
+  // column is short, so the Loadout joins it (on wide screens it fills the space beside the purse).
+  const topRow = (loadout: React.ReactNode) => (
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
         {/* Coin purse — a merchant's ledger: gold-leaf rolling balance, coin buttons, wax-seal
             Gain/Spend and a transaction log. The balance is one total, shown in gold. */}
@@ -504,10 +513,13 @@ export function InventoryTab() {
             </div>
           )
         })()}
+        {loadout}
         </div>{/* end right column */}
+      </div>
+  )
 
-
-      </div>{/* end top row grid */}
+  return (
+    <div>
 
       {/* ── Equipment Sections ── */}
       {(() => {
@@ -536,19 +548,22 @@ export function InventoryTab() {
           if (resolveArmor(item, content.items)) return 'armor'
           const def = content.items.find(i => i.slug === item.itemSlug && i.name)
           if (!def) return 'gear'
+          // A magic weapon of no one kind is a weapon before the player says which ("any sword")
+          if (def.type === 'Weapon' && baseWeaponChoices(def, content.items).length) return 'weapon'
           if (def.type === 'Potion') return 'potion'
           if (def.type === 'Ring') return 'ring'
           const n = item.name.toLowerCase()
-          if (/^rod\b/.test(n)) return 'rod'
-          if (/^scroll\b/.test(n)) return 'scroll'
-          if (/^staff\b/.test(n)) return 'staff'
-          if (/^wand\b/.test(n)) return 'wand'
+          if (def.type === 'Rod' || /^rod\b/.test(n)) return 'rod'
+          if (def.type === 'Scroll' || /^scroll\b/.test(n)) return 'scroll'
+          if (def.type === 'Staff' || /^staff\b/.test(n)) return 'staff'
+          if (def.type === 'Wand' || /^wand\b/.test(n)) return 'wand'
           return 'wondrous'
         }
         const CAT_KEYS: ItemCat[] = ['armor','potion','ring','rod','scroll','staff','wand','weapon','wondrous','gear']
         const grouped = Object.fromEntries(CAT_KEYS.map(c => [c, [] as {item: typeof char.equipment[0]; idx: number}[]])) as Record<ItemCat, {item: typeof char.equipment[0]; idx: number}[]>
         char.equipment.forEach((item, idx) => grouped[catOf(item)].push({ item, idx }))
-        const weapons = grouped.weapon.map(({ item, idx }) => ({ item, idx, ws: resolveWeapon(item, content.items)! }))
+        // A weapon whose kind isn't chosen yet has no stats, and no place in the hands of the Loadout
+        const weapons = grouped.weapon.map(({ item, idx }) => ({ item, idx, ws: resolveWeapon(item, content.items) }))
         const armors  = grouped.armor.map(({ item, idx }) => ({ item, idx, as_: resolveArmor(item, content.items)! }))
 
         // Armor enforcement: only one armor piece at a time (not shields)
@@ -785,18 +800,51 @@ export function InventoryTab() {
                   )}
                 </header>
                 <div className="px-4 py-3 space-y-2.5 border-t border-parchment-200">
+                  {/* A magic weapon of no one kind ("any sword"): which weapon it is. A growing weapon's state. */}
+                  {(() => {
+                    const choices = baseWeaponChoices(def, content.items)
+                    if (!choices.length && !def?.states) return null
+                    const setItem = (change: Partial<typeof item>) => patch({ equipment: char.equipment.map((e, i) => i === idx ? { ...e, ...change } : e) })
+                    const base = item.baseWeapon ?? baseWeaponOf(item, content.items)?.slug ?? ''
+                    return (
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                        {choices.length > 0 && (
+                          <label className="flex items-center gap-2 text-xs font-semibold text-parchment-600">
+                            Which weapon?
+                            <select className={`input py-0.5 text-xs w-auto ${base ? '' : 'border-amber-400'}`} value={base}
+                              onChange={e => setItem({ baseWeapon: e.target.value || undefined })}>
+                              {!base && <option value="">Choose…</option>}
+                              {choices.map(b => <option key={b.slug} value={b.slug}>{b.name}</option>)}
+                            </select>
+                          </label>
+                        )}
+                        {def?.states && (
+                          <label className="flex items-center gap-2 text-xs font-semibold text-parchment-600">
+                            {def.states.label}
+                            <select className="input py-0.5 text-xs w-auto" value={item.state ?? def.states.options[0].key}
+                              onChange={e => setItem({ state: e.target.value })}>
+                              {def.states.options.map(o => <option key={o.key} value={o.key}>{o.name}{o.weaponBonus ? ` (+${o.weaponBonus})` : ''}</option>)}
+                            </select>
+                          </label>
+                        )}
+                        {!ws && <p className="w-full text-xs text-amber-700">Choose which weapon it is to see its attack.</p>}
+                      </div>
+                    )
+                  })()}
                   {ws && (
                     (() => {
                       const pw = potionWeaponMods(item.name)
+                      const { atk, dmg } = weaponNumbers(item, ws)
                       return (
                         <WeaponStatBlock
                           ws={ws}
-                          attackBonus={weaponAttackBonus(effectiveChar, ws, pb, magicBonus(item, artificerLevel)) + pw.bonus}
-                          damageMod={weaponDamageMod(effectiveChar, ws, magicBonus(item, artificerLevel)) + pw.bonus}
-                          magicBonus={magicBonus(item, artificerLevel)}
+                          attackBonus={atk}
+                          damageMod={dmg}
+                          magicBonus={magicBonus(item, artificerLevel, content.items)}
                           attackDice={pw.attackDice}
                           damageDice={pw.damageDice}
                           potionBonus={pw.bonus}
+                          extra={weaponExtraDamage(item, content.items, ws)}
                         />
                       )
                     })()
@@ -1057,7 +1105,7 @@ export function InventoryTab() {
 
         // Equipped loadout summary
         const equippedArmor = armors.find(x => x.item.equipped && x.as_?.type !== 'shield')
-        const equippedWeapons = weapons.filter(x => x.item.equipped)
+        const equippedWeapons = weapons.filter(x => x.item.equipped && x.ws)
         const dualWieldWeapon = equippedWeapons.find(x => x.item.slot === 'dual')
         const mainHandWeapon = dualWieldWeapon ?? equippedWeapons.find(x => x.item.slot === 'main' || x.item.slot === 'both' || (!x.item.slot && x.item.equipped))
         const offHandWeapon = dualWieldWeapon ? undefined : equippedWeapons.find(x => x.item.slot === 'off')
@@ -1108,14 +1156,14 @@ export function InventoryTab() {
         // AC shown on the armor slot — same number as the Stats tab (fighting style, feats, items included)
         const currentAC = equippedArmor ? ac : null
 
-        return (
-          <div className="space-y-4">
-            {/* ── Loadout ── (only when something is equipped) */}
-            {hasLoadout && (
-            <div className="card">
+        // ── Loadout ── (only when something is equipped): beside the purse unless an artificer's
+        // Infusions fill that column
+        const loadoutBeside = artificerLevel < 2
+        const loadoutCard = hasLoadout && (
+            <div className={`card ${loadoutBeside ? 'p-3' : ''}`}>
               <div>
-                <div className="text-[10px] font-bold text-parchment-400 uppercase tracking-widest mb-2">Loadout</div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <div className="text-xs font-bold text-parchment-500 uppercase tracking-wider mb-2">Loadout</div>
+                <div className={`grid gap-2 grid-cols-2 ${loadoutBeside ? 'lg:grid-cols-3' : 'sm:grid-cols-3'}`}>
 
                   {/* Armor slot */}
                   {equippedArmor ? (
@@ -1167,7 +1215,7 @@ export function InventoryTab() {
                     (() => {
                       const w = dualWieldWeapon
                       const pw = potionWeaponMods(w.item.name)
-                      const atkBonus = weaponAttackBonus(effectiveChar, w.ws!, pb, magicBonus(w.item, artificerLevel)) + pw.bonus
+                      const atkBonus = weaponNumbers(w.item, w.ws!).atk
                       return (
                         <div className="col-span-1 sm:col-span-2 flex flex-col gap-1 rounded-lg border border-green-200 bg-green-50 px-3 py-2.5">
                           <div className="flex items-center justify-between">
@@ -1176,7 +1224,7 @@ export function InventoryTab() {
                           </div>
                           <span className="text-sm font-semibold text-green-900 truncate">{w.item.name} × 2</span>
                           <div className="flex items-center gap-3 mt-0.5">
-                            <span className="text-xs font-bold text-green-700">{w.ws!.damage}{(() => { const m = weaponDamageMod(effectiveChar, w.ws!, magicBonus(w.item, artificerLevel)) + pw.bonus; return m ? ` ${formatMod(m)}` : '' })()}{pw.damageDice} {w.ws!.damageType}</span>
+                            <span className="text-xs font-bold text-green-700">{w.ws!.damage}{(() => { const m = weaponNumbers(w.item, w.ws!).dmg; return m ? ` ${formatMod(m)}` : '' })()}{pw.damageDice} {w.ws!.damageType}</span>
                             <span className="text-xs text-green-600">{formatMod(atkBonus)}{pw.attackDice} to hit</span>
                           </div>
                         </div>
@@ -1202,7 +1250,7 @@ export function InventoryTab() {
                     (() => {
                       const w = mainHandWeapon
                       const pw = potionWeaponMods(w.item.name)
-                      const atkBonus = weaponAttackBonus(effectiveChar, w.ws!, pb, magicBonus(w.item, artificerLevel)) + pw.bonus
+                      const atkBonus = weaponNumbers(w.item, w.ws!).atk
                       return (
                         <div className="col-span-1 sm:col-span-2 flex flex-col gap-1 rounded-lg border border-green-200 bg-green-50 px-3 py-2.5">
                           <div className="flex items-center justify-between">
@@ -1211,7 +1259,7 @@ export function InventoryTab() {
                           </div>
                           <span className="text-sm font-semibold text-green-900 truncate">{w.item.name}</span>
                           <div className="flex items-center gap-3 mt-0.5">
-                            <span className="text-xs font-bold text-green-700">{w.ws!.damage}{(() => { const m = weaponDamageMod(effectiveChar, w.ws!, magicBonus(w.item, artificerLevel)) + pw.bonus; return m ? ` ${formatMod(m)}` : '' })()}{pw.damageDice} {w.ws!.damageType}</span>
+                            <span className="text-xs font-bold text-green-700">{w.ws!.damage}{(() => { const m = weaponNumbers(w.item, w.ws!).dmg; return m ? ` ${formatMod(m)}` : '' })()}{pw.damageDice} {w.ws!.damageType}</span>
                             <span className="text-xs text-green-600">{formatMod(atkBonus)}{pw.attackDice} to hit</span>
                           </div>
                         </div>
@@ -1224,7 +1272,7 @@ export function InventoryTab() {
                         (() => {
                           const w = mainHandWeapon
                           const pw = potionWeaponMods(w.item.name)
-                          const atkBonus = weaponAttackBonus(effectiveChar, w.ws!, pb, magicBonus(w.item, artificerLevel)) + pw.bonus
+                          const atkBonus = weaponNumbers(w.item, w.ws!).atk
                           return (
                             <div className="flex flex-col gap-1 rounded-lg border border-green-200 bg-green-50 px-3 py-2.5">
                               <div className="flex items-center justify-between">
@@ -1234,7 +1282,7 @@ export function InventoryTab() {
                               </div>
                               <span className="text-sm font-semibold text-green-900 truncate">{w.item.name}</span>
                               <div className="flex items-center gap-3 mt-0.5">
-                                <span className="text-xs font-bold text-green-700">{w.ws!.damage}{(() => { const m = weaponDamageMod(effectiveChar, w.ws!, magicBonus(w.item, artificerLevel)) + pw.bonus; return m ? ` ${formatMod(m)}` : '' })()}{pw.damageDice} {w.ws!.damageType}</span>
+                                <span className="text-xs font-bold text-green-700">{w.ws!.damage}{(() => { const m = weaponNumbers(w.item, w.ws!).dmg; return m ? ` ${formatMod(m)}` : '' })()}{pw.damageDice} {w.ws!.damageType}</span>
                                 <span className="text-xs text-green-600">{formatMod(atkBonus)}{pw.attackDice} to hit</span>
                               </div>
                             </div>
@@ -1263,7 +1311,7 @@ export function InventoryTab() {
                         (() => {
                           const w = offHandWeapon
                           const pw = potionWeaponMods(w.item.name)
-                          const atkBonus = weaponAttackBonus(effectiveChar, w.ws!, pb, magicBonus(w.item, artificerLevel)) + pw.bonus
+                          const atkBonus = weaponNumbers(w.item, w.ws!).atk
                           return (
                             <div className="flex flex-col gap-1 rounded-lg border border-green-200 bg-green-50 px-3 py-2.5">
                               <div className="flex items-center justify-between">
@@ -1273,7 +1321,7 @@ export function InventoryTab() {
                               </div>
                               <span className="text-sm font-semibold text-green-900 truncate">{w.item.name}</span>
                               <div className="flex items-center gap-3 mt-0.5">
-                                <span className="text-xs font-bold text-green-700">{w.ws!.damage}{(() => { const m = weaponDamageMod(effectiveChar, w.ws!, magicBonus(w.item, artificerLevel)) + pw.bonus; return m ? ` ${formatMod(m)}` : '' })()}{pw.damageDice} {w.ws!.damageType}</span>
+                                <span className="text-xs font-bold text-green-700">{w.ws!.damage}{(() => { const m = weaponNumbers(w.item, w.ws!).dmg; return m ? ` ${formatMod(m)}` : '' })()}{pw.damageDice} {w.ws!.damageType}</span>
                                 <span className="text-xs text-green-600">{formatMod(atkBonus)}{pw.attackDice} to hit</span>
                               </div>
                             </div>
@@ -1346,7 +1394,7 @@ export function InventoryTab() {
                   const hasTWFStyle = char.featuresChosen.some(fc => fc.value === 'two-weapon-fighting')
                   const effectiveMod = hasTWFStyle ? offMod : offDmgMod
                   return (
-                    <div className="col-span-2 sm:col-span-3 flex items-center gap-3 px-3 py-2 rounded-lg border border-amber-200 bg-amber-50">
+                    <div className="col-span-full flex items-center gap-3 px-3 py-2 rounded-lg border border-amber-200 bg-amber-50">
                       <div className="flex flex-col">
                         <span className="text-[10px] font-bold text-amber-600 uppercase tracking-widest">Bonus Action</span>
                         <span className="text-xs font-semibold text-amber-900">Two-Weapon Fighting</span>
@@ -1366,7 +1414,13 @@ export function InventoryTab() {
                 })()}
               </div>
             </div>
-            )}{/* end loadout card */}
+        )
+
+        return (
+          <>
+          {topRow(loadoutBeside ? loadoutCard : null)}
+          <div className="space-y-4">
+            {!loadoutBeside && loadoutCard}
 
             {/* ── Item Sections ── */}
             {(() => {
@@ -1408,7 +1462,7 @@ export function InventoryTab() {
                 <div className="mt-3 p-3 rounded-lg border border-parchment-200 bg-parchment-50">
                   <input className="input mb-2 text-sm" placeholder="Search…" value={addPanelSearch}
                     onChange={e => setAddPanelSearch(e.target.value)} autoFocus />
-                  <div className="space-y-1 max-h-52 overflow-y-auto">
+                  <div className="space-y-1 max-h-52 overflow-y-auto scroll-hint">
                     {content.items
                       .filter(it => it.name && !TIERED_BASE_SLUGS.has(it.slug) && filter(it) && (!addPanelSearch || it.name.toLowerCase().includes(addPanelSearch.toLowerCase())))
                       .map(it => (
@@ -1505,7 +1559,7 @@ export function InventoryTab() {
                             return (
                               <div className="mb-3 p-3 rounded-lg border border-parchment-200 bg-parchment-50">
                                 <input className="input mb-2 text-sm" placeholder="Search armor…" value={addPanelSearch} onChange={e => setAddPanelSearch(e.target.value)} autoFocus />
-                                <div className="space-y-2 max-h-52 overflow-y-auto">
+                                <div className="space-y-2 max-h-52 overflow-y-auto scroll-hint">
                                   {sections.map(section => {
                                     const items = addPanelSearch ? filtered : all.filter(a => a.group === section.label)
                                     if (items.length === 0) return null
@@ -1556,7 +1610,7 @@ export function InventoryTab() {
                               if (as_.minStrength && effectiveChar.abilityScores.str < as_.minStrength) warnings.push(`STR ${as_.minStrength} req.`)
                               const def = content.items.find(i => i.slug === item.itemSlug && i.name)
                               const descParts = [warnings.length ? `⚠ ${warnings.join(' · ')}` : null, def?.description || null, item.notes || null].filter(Boolean)
-                              return itemRow({ item, idx, badge: calcAC, badgeColor: 'bg-blue-100 text-blue-700', descriptionText: descParts.join('\n\n') || null })
+                              return itemRow({ item, idx, badge: calcAC, badgeColor: 'bg-blue-100 text-blue-700', descriptionText: descParts.join('\n\n') || null, showAttune: def?.attunement })
                             })}
                           </div>
                         </div>
@@ -1631,7 +1685,7 @@ export function InventoryTab() {
                             return (
                               <div className="mb-3 p-3 rounded-lg border border-parchment-200 bg-parchment-50">
                                 <input className="input mb-2 text-sm" placeholder="Search weapons…" value={addPanelSearch} onChange={e => setAddPanelSearch(e.target.value)} autoFocus />
-                                <div className="space-y-2 max-h-52 overflow-y-auto">
+                                <div className="space-y-2 max-h-52 overflow-y-auto scroll-hint">
                                   {sections.map(section => {
                                     const items = addPanelSearch ? filtered : all.filter(w => w.group === section.label)
                                     if (items.length === 0) return null
@@ -1667,13 +1721,16 @@ export function InventoryTab() {
                           })()}
                           <div className="space-y-1.5">
                             {shown.weapon.map(({ item, idx }) => {
-                              const ws = resolveWeapon(item, content.items)!
-                              const bonus = magicBonus(item, artificerLevel)
+                              const ws = resolveWeapon(item, content.items)
+                              // A magic weapon's rules text, and its Attune button when it needs attunement
+                              const def = content.items.find(i => i.slug === item.itemSlug && i.name)
+                              const text = [def?.rarity ? def.description : '', item.notes].filter(Boolean).join('\n\n') || null
+                              if (!ws) return itemRow({ item, idx, badge: 'Which weapon?', badgeColor: 'bg-amber-100 text-amber-700', descriptionText: text, showAttune: def?.attunement })
                               const pw = potionWeaponMods(item.name)
-                              const dmgMod = weaponDamageMod(effectiveChar, ws, bonus) + pw.bonus
+                              const dmgMod = weaponNumbers(item, ws).dmg
                               const dmgStr = ws.damage === '—' ? ws.damage : `${ws.damage}${dmgMod !== 0 ? formatMod(dmgMod) : ''}${pw.damageDice} ${ws.damageType}`
                               const badge = `${dmgStr}${ws.finesse ? ' · Finesse' : ''}${ws.ranged ? ' · Ranged' : ''}`
-                              return itemRow({ item, idx, badge, badgeColor: 'bg-green-100 text-green-700', descriptionText: item.notes || null })
+                              return itemRow({ item, idx, badge, badgeColor: 'bg-green-100 text-green-700', descriptionText: text, showAttune: def?.attunement })
                             })}
                           </div>
                         </div>
@@ -1797,7 +1854,7 @@ export function InventoryTab() {
                           {addPanel === 'add-gear-browse' && (
                             <div className="mb-3 p-3 rounded-lg border border-parchment-200 bg-parchment-50">
                               <input className="input mb-2 text-sm" placeholder="Search gear…" value={addPanelSearch} onChange={e => setAddPanelSearch(e.target.value)} autoFocus />
-                              <div className="space-y-2 max-h-52 overflow-y-auto">
+                              <div className="space-y-2 max-h-52 overflow-y-auto scroll-hint">
                                 {COMMON_GEAR.map(cat => {
                                   const items = cat.items.filter(n => !addPanelSearch || n.toLowerCase().includes(addPanelSearch.toLowerCase()))
                                   if (items.length === 0) return null
@@ -1851,6 +1908,7 @@ export function InventoryTab() {
               )
             })()}
           </div>
+          </>
         )
       })()}
 

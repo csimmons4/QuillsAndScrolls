@@ -137,7 +137,7 @@
   },
   {
     "slug": "half-elf",
-    "name": "Half Elf",
+    "name": "Half-Elf",
     "abilityBonuses": {},
     "size": "Medium",
     "speed": 30,
@@ -171,7 +171,7 @@
   },
   {
     "slug": "half-orc",
-    "name": "Half Orc",
+    "name": "Half-Orc",
     "abilityBonuses": {},
     "size": "Medium",
     "speed": 30,
@@ -203,7 +203,7 @@
     "slug": "halfling",
     "name": "Halfling",
     "abilityBonuses": {},
-    "size": "small",
+    "size": "Small",
     "speed": 25,
     "traits": [
       "Ability Score Increase.",
@@ -306,7 +306,7 @@
     "slug": "aarakocra",
     "name": "Aarakocra",
     "abilityBonuses": {},
-    "size": "large",
+    "size": "Medium",
     "speed": 30,
     "traits": [
       "Ability Score Increase.",
@@ -331,7 +331,7 @@
     "slug": "aasimar",
     "name": "Aasimar",
     "abilityBonuses": {},
-    "size": "Medium",
+    "size": "Small or Medium",
     "speed": 30,
     "traits": [
       "Ability Score Increase.",
@@ -364,7 +364,7 @@
     "slug": "changeling",
     "name": "Changeling",
     "abilityBonuses": {},
-    "size": "Medium",
+    "size": "Small or Medium",
     "speed": 30,
     "traits": [
       "Ability Score Increase.",
@@ -538,7 +538,7 @@
     "slug": "genasi-air",
     "name": "Air Genasi",
     "abilityBonuses": {},
-    "size": "Medium",
+    "size": "Small or Medium",
     "speed": 35,
     "traits": [
       "A typical genasi has a life span of 120 years",
@@ -565,7 +565,7 @@
     "slug": "genasi-earth",
     "name": "Earth Genasi",
     "abilityBonuses": {},
-    "size": "Medium",
+    "size": "Small or Medium",
     "speed": 30,
     "traits": [
       "A typical genasi has a life span of 120 years",
@@ -591,7 +591,7 @@
     "slug": "genasi-fire",
     "name": "Fire Genasi",
     "abilityBonuses": {},
-    "size": "Medium",
+    "size": "Small or Medium",
     "speed": 30,
     "traits": [
       "A typical genasi has a life span of 120 years",
@@ -617,7 +617,7 @@
     "slug": "genasi-water",
     "name": "Water Genasi",
     "abilityBonuses": {},
-    "size": "Medium",
+    "size": "Small or Medium",
     "speed": 30,
     "traits": [
       "A typical genasi has a life span of 120 years",
@@ -734,7 +734,7 @@
     "slug": "harengon",
     "name": "Harengon",
     "abilityBonuses": {},
-    "size": "Medium",
+    "size": "Small or Medium",
     "speed": 30,
     "traits": [
       "Ability Score Increase.",
@@ -760,7 +760,7 @@
     "slug": "kenku",
     "name": "Kenku",
     "abilityBonuses": {},
-    "size": "Medium",
+    "size": "Small or Medium",
     "speed": 30,
     "traits": [
       "Ability Score Increase.",
@@ -785,7 +785,7 @@
   },
   {
     "slug": "locathah",
-    "name": "Locathah (LR)",
+    "name": "Locathah",
     "abilityBonuses": {},
     "size": "Medium",
     "speed": 30,
@@ -810,9 +810,9 @@
   },
   {
     "slug": "owlin",
-    "name": "Owlin (SCC)",
+    "name": "Owlin",
     "abilityBonuses": {},
-    "size": "Medium",
+    "size": "Small or Medium",
     "speed": 30,
     "traits": [
       "Ability Score Increase.",
@@ -889,7 +889,7 @@
   },
   {
     "slug": "shadar-kai",
-    "name": "Shadar-Kai",
+    "name": "Shadar-kai",
     "abilityBonuses": {},
     "size": "Medium",
     "speed": 30,
@@ -918,7 +918,7 @@
     "slug": "tabaxi",
     "name": "Tabaxi",
     "abilityBonuses": {},
-    "size": "Medium",
+    "size": "Small or Medium",
     "speed": 30,
     "traits": [
       "Ability Score Increase.",
@@ -944,7 +944,7 @@
     "slug": "tortle",
     "name": "Tortle",
     "abilityBonuses": {},
-    "size": "Medium",
+    "size": "Small or Medium",
     "speed": 30,
     "traits": [
       "Ability Score Increase.",
@@ -972,7 +972,7 @@
     "slug": "triton",
     "name": "Triton",
     "abilityBonuses": {},
-    "size": "small",
+    "size": "Medium",
     "speed": 30,
     "traits": [
       "Ability Score Increase.",
@@ -998,9 +998,9 @@
   },
   {
     "slug": "verdan",
-    "name": "Verdan (AI)",
+    "name": "Verdan",
     "abilityBonuses": {},
-    "size": "small",
+    "size": "Small",
     "speed": 30,
     "traits": [
       "Ability Score Increase.",
@@ -1025,7 +1025,7 @@
     "slug": "bugbear",
     "name": "Bugbear",
     "abilityBonuses": {},
-    "size": "small",
+    "size": "Medium",
     "speed": 30,
     "traits": [
       "Ability Score Increase.",
@@ -1269,7 +1269,7 @@
     "slug": "shifter",
     "name": "Shifter",
     "abilityBonuses": {},
-    "size": "large",
+    "size": "Medium",
     "speed": 30,
     "traits": [
       "Ability Score Increase.",
@@ -1301,9 +1301,9 @@
   },
   {
     "slug": "yuan-ti",
-    "name": "Yuan Ti",
+    "name": "Yuan-ti",
     "abilityBonuses": {},
-    "size": "Medium",
+    "size": "Small or Medium",
     "speed": 30,
     "traits": [
       "Ability Score Increase.",
@@ -1391,7 +1391,7 @@
     "slug": "dhampir",
     "name": "Dhampir",
     "abilityBonuses": {},
-    "size": "Medium",
+    "size": "Small or Medium",
     "speed": 35,
     "traits": [
       "Dhampir Hungers",
@@ -1422,7 +1422,7 @@
     "slug": "hexblood",
     "name": "Hexblood",
     "abilityBonuses": {},
-    "size": "Medium",
+    "size": "Small or Medium",
     "speed": 30,
     "traits": [
       "Heir of Hags",
@@ -1456,7 +1456,7 @@
     "slug": "reborn",
     "name": "Reborn",
     "abilityBonuses": {},
-    "size": "Medium",
+    "size": "Small or Medium",
     "speed": 30,
     "traits": [
       "Faded Memories",
@@ -1541,7 +1541,7 @@
     "slug": "vedalken",
     "name": "Vedalken",
     "abilityBonuses": {},
-    "size": "medium",
+    "size": "Medium",
     "speed": 30,
     "traits": [
       "Ability Score Increase.",
@@ -1618,7 +1618,7 @@
     "slug": "hadozee",
     "name": "Hadozee",
     "abilityBonuses": {},
-    "size": "Medium",
+    "size": "Small or Medium",
     "speed": 30,
     "traits": [
       "Ability Score Increase.",
@@ -1642,7 +1642,7 @@
     "slug": "plasmoid",
     "name": "Plasmoid",
     "abilityBonuses": {},
-    "size": "tiny",
+    "size": "Small or Medium",
     "speed": 30,
     "traits": [
       "Ability Score Increase.",
@@ -1668,7 +1668,7 @@
     "slug": "thri-kreen",
     "name": "Thri-kreen",
     "abilityBonuses": {},
-    "size": "Medium",
+    "size": "Small or Medium",
     "speed": 30,
     "traits": [
       "Ability Score Increase.",
@@ -1744,7 +1744,7 @@
     "slug": "custom-lineage",
     "name": "Custom Lineage",
     "abilityBonuses": {},
-    "size": "Small",
+    "size": "Small or Medium",
     "speed": 30,
     "traits": [
       "Creature type.",
@@ -1792,7 +1792,7 @@
   },
   {
     "slug": "grung",
-    "name": "Grung (OGA)",
+    "name": "Grung",
     "abilityBonuses": {},
     "size": "Small",
     "speed": 30,

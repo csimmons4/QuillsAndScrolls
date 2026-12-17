@@ -6,7 +6,7 @@
 import type { Character } from './model'
 import type { ContentData } from '../content/ContentProvider'
 import { hpMax, totalLevel, passivePerception, skillMod, spellSaveDC } from './derive'
-import { featChoicesOf, sumFeatBonuses } from './featBonuses'
+import { featChoicesOf, featPicksOf, sumFeatBonuses } from './featBonuses'
 import { sumItemBonuses, effectiveAbilityScores } from './itemBonuses'
 import { runningPotions, sumPotionEffects } from './potionEffects'
 import { infusionBonus } from '../data/classData'
@@ -17,10 +17,16 @@ import { characterBackground } from './background'
 type Content = ContentData
 export type ItemBonuses = ReturnType<typeof sumItemBonuses>
 
+/** Whether a `featuresChosen` key records a feat taken (`feat-l1`, `feat-background`, `feat-<class>-…`,
+ *  `feat-manual-…`). `feat-expertise-<feat>` is the skill a feat's Expertise went to, not a feat. */
+export function isFeatKey(key: string): boolean {
+  return key.startsWith('feat-') && !key.startsWith('feat-expertise-')
+}
+
 /** The feats a character has taken (every `feat-…` choice) */
-export function featSlugsOf(char: Character): string[] {
+export function featSlugsOf(char: Pick<Character, 'featuresChosen'>): string[] {
   return char.featuresChosen
-    .filter(fc => fc.key.startsWith('feat-'))
+    .filter(fc => isFeatKey(fc.key))
     .map(fc => typeof fc.value === 'string' ? fc.value : fc.value[0])
 }
 
@@ -74,7 +80,7 @@ export interface RestingVitals {
 /** Maximum HP, AC, passives and spell save DC as the sheet shows them, minus session-only effects */
 export function restingVitals(char: Character, content: Content): RestingVitals {
   const featSlugs = featSlugsOf(char)
-  const featBonuses = sumFeatBonuses(featSlugs, content.feats, featChoicesOf(char))
+  const featBonuses = sumFeatBonuses(featSlugs, content.feats, featChoicesOf(char), featPicksOf(char))
   const itemBonuses = itemBonusesOf(char, content)
   const fx = sumPotionEffects(runningPotions(char, content.items))
   const effectiveChar = effectiveCharOf(char, itemBonuses, fx.abilityOverrides)

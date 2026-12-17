@@ -21,6 +21,7 @@ import { FeaturesTab } from './sheet/FeaturesTab'
 import { SummonsTab } from './sheet/SummonsTab'
 import { NotesTab } from './sheet/NotesTab'
 import { NumberInput } from '../components/NumberInput'
+import { isFeatKey } from '../character/vitals'
 
 export default function Sheet() {
   const model = useSheetModel()
@@ -1243,7 +1244,7 @@ export default function Sheet() {
                 .sort((a, b) => a.name.localeCompare(b.name))
                 .map(f => {
                   const alreadyHas = char.featuresChosen.some(fc =>
-                    (fc.key === 'feat-l1' || fc.key.startsWith('feat-')) &&
+                    isFeatKey(fc.key) &&
                     (fc.value === f.slug || (Array.isArray(fc.value) && fc.value[0] === f.slug))
                   )
                   return (

@@ -25,23 +25,23 @@ export const ITEM_OVERLAY: Record<string, Partial<ItemDef>> = {
   'spear':          { weaponStats: { damage: '1d6',  damageType: 'piercing',    label: 'Spear',           weight: 3,  versatile: '1d8' } },
 
   // ── Simple ranged ─────────────────────────────────────────────────────────
-  'crossbow-light': { weaponStats: { damage: '1d8',  damageType: 'piercing',    label: 'Light Crossbow',  weight: 5,  ranged: true } },
+  'crossbow-light': { weaponStats: { damage: '1d8',  damageType: 'piercing',    label: 'Light Crossbow',  weight: 5,  ranged: true, twoHanded: true } },
   'dart':           { weaponStats: { damage: '1d4',  damageType: 'piercing',    label: 'Dart',            weight: 0.25, finesse: true, ranged: true } },
-  'shortbow':       { weaponStats: { damage: '1d6',  damageType: 'piercing',    label: 'Shortbow',        weight: 2,  ranged: true } },
+  'shortbow':       { weaponStats: { damage: '1d6',  damageType: 'piercing',    label: 'Shortbow',        weight: 2,  ranged: true, twoHanded: true } },
   'sling':          { weaponStats: { damage: '1d4',  damageType: 'bludgeoning', label: 'Sling',           weight: 0,  ranged: true } },
 
   // ── Martial melee ─────────────────────────────────────────────────────────
   'battleaxe':      { weaponStats: { damage: '1d8',  damageType: 'slashing',    label: 'Battleaxe',       weight: 4,  versatile: '1d10' } },
   'flail':          { weaponStats: { damage: '1d8',  damageType: 'bludgeoning', label: 'Flail',           weight: 2 } },
-  'glaive':         { weaponStats: { damage: '1d10', damageType: 'slashing',    label: 'Glaive',          weight: 6,  twoHanded: true } },
-  'greataxe':       { weaponStats: { damage: '1d12', damageType: 'slashing',    label: 'Greataxe',        weight: 7,  twoHanded: true } },
-  'greatsword':     { weaponStats: { damage: '2d6',  damageType: 'slashing',    label: 'Greatsword',      weight: 6,  twoHanded: true } },
-  'halberd':        { weaponStats: { damage: '1d10', damageType: 'slashing',    label: 'Halberd',         weight: 6,  twoHanded: true } },
+  'glaive':         { weaponStats: { damage: '1d10', damageType: 'slashing',    label: 'Glaive',          weight: 6,  twoHanded: true, heavy: true } },
+  'greataxe':       { weaponStats: { damage: '1d12', damageType: 'slashing',    label: 'Greataxe',        weight: 7,  twoHanded: true, heavy: true } },
+  'greatsword':     { weaponStats: { damage: '2d6',  damageType: 'slashing',    label: 'Greatsword',      weight: 6,  twoHanded: true, heavy: true } },
+  'halberd':        { weaponStats: { damage: '1d10', damageType: 'slashing',    label: 'Halberd',         weight: 6,  twoHanded: true, heavy: true } },
   'lance':          { weaponStats: { damage: '1d12', damageType: 'piercing',    label: 'Lance',           weight: 6 } },
   'longsword':      { weaponStats: { damage: '1d8',  damageType: 'slashing',    label: 'Longsword',       weight: 3,  versatile: '1d10' } },
-  'maul':           { weaponStats: { damage: '2d6',  damageType: 'bludgeoning', label: 'Maul',            weight: 10, twoHanded: true } },
+  'maul':           { weaponStats: { damage: '2d6',  damageType: 'bludgeoning', label: 'Maul',            weight: 10, twoHanded: true, heavy: true } },
   'morningstar':    { weaponStats: { damage: '1d8',  damageType: 'piercing',    label: 'Morningstar',     weight: 4 } },
-  'pike':           { weaponStats: { damage: '1d10', damageType: 'piercing',    label: 'Pike',            weight: 18, twoHanded: true } },
+  'pike':           { weaponStats: { damage: '1d10', damageType: 'piercing',    label: 'Pike',            weight: 18, twoHanded: true, heavy: true } },
   'rapier':         { weaponStats: { damage: '1d8',  damageType: 'piercing',    label: 'Rapier',          weight: 2,  finesse: true } },
   'scimitar':       { weaponStats: { damage: '1d6',  damageType: 'slashing',    label: 'Scimitar',        weight: 3,  finesse: true, light: true } },
   'shortsword':     { weaponStats: { damage: '1d6',  damageType: 'piercing',    label: 'Shortsword',      weight: 2,  finesse: true, light: true } },
@@ -52,8 +52,8 @@ export const ITEM_OVERLAY: Record<string, Partial<ItemDef>> = {
 
   // ── Martial ranged ────────────────────────────────────────────────────────
   'crossbow-hand':  { weaponStats: { damage: '1d6',  damageType: 'piercing',    label: 'Hand Crossbow',   weight: 3,  ranged: true } },
-  'crossbow-heavy': { weaponStats: { damage: '1d10', damageType: 'piercing',    label: 'Heavy Crossbow',  weight: 18, ranged: true, twoHanded: true } },
-  'longbow':        { weaponStats: { damage: '1d8',  damageType: 'piercing',    label: 'Longbow',         weight: 2,  ranged: true, twoHanded: true } },
+  'crossbow-heavy': { weaponStats: { damage: '1d10', damageType: 'piercing',    label: 'Heavy Crossbow',  weight: 18, ranged: true, twoHanded: true, heavy: true } },
+  'longbow':        { weaponStats: { damage: '1d8',  damageType: 'piercing',    label: 'Longbow',         weight: 2,  ranged: true, twoHanded: true, heavy: true } },
   'net':            { weaponStats: { damage: '—',    damageType: '—',           label: 'Net',             weight: 3,  ranged: true } },
 
   // ── Light armor ───────────────────────────────────────────────────────────
@@ -87,7 +87,6 @@ export const ITEM_OVERLAY: Record<string, Partial<ItemDef>> = {
 
   // ── Magic longswords ──────────────────────────────────────────────────────
   'acheron-blade':           { weaponStats: { damage: '1d8',  damageType: 'slashing',    label: 'Acheron Blade',           versatile: '1d10' } },
-  'blackrazor':              { weaponStats: { damage: '1d8',  damageType: 'slashing',    label: 'Blackrazor',              versatile: '1d10' } },
   'blade-of-avernus':        { weaponStats: { damage: '1d8',  damageType: 'slashing',    label: 'Blade of Avernus',        versatile: '1d10' } },
   'blade-of-the-medusa':     { weaponStats: { damage: '1d8',  damageType: 'slashing',    label: 'Blade of the Medusa',     versatile: '1d10' } },
   'bloodshed-blade':         { weaponStats: { damage: '1d8',  damageType: 'slashing',    label: 'Bloodshed Blade',         versatile: '1d10' } },
@@ -106,8 +105,6 @@ export const ITEM_OVERLAY: Record<string, Partial<ItemDef>> = {
   'nepenthe':                { weaponStats: { damage: '1d8',  damageType: 'slashing',    label: 'Nepenthe',                versatile: '1d10' } },
   'nine-lives-stealer':      { weaponStats: { damage: '1d8',  damageType: 'slashing',    label: 'Nine Lives Stealer',      versatile: '1d10' } },
   'polymorph-blade':         { weaponStats: { damage: '1d8',  damageType: 'slashing',    label: 'Polymorph Blade',         versatile: '1d10' } },
-  'ruinblade':               { weaponStats: { damage: '1d8',  damageType: 'slashing',    label: 'Ruinblade',               versatile: '1d10' } },
-  'snicker-snack':           { weaponStats: { damage: '1d8',  damageType: 'slashing',    label: 'Snicker-Snack',           versatile: '1d10' } },
   'sun-blade':               { weaponStats: { damage: '1d8',  damageType: 'radiant',     label: 'Sun Blade',               versatile: '1d10', finesse: true } },
   'sword-of-answering':      { weaponStats: { damage: '1d8',  damageType: 'slashing',    label: 'Sword of Answering',      versatile: '1d10' } },
   'sword-of-kas':            { weaponStats: { damage: '1d8',  damageType: 'slashing',    label: 'Sword of Kas',            versatile: '1d10' } },
@@ -122,13 +119,12 @@ export const ITEM_OVERLAY: Record<string, Partial<ItemDef>> = {
   'vorpal-sword':            { weaponStats: { damage: '1d8',  damageType: 'slashing',    label: 'Vorpal Sword',            versatile: '1d10' } },
 
   // ── Magic greatswords ─────────────────────────────────────────────────────
-  'hazirawn':                { weaponStats: { damage: '2d6',  damageType: 'slashing',    label: 'Hazirawn',                twoHanded: true } },
-  'waythe':                  { weaponStats: { damage: '2d6',  damageType: 'slashing',    label: 'Waythe',                  twoHanded: true } },
+  'hazirawn':                { weaponStats: { damage: '2d6',  damageType: 'slashing',    label: 'Hazirawn',                twoHanded: true, heavy: true } },
+  'waythe':                  { weaponStats: { damage: '2d6',  damageType: 'slashing',    label: 'Waythe',                  twoHanded: true, heavy: true } },
 
   // ── Magic scimitar / rapier / shortsword ──────────────────────────────────
   'scimitar-of-speed':       { weaponStats: { damage: '1d6',  damageType: 'slashing',    label: 'Scimitar of Speed',       finesse: true, light: true } },
   'silken-spite':            { weaponStats: { damage: '1d8',  damageType: 'piercing',    label: 'Silken Spite',            finesse: true } },
-  'serpent-s-fang':          { weaponStats: { damage: '1d6',  damageType: 'piercing',    label: "Serpent's Fang",          finesse: true, light: true } },
 
   // ── Magic daggers ─────────────────────────────────────────────────────────
   'baleful-talon':           { weaponStats: { damage: '1d4',  damageType: 'piercing',    label: 'Baleful Talon',           finesse: true, light: true } },
@@ -143,22 +139,18 @@ export const ITEM_OVERLAY: Record<string, Partial<ItemDef>> = {
   // ── Magic axes ────────────────────────────────────────────────────────────
   'azuredge':                { weaponStats: { damage: '1d8',  damageType: 'slashing',    label: 'Azuredge',                versatile: '1d10' } },
   'berserker-axe':           { weaponStats: { damage: '1d8',  damageType: 'slashing',    label: 'Berserker Axe',           versatile: '1d10' } },
-  'bloodaxe':                { weaponStats: { damage: '1d8',  damageType: 'slashing',    label: 'Bloodaxe',                versatile: '1d10' } },
   'fane-eater':              { weaponStats: { damage: '1d8',  damageType: 'slashing',    label: 'Fane-Eater',              versatile: '1d10' } },
-  'woodcutter-s-axe':        { weaponStats: { damage: '1d8',  damageType: 'slashing',    label: "Woodcutter's Axe",        versatile: '1d10' } },
   'axe-of-the-dwarvish-lords':{ weaponStats: { damage: '1d8', damageType: 'slashing',    label: 'Axe of the Dwarvish Lords', versatile: '1d10' } },
   'yester-hill-axe':          { weaponStats: { damage: '1d8', damageType: 'slashing',    label: 'Yester Hill Axe',           versatile: '1d10' } },
-  'bloodrage-greataxe':      { weaponStats: { damage: '1d12', damageType: 'slashing',    label: 'Bloodrage Greataxe',      twoHanded: true } },
-  'flayer-slayer':           { weaponStats: { damage: '1d12', damageType: 'slashing',    label: 'Flayer Slayer',           twoHanded: true } },
-  "gurts-greataxe":          { weaponStats: { damage: '1d12', damageType: 'slashing',    label: "Gurt's Greataxe",         twoHanded: true } },
-  'orcsplitter':             { weaponStats: { damage: '1d12', damageType: 'slashing',    label: 'Orcsplitter',             twoHanded: true } },
-  'adze-of-annam':           { weaponStats: { damage: '1d12', damageType: 'slashing',    label: 'Adze of Annam',           twoHanded: true } },
+  'bloodrage-greataxe':      { weaponStats: { damage: '1d12', damageType: 'slashing',    label: 'Bloodrage Greataxe',      twoHanded: true, heavy: true } },
+  'flayer-slayer':           { weaponStats: { damage: '1d12', damageType: 'slashing',    label: 'Flayer Slayer',           twoHanded: true, heavy: true } },
+  "gurts-greataxe":          { weaponStats: { damage: '1d12', damageType: 'slashing',    label: "Gurt's Greataxe",         twoHanded: true, heavy: true } },
+  'orcsplitter':             { weaponStats: { damage: '1d12', damageType: 'slashing',    label: 'Orcsplitter',             twoHanded: true, heavy: true } },
+  'adze-of-annam':           { weaponStats: { damage: '1d12', damageType: 'slashing',    label: 'Adze of Annam',           twoHanded: true, heavy: true } },
 
   // ── Magic hammers ─────────────────────────────────────────────────────────
   'akmon':                   { weaponStats: { damage: '1d8',  damageType: 'bludgeoning', label: 'Akmon',                   versatile: '1d10' } },
-  'hammer-of-thunderbolts':  { weaponStats: { damage: '1d8',  damageType: 'bludgeoning', label: 'Hammer of Thunderbolts',  versatile: '1d10' } },
   'whelm':                   { weaponStats: { damage: '1d8',  damageType: 'bludgeoning', label: 'Whelm',                   versatile: '1d10' } },
-  'matalotok':               { weaponStats: { damage: '2d6',  damageType: 'bludgeoning', label: 'Matalotok',               twoHanded: true } },
 
   // ── Magic maces / rods ────────────────────────────────────────────────────
   'mace-of-disruption':      { weaponStats: { damage: '1d6',  damageType: 'bludgeoning', label: 'Mace of Disruption' } },
@@ -205,13 +197,13 @@ export const ITEM_OVERLAY: Record<string, Partial<ItemDef>> = {
   'two-birds-sling':         { weaponStats: { damage: '1d4',  damageType: 'bludgeoning', label: 'Two-Birds Sling',         ranged: true } },
 
   // ── Magic bows ────────────────────────────────────────────────────────────
-  'bow-of-conflagration':    { weaponStats: { damage: '1d8',  damageType: 'piercing',    label: 'Bow of Conflagration',    ranged: true, twoHanded: true } },
-  'bow-of-melodies':         { weaponStats: { damage: '1d8',  damageType: 'piercing',    label: 'Bow of Melodies',         ranged: true, twoHanded: true } },
-  'dragon-wing-bow':         { weaponStats: { damage: '1d8',  damageType: 'piercing',    label: 'Dragon Wing Bow',         ranged: true, twoHanded: true } },
+  'bow-of-conflagration':    { weaponStats: { damage: '1d8',  damageType: 'piercing',    label: 'Bow of Conflagration',    ranged: true, twoHanded: true, heavy: true } },
+  'bow-of-melodies':         { weaponStats: { damage: '1d8',  damageType: 'piercing',    label: 'Bow of Melodies',         ranged: true, twoHanded: true, heavy: true } },
+  'dragon-wing-bow':         { weaponStats: { damage: '1d8',  damageType: 'piercing',    label: 'Dragon Wing Bow',         ranged: true, twoHanded: true, heavy: true } },
   'ephixis':                 { weaponStats: { damage: '1d6',  damageType: 'piercing',    label: 'Ephixis, Bow of Nyela',   ranged: true, twoHanded: true } },
-  'glimmering-moonbow':      { weaponStats: { damage: '1d8',  damageType: 'piercing',    label: 'Glimmering Moonbow',      ranged: true, twoHanded: true } },
-  'longbow-of-the-healing-hearth': { weaponStats: { damage: '1d8', damageType: 'piercing', label: 'Longbow of the Healing Hearth', ranged: true, twoHanded: true } },
-  'oathbow':                 { weaponStats: { damage: '1d8',  damageType: 'piercing',    label: 'Oathbow',                 ranged: true, twoHanded: true } },
+  'glimmering-moonbow':      { weaponStats: { damage: '1d8',  damageType: 'piercing',    label: 'Glimmering Moonbow',      ranged: true, twoHanded: true, heavy: true } },
+  'longbow-of-the-healing-hearth': { weaponStats: { damage: '1d8', damageType: 'piercing', label: 'Longbow of the Healing Hearth', ranged: true, twoHanded: true, heavy: true } },
+  'oathbow':                 { weaponStats: { damage: '1d8',  damageType: 'piercing',    label: 'Oathbow',                 ranged: true, twoHanded: true, heavy: true } },
   'starshot-crossbow':       { weaponStats: { damage: '1d8',  damageType: 'piercing',    label: 'Starshot Crossbow',       ranged: true } },
 
   // ── Magic quarterstaffs ───────────────────────────────────────────────────
@@ -242,25 +234,25 @@ export const ITEM_OVERLAY: Record<string, Partial<ItemDef>> = {
   'moon-sickle':             { weaponStats: { damage: '1d4', damageType: 'slashing', label: 'Moon Sickle', light: true }, spellDCBonus: 1, spellAttackBonus: 1 },
 
   // Explicit tiered variants — uncommon (+1), rare (+2), very rare (+3)
-  'wand-of-the-war-mage-1':  { name: 'Wand of the War Mage +1',  type: 'Wondrous Item', rarity: 'uncommon',  attunement: true, spellAttackBonus: 1, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
-  'wand-of-the-war-mage-2':  { name: 'Wand of the War Mage +2',  type: 'Wondrous Item', rarity: 'rare',      attunement: true, spellAttackBonus: 2, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
-  'wand-of-the-war-mage-3':  { name: 'Wand of the War Mage +3',  type: 'Wondrous Item', rarity: 'very rare', attunement: true, spellAttackBonus: 3, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
+  'wand-of-the-war-mage-1':  { name: 'Wand of the War Mage +1',  type: 'Wand',          rarity: 'Uncommon',  attunement: true, spellAttackBonus: 1, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
+  'wand-of-the-war-mage-2':  { name: 'Wand of the War Mage +2',  type: 'Wand',          rarity: 'Rare',      attunement: true, spellAttackBonus: 2, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
+  'wand-of-the-war-mage-3':  { name: 'Wand of the War Mage +3',  type: 'Wand',          rarity: 'Very Rare', attunement: true, spellAttackBonus: 3, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
 
-  'rod-of-the-pact-keeper-1': { name: 'Rod of the Pact Keeper +1', type: 'Wondrous Item', rarity: 'uncommon',  attunement: true, spellDCBonus: 1, spellAttackBonus: 1, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
-  'rod-of-the-pact-keeper-2': { name: 'Rod of the Pact Keeper +2', type: 'Wondrous Item', rarity: 'rare',      attunement: true, spellDCBonus: 2, spellAttackBonus: 2, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
-  'rod-of-the-pact-keeper-3': { name: 'Rod of the Pact Keeper +3', type: 'Wondrous Item', rarity: 'very rare', attunement: true, spellDCBonus: 3, spellAttackBonus: 3, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
+  'rod-of-the-pact-keeper-1': { name: 'Rod of the Pact Keeper +1', type: 'Rod',          rarity: 'Uncommon',  attunement: true, spellDCBonus: 1, spellAttackBonus: 1, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
+  'rod-of-the-pact-keeper-2': { name: 'Rod of the Pact Keeper +2', type: 'Rod',          rarity: 'Rare',      attunement: true, spellDCBonus: 2, spellAttackBonus: 2, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
+  'rod-of-the-pact-keeper-3': { name: 'Rod of the Pact Keeper +3', type: 'Rod',          rarity: 'Very Rare', attunement: true, spellDCBonus: 3, spellAttackBonus: 3, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
 
-  'amulet-of-the-devout-1':  { name: 'Amulet of the Devout +1',  type: 'Wondrous Item', rarity: 'uncommon',  attunement: true, spellDCBonus: 1, spellAttackBonus: 1, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
-  'amulet-of-the-devout-2':  { name: 'Amulet of the Devout +2',  type: 'Wondrous Item', rarity: 'rare',      attunement: true, spellDCBonus: 2, spellAttackBonus: 2, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
-  'amulet-of-the-devout-3':  { name: 'Amulet of the Devout +3',  type: 'Wondrous Item', rarity: 'very rare', attunement: true, spellDCBonus: 3, spellAttackBonus: 3, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
+  'amulet-of-the-devout-1':  { name: 'Amulet of the Devout +1',  type: 'Wondrous Item', rarity: 'Uncommon',  attunement: true, spellDCBonus: 1, spellAttackBonus: 1, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
+  'amulet-of-the-devout-2':  { name: 'Amulet of the Devout +2',  type: 'Wondrous Item', rarity: 'Rare',      attunement: true, spellDCBonus: 2, spellAttackBonus: 2, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
+  'amulet-of-the-devout-3':  { name: 'Amulet of the Devout +3',  type: 'Wondrous Item', rarity: 'Very Rare', attunement: true, spellDCBonus: 3, spellAttackBonus: 3, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
 
-  'arcane-grimoire-1':       { name: 'Arcane Grimoire +1',       type: 'Wondrous Item', rarity: 'uncommon',  attunement: true, spellDCBonus: 1, spellAttackBonus: 1, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
-  'arcane-grimoire-2':       { name: 'Arcane Grimoire +2',       type: 'Wondrous Item', rarity: 'rare',      attunement: true, spellDCBonus: 2, spellAttackBonus: 2, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
-  'arcane-grimoire-3':       { name: 'Arcane Grimoire +3',       type: 'Wondrous Item', rarity: 'very rare', attunement: true, spellDCBonus: 3, spellAttackBonus: 3, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
+  'arcane-grimoire-1':       { name: 'Arcane Grimoire +1',       type: 'Wondrous Item', rarity: 'Uncommon',  attunement: true, spellDCBonus: 1, spellAttackBonus: 1, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
+  'arcane-grimoire-2':       { name: 'Arcane Grimoire +2',       type: 'Wondrous Item', rarity: 'Rare',      attunement: true, spellDCBonus: 2, spellAttackBonus: 2, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
+  'arcane-grimoire-3':       { name: 'Arcane Grimoire +3',       type: 'Wondrous Item', rarity: 'Very Rare', attunement: true, spellDCBonus: 3, spellAttackBonus: 3, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
 
-  'moon-sickle-1':           { name: 'Moon Sickle +1',           type: 'Wondrous Item', rarity: 'uncommon',  attunement: true, weaponStats: { damage: '1d4', damageType: 'slashing', label: 'Moon Sickle +1', light: true }, spellDCBonus: 1, spellAttackBonus: 1, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
-  'moon-sickle-2':           { name: 'Moon Sickle +2',           type: 'Wondrous Item', rarity: 'rare',      attunement: true, weaponStats: { damage: '1d4', damageType: 'slashing', label: 'Moon Sickle +2', light: true }, spellDCBonus: 2, spellAttackBonus: 2, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
-  'moon-sickle-3':           { name: 'Moon Sickle +3',           type: 'Wondrous Item', rarity: 'very rare', attunement: true, weaponStats: { damage: '1d4', damageType: 'slashing', label: 'Moon Sickle +3', light: true }, spellDCBonus: 3, spellAttackBonus: 3, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
+  'moon-sickle-1':           { name: 'Moon Sickle +1',           type: 'Weapon', typeDetail: 'sickle', rarity: 'Uncommon',  attunement: true, weaponStats: { damage: '1d4', damageType: 'slashing', label: 'Moon Sickle +1', light: true }, spellDCBonus: 1, spellAttackBonus: 1, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
+  'moon-sickle-2':           { name: 'Moon Sickle +2',           type: 'Weapon', typeDetail: 'sickle', rarity: 'Rare',      attunement: true, weaponStats: { damage: '1d4', damageType: 'slashing', label: 'Moon Sickle +2', light: true }, spellDCBonus: 2, spellAttackBonus: 2, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
+  'moon-sickle-3':           { name: 'Moon Sickle +3',           type: 'Weapon', typeDetail: 'sickle', rarity: 'Very Rare', attunement: true, weaponStats: { damage: '1d4', damageType: 'slashing', label: 'Moon Sickle +3', light: true }, spellDCBonus: 3, spellAttackBonus: 3, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
 
   // Staves with AC / spell bonuses
   'staff-of-power':          { weaponStats: { damage: '1d6', damageType: 'bludgeoning', label: 'Staff of Power',   versatile: '1d8' }, acBonus: 2, spellDCBonus: 2, spellAttackBonus: 2 },
@@ -287,13 +279,13 @@ export const ITEM_OVERLAY: Record<string, Partial<ItemDef>> = {
 
   // Shield +1/+2/+3 — acBase stays at 2; the name-derived magicBonus adds the enhancement.
   // Hidden from pickers (TIERED_BASE_SLUGS); the armor picker shows inline +1/+2/+3 buttons on Shield.
-  'shield-1':                { name: 'Shield +1', type: 'Armor', rarity: 'uncommon',  attunement: false, armorStats: { acBase: 2, type: 'shield', label: 'Shield +1' }, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
-  'shield-2':                { name: 'Shield +2', type: 'Armor', rarity: 'rare',      attunement: false, armorStats: { acBase: 2, type: 'shield', label: 'Shield +2' }, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
-  'shield-3':                { name: 'Shield +3', type: 'Armor', rarity: 'very rare', attunement: false, armorStats: { acBase: 2, type: 'shield', label: 'Shield +3' }, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
+  'shield-1':                { name: 'Shield +1', type: 'Armor', typeDetail: 'shield', rarity: 'Uncommon',  attunement: false, armorStats: { acBase: 2, type: 'shield', label: 'Shield +1' }, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
+  'shield-2':                { name: 'Shield +2', type: 'Armor', typeDetail: 'shield', rarity: 'Rare',      attunement: false, armorStats: { acBase: 2, type: 'shield', label: 'Shield +2' }, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
+  'shield-3':                { name: 'Shield +3', type: 'Armor', typeDetail: 'shield', rarity: 'Very Rare', attunement: false, armorStats: { acBase: 2, type: 'shield', label: 'Shield +3' }, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
 
   'breastplate-of-balance':     { armorStats: { acBase: 14, type: 'medium',                             label: 'Breastplate of Balance (AC 14+DEX max 2)', weight: 20 } },
   'dragon-scale-mail':          { armorStats: { acBase: 14, type: 'medium', stealthDisadvantage: true,  label: 'Dragon Scale Mail (AC 14+DEX max 2)',       weight: 45 } },
-  'dwarven-plate':              { armorStats: { acBase: 20, type: 'heavy',                   minStrength: 15, label: 'Dwarven Plate (AC 20, STR 15)',              weight: 65 } },
+  'dwarven-plate':              { armorStats: { acBase: 20, type: 'heavy',  stealthDisadvantage: true,  minStrength: 15, label: 'Dwarven Plate (AC 20, STR 15)',              weight: 65 } },
   'demon-armor':                { armorStats: { acBase: 19, type: 'heavy',  stealthDisadvantage: true,  minStrength: 15, label: 'Demon Armor (AC 19, STR 15)',               weight: 65 } },
   'glamoured-studded-leather':  { armorStats: { acBase: 13, type: 'light',                              label: 'Glamoured Studded Leather (AC 13+DEX)',      weight: 13 } },
   'stonebreakers-breastplate':  { armorStats: { acBase: 14, type: 'medium',                             label: "Stonebreaker's Breastplate (AC 14+DEX max 2)", weight: 20 } },
@@ -362,6 +354,113 @@ export const ITEM_OVERLAY: Record<string, Partial<ItemDef>> = {
   'oil-of-etherealness':         { type: 'Potion', potion: { effect: 'Etherealness · 1 hr', duration: dur('1 hour', 60), note: 'Etherealness: you move through the Ethereal Plane, passing through objects and creatures, and only interact with other ethereal things.' } },
   'oil-of-sharpness':            { type: 'Potion', potion: { effect: '+3 weapon · 1 hr', duration: dur('1 hour', 60), choice: { kind: 'weapon', label: 'Coat which weapon?' }, weaponBonus: 3 } },
 }
+
+// A magic weapon's extra damage on a hit, from its page: shown beside the weapon's damage in
+// the attack rows (and on the printed sheet) while it works (attuned, if it needs attunement).
+// `type` left out is the weapon's own; `when` is the condition, kept short.
+type ExtraDamage = NonNullable<ItemDef['extraDamage']>[number]
+type WeaponStates = NonNullable<ItemDef['states']>
+const WEAPON_EXTRA_DAMAGE: Record<string, ExtraDamage[]> = {
+  // Dungeon Master's Guide
+  'dragon-slayer':          [{ dice: '3d6', when: 'vs dragons' }],
+  'dwarven-thrower':        [{ dice: '1d8', when: 'thrown (2d8 vs giants)' }],
+  'flame-tongue':           [{ dice: '2d6', type: 'fire', when: 'while ablaze' }],
+  'frost-brand':            [{ dice: '1d6', type: 'cold' }],
+  'giant-slayer':           [{ dice: '2d6', when: 'vs giants' }],
+  'holy-avenger':           [{ dice: '2d10', type: 'radiant', when: 'vs fiends and undead' }],
+  'javelin-of-lightning':   [{ dice: '4d6', type: 'lightning', when: 'thrown as a bolt, 1/dawn' }],
+  'dagger-of-venom':        [{ dice: '2d10', type: 'poison', when: 'coated, 1/dawn (DC 15 CON)' }],
+  'mace-of-disruption':     [{ dice: '2d6', type: 'radiant', when: 'vs fiends and undead' }],
+  'mace-of-smiting':        [{ dice: '7', type: 'bludgeoning', when: 'on a 20 (14 vs constructs)' }],
+  'oathbow':                [{ dice: '3d6', type: 'piercing', when: 'vs your sworn enemy' }],
+  'sun-blade':              [{ dice: '1d8', type: 'radiant', when: 'vs undead' }],
+  'sword-of-life-stealing': [{ dice: '10', type: 'necrotic', when: 'on a 20, unless construct or undead' }],
+  'sword-of-sharpness':     [{ dice: '14', type: 'slashing', when: 'on a 20' }],
+  'vicious-weapon':         [{ dice: '7', when: 'on a 20' }],
+  // Later books
+  'akmon':                  [{ dice: '3d10', type: 'fire' }],
+  'adze-of-annam':          [{ dice: '3d12', type: 'force' }],
+  'azuredge':               [{ dice: '2d6', type: 'radiant', when: 'vs fiends and undead' }],
+  'bloodaxe':               [{ dice: '1d6', type: 'necrotic', when: 'unless construct or undead' }],
+  'bow-of-conflagration':   [{ dice: '1d6', type: 'fire' }],
+  'corpse-slayer':          [{ dice: '1d8', when: 'vs undead' }],
+  'crystal-blade':          [{ dice: '1d8', type: 'radiant' }],
+  'dekella':                [{ dice: '2d10', type: 'cold' }],
+  'devotees-censer':        [{ dice: '1d8', type: 'radiant' }],
+  'dragon-wing-bow':        [{ dice: '1d6', type: "of the bow's breath" }],
+  'dragonlance':            [{ dice: '3d6', type: 'force', when: 'vs dragons' }],
+  'dragontooth-dagger':     [{ dice: '1d6', type: 'acid' }],
+  'drown':                  [{ dice: '1d8', type: 'cold' }],
+  'duskcrusher':            [{ dice: '1d8', type: 'radiant', when: 'vs undead' }],
+  'dyrrns-tentacle-whip':   [{ dice: '1d6', type: 'psychic' }],
+  'fane-eater':             [{ dice: '2d8', type: 'necrotic', when: 'on a 20' }],
+  'fate-cutter-shears':     [{ dice: '1d6', type: 'force' }],
+  'flail-of-tiamat':        [{ dice: '5d4', type: 'acid, cold, fire, lightning or poison', when: 'your choice' }],
+  'flayer-slayer':          [{ dice: '1d12', type: 'slashing', when: 'vs aberrations' }],
+  'glimmering-moonbow':     [{ dice: '1d6', type: 'radiant' }],
+  'ironfang':               [{ dice: '1d8', type: 'thunder' }],
+  'khrusor':                [{ dice: '2d8', type: 'radiant' }],
+  'lash-of-immolation':     [{ dice: '1d6', type: 'fire' }],
+  'mastix':                 [{ dice: '2d8', type: 'necrotic' }],
+  'mind-blade':             [{ dice: '2d6', type: 'psychic', when: 'in its intended wielder’s hands' }],
+  'nepenthe':               [{ dice: '2d10', type: 'radiant', when: 'vs fiends and undead' }],
+  'nightbringer':           [{ dice: '4d4', type: 'radiant' }],
+  'red-wizard-blade':       [{ dice: '3d12', type: 'necrotic', when: 'melee' }],
+  'ruidium-weapon':         [{ dice: '2d6', type: 'psychic' }],
+  'ruinblade':              [{ dice: '1d8', type: 'force', when: 'vs undead' }],
+  'serpent-s-fang':         [{ dice: '1d10', type: 'poison' }],
+  'sword-of-kas':           [{ dice: '2d10', type: 'slashing', when: 'vs undead' }],
+  'sword-of-zariel':        [{ dice: '2d8', type: 'radiant', when: '3d10 two-handed' }],
+  'tearulai':               [{ dice: '14', type: 'slashing', when: 'on a 20' }],
+  'tinderstrike':           [{ dice: '2d6', type: 'fire' }],
+  'waythe':                 [{ dice: '2d6', type: 'slashing', when: 'vs giants' }],
+  'whelm':                  [{ dice: '1d8', type: 'bludgeoning', when: 'thrown (2d8 vs giants)' }],
+  'windvane':               [{ dice: '1d6', type: 'lightning' }],
+  'woodcutter-s-axe':       [{ dice: '2d6', type: 'slashing', when: 'vs plants' }],
+  'yester-hill-axe':        [{ dice: '1d8', type: 'slashing', when: 'vs plants' }],
+}
+for (const [slug, extraDamage] of Object.entries(WEAPON_EXTRA_DAMAGE)) {
+  if (extraDamage.length) ITEM_OVERLAY[slug] = { ...ITEM_OVERLAY[slug], extraDamage }
+}
+
+// A Vestige of Divergence (Explorer's Guide to Wildemount): +1 dormant, +2 awakened, +3 exalted, and
+// the extra damage of each state
+function vestige(dormant: ExtraDamage[] = [], awakened = dormant, exalted = awakened): WeaponStates {
+  return { label: 'State', options: [
+    { key: 'dormant', name: 'Dormant', weaponBonus: 1, extraDamage: dormant },
+    { key: 'awakened', name: 'Awakened', weaponBonus: 2, extraDamage: awakened },
+    { key: 'exalted', name: 'Exalted', weaponBonus: 3, extraDamage: exalted },
+  ] }
+}
+const grovelthrash: ExtraDamage = { dice: '2d6', type: 'bludgeoning', when: 'if you choose (you take 1d6 psychic)' }
+const breathOn20: ExtraDamage = { dice: '5', type: "of the dragon's breath", when: 'on a 20, to each creature you choose within 5 ft of the target' }
+const breath = (dice: string): ExtraDamage => ({ dice, type: "of the dragon's breath" })
+// Weapons whose bonus and extra damage depend on a state the player sets on the item card
+const WEAPON_STATES: Record<string, WeaponStates> = {
+  'blade-of-broken-mirrors': vestige(),
+  'grovelthrash': vestige([grovelthrash], [grovelthrash], [grovelthrash, { dice: '2d6', type: 'bludgeoning', when: 'below half your hit points' }]),
+  'lash-of-shadows': vestige(),
+  'mace-of-the-black-crown': vestige([{ dice: '1d6', type: 'fire', when: 'while ignited' }], [{ dice: '2d6', type: 'fire', when: 'while ignited' }], [{ dice: '3d6', type: 'fire', when: 'while ignited' }]),
+  'ruins-wake': vestige([{ dice: '1d8', type: 'piercing' }], [{ dice: '2d8', type: 'piercing' }]),
+  'silken-spite': vestige(),
+  'the-bloody-end': vestige(),
+  'will-of-the-talon': vestige(),
+  // Fizban's Treasury of Dragons: it grows as it steeps in a dragon's hoard
+  'dragons-wrath-weapon': { label: 'State', options: [
+    { key: 'slumbering', name: 'Slumbering', extraDamage: [breathOn20] },
+    { key: 'stirring', name: 'Stirring', weaponBonus: 1, extraDamage: [breath('1d6'), breathOn20] },
+    { key: 'wakened', name: 'Wakened', weaponBonus: 2, extraDamage: [breath('2d6'), breathOn20] },
+    { key: 'ascendant', name: 'Ascendant', weaponBonus: 3, extraDamage: [breath('3d6'), breathOn20] },
+  ] },
+  // 1d4 necrotic for each soul it holds (up to five)
+  'rakdos-riteknife': { label: 'Souls held', options: [0, 1, 2, 3, 4, 5].map(n => ({
+    key: String(n), name: n === 1 ? '1 soul' : `${n} souls`, weaponBonus: 1,
+    extraDamage: n ? [{ dice: `${n}d4`, type: 'necrotic' }] : [],
+  })) },
+}
+for (const [slug, states] of Object.entries(WEAPON_STATES)) ITEM_OVERLAY[slug] = { ...ITEM_OVERLAY[slug], states }
+// Hazirawn works for anyone (+1, 1d6 necrotic) and more for the one attuned to it (+2, 2d6)
+ITEM_OVERLAY.hazirawn = { ...ITEM_OVERLAY.hazirawn, weaponBonus: 2, extraDamage: [{ dice: '2d6', type: 'necrotic' }], unattuned: { weaponBonus: 1, extraDamage: [{ dice: '1d6', type: 'necrotic' }] } }
 
 // Full item fields for potions that exist only in this overlay (overlay-only entries
 // skip schema parsing, so every required ItemDef field must be present).

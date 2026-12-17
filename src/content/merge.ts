@@ -97,7 +97,37 @@ export function mergeItems(
 ): ItemDef[] {
   const official = safeParseArray(ItemSchema, rawOfficial, 'item')
     .filter(it => !/^Magic Items?:/i.test(it.name))
-  const officialWithOverlay = applyOverlay(official, overlay)
+  const bySlug = new Map(official.map(it => [it.slug, it]))
+  const officialWithOverlay = applyOverlay(official, overlay).map(it => {
+    if (bySlug.has(it.slug)) return it
+    // Plain weapons and armor live only in the overlay (their stats): name them from the stats
+    if (!it.name) {
+      const label = it.weaponStats?.label ?? it.armorStats?.label?.replace(/\s*\(.*\)$/, '') ?? it.slug
+      const shield = it.armorStats?.type === 'shield'
+      return {
+        ...it, name: label, type: it.weaponStats ? 'Weapon' : 'Armor', ...(shield ? { typeDetail: 'shield' } : {}),
+        rarity: '', attunement: false, description: '', source: { site: "Player's Handbook", license: '', url: '' },
+      }
+    }
+    // A +1/+2/+3 variant reads its base item's page (Wand of the War Mage +2 → Wand of the War Mage)
+    const base = bySlug.get(it.slug.replace(/-\d$/, ''))
+    return it.description || !base ? it : { ...it, description: base.description, attunementNote: base.attunementNote }
+  })
+  // A magic weapon or armor of one kind fights or protects as that kind (Blackrazor: "Weapon
+  // (greatsword)", Armor of Invulnerability: "Armor (plate)"); "any sword" and the like stay as they are
+  const plain = new Map<string, ItemDef>()
+  for (const it of officialWithOverlay) {
+    if (bySlug.has(it.slug) || !(it.weaponStats || it.armorStats)) continue
+    plain.set(it.slug, it)
+    plain.set(it.name.toLowerCase(), it)
+  }
+  const withBaseStats = officialWithOverlay.map(withWeaponBonus).map(it => {
+    if (it.weaponStats || it.armorStats || !it.typeDetail || !bySlug.has(it.slug)) return it
+    const kind = plain.get(it.typeDetail) ?? plain.get(it.typeDetail.replace(/[^a-z0-9]+/g, '-'))
+    if (it.type === 'Weapon' && kind?.weaponStats) return { ...it, weaponStats: { ...kind.weaponStats, label: it.name } }
+    if (it.type === 'Armor' && kind?.armorStats) return { ...it, armorStats: { ...kind.armorStats, label: it.name } }
+    return it
+  })
 
   const homebrewStamped = rawHomebrew.map(h => {
     const raw = h as Partial<ItemDef> & { name?: string }
@@ -106,7 +136,18 @@ export function mergeItems(
   const homebrew = safeParseArray(ItemSchema, homebrewStamped, 'homebrew item')
 
   const hbSlugs = new Set(homebrew.map(h => h.slug))
-  return [...officialWithOverlay.filter(o => !hbSlugs.has(o.slug)), ...homebrew]
+  return [...withBaseStats.filter(o => !hbSlugs.has(o.slug)), ...homebrew]
+}
+
+/** A magic weapon's bonus to attack and damage rolls, from its page: the first sentence giving one
+ *  that isn't conditional ("while you have half your hit points or fewer" is left to the player) */
+function withWeaponBonus(it: ItemDef): ItemDef {
+  if (it.type !== 'Weapon' || it.weaponBonus !== undefined || it.states) return it
+  for (const sentence of it.description.split(/(?<=\.)\s+|\n/)) {
+    const m = sentence.match(/\+(\d) bonus (?:to|on) attack (?:rolls )?and damage rolls/i)
+    if (m && !/\b(while|inside|if you|when you)\b/i.test(sentence)) return { ...it, weaponBonus: Number(m[1]) }
+  }
+  return it
 }
 
 // ── Races ────────────────────────────────────────────────────────────────────

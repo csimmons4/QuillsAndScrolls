@@ -31,17 +31,18 @@ interface WeaponBlockProps {
   attackDice?: string    // e.g. " +1d4" from Bless (Heroism)
   damageDice?: string    // e.g. " +1d4" from Enlarge (Growth)
   potionBonus?: number   // Oil of Sharpness +3 on this weapon
+  extra?: Array<{ dice: string; type: string; when?: string }>  // the weapon's own extra damage (Flame Tongue)
 }
 
-export function WeaponStatBlock({ ws, attackBonus, damageMod, magicBonus, attackDice = '', damageDice = '', potionBonus = 0 }: WeaponBlockProps) {
+export function WeaponStatBlock({ ws, attackBonus, damageMod, magicBonus, attackDice = '', damageDice = '', potionBonus = 0, extra = [] }: WeaponBlockProps) {
   const props: string[] = []
   if (ws.finesse)    props.push('Finesse')
   if (ws.light)      props.push('Light')
+  if (ws.heavy)      props.push('Heavy')
   if (ws.twoHanded)  props.push('Two-Handed')
   if (ws.versatile)  props.push(`Versatile (${ws.versatile})`)
   if (ws.ranged)     props.push('Ranged')
 
-  const rangeStr = ws.ranged && ws.label ? ws.label : null
   const atkStr = `${attackBonus >= 0 ? '+' : ''}${attackBonus}${attackDice}`
   const modStr = damageMod !== 0 ? (damageMod > 0 ? `+${damageMod}` : `${damageMod}`) : ''
   const dmgStr = `${ws.damage}${modStr}${damageDice} ${ws.damageType}`
@@ -56,8 +57,18 @@ export function WeaponStatBlock({ ws, attackBonus, damageMod, magicBonus, attack
         <Field label="Attack Bonus" value={atkStr} />
         <Field label="Damage" value={dmgStr} />
         {dmgVers && <Field label="Versatile" value={dmgVers} />}
-        {rangeStr && <Field label="Range" value={rangeStr} />}
       </div>
+      {extra.length > 0 && (
+        <div className="min-w-0">
+          <div className="text-[10px] font-semibold uppercase tracking-wide text-parchment-500">Extra damage</div>
+          {extra.map(x => (
+            <div key={x.dice + x.type} className="text-xs">
+              <span className="font-semibold text-orange-700">+{x.dice} {x.type}</span>
+              {x.when && <span className="text-parchment-500"> {x.when}</span>}
+            </div>
+          ))}
+        </div>
+      )}
       {(props.length > 0 || magicBonus > 0 || potionActive) && (
         <div className="flex flex-wrap gap-1">
           {magicBonus > 0 && <Badge label={`+${magicBonus} Magic`} cls="bg-violet-50 text-violet-700 border-violet-200" />}

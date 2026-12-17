@@ -581,12 +581,15 @@ describe('Creator', () => {
     await user.type(await screen.findByPlaceholderText(/Thalindra/), 'Test Barbarian')
     await next()
 
+    // The review says what the character starts with: d12 + CON 2 (13 + Human's +1)
+    expect((await screen.findByText(/Hit points:/)).closest('div')!.textContent).toMatch(/Hit points: 14 \(d12\)/)
     await user.click(await screen.findByRole('button', { name: 'Create Character' }))
     await waitFor(() => expect(server.characters.size).toBe(1), { timeout: 4000 })
     const made = [...server.characters.values()][0]
     expect(made.name).toBe('Test Barbarian')
     expect(made.classes).toMatchObject([{ classSlug: 'barbarian', level: 1 }])
     expect(made.abilityScores.str).toBe(16)   // 15 + Human's +1
+    expect(made.hp.current).toBe(14)
     expect(made.skillProficiencies).toEqual(expect.arrayContaining(['athletics', 'intimidation', 'insight', 'religion']))
   }, 30000)
 
@@ -595,10 +598,10 @@ describe('Creator', () => {
     const user = userEvent.setup()
     renderApp('/new')
     const next = async () => user.click(screen.getByRole('button', { name: 'Next' }))
-    await screen.findAllByRole('button', { name: /^Half Elf\b/ }, find)
+    await screen.findAllByRole('button', { name: /^Half-Elf\b/ }, find)
     await waitFor(async () => {
-      await user.click(screen.getAllByRole('button', { name: /^Half Elf\b/ })[0])
-      expect(screen.getByRole('button', { name: /^Standard Half Elf/ })).toBeTruthy()
+      await user.click(screen.getAllByRole('button', { name: /^Half-Elf\b/ })[0])
+      expect(screen.getByRole('button', { name: /^Standard Half-Elf/ })).toBeTruthy()
     }, find)
     // Standard: two skills of choice. The variant says what it costs, and the skills go
     expect(screen.getByText(/Race Skill Proficiencies/)).toBeTruthy()
@@ -610,7 +613,7 @@ describe('Creator', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Strength' }))
     await user.click(screen.getByRole('checkbox', { name: 'Constitution' }))
     await next()
-    expect(screen.getByText(/Choose your Half Elf cantrip\./)).toBeTruthy()
+    expect(screen.getByText(/Choose your Half-Elf cantrip\./)).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Fire Bolt' }))
     await next()
 
@@ -630,7 +633,7 @@ describe('Creator', () => {
     await next()
     await user.type(await screen.findByPlaceholderText(/Thalindra/), 'Test Half-Elf')
     await next()
-    expect(screen.getByText(/Half Elf · Cantrip/)).toBeTruthy()
+    expect(screen.getByText(/Half-Elf · Cantrip/)).toBeTruthy()
     await user.click(await screen.findByRole('button', { name: 'Create Character' }))
     await waitFor(() => expect(server.characters.size).toBe(1), { timeout: 4000 })
     const made = [...server.characters.values()][0]
@@ -709,7 +712,7 @@ describe('Dragonmarks, Fizban’s dragonborn and race choices', () => {
     expect(row.textContent).toMatch(/DC 13 DEX save/)
     expect(row.textContent).toMatch(/2d10 fire/)
     expect(row.textContent).toMatch(/3\/3 left/)
-    await user.click(within(row).getByRole('button', { name: 'Mark Used' }))
+    await user.click(within(row).getAllByRole('button', { name: 'Mark Used' })[0])  // shown twice in jsdom: under the name (phones) and in Notes
     await saved(server, char.id, c => c.classResources['breath-weapon-used'] === 1)
     await user.click(screen.getByRole('button', { name: 'Short Rest' }))
     await user.click(screen.getByRole('button', { name: 'Finish Rest' }))
@@ -763,6 +766,45 @@ describe('Dragonmarks, Fizban’s dragonborn and race choices', () => {
     expect(made.featuresChosen).toEqual(expect.arrayContaining([{ key: 'race-variant-kobold', value: 'draconic-sorcery' }]))
     expect(made.spells).toEqual(expect.arrayContaining([expect.objectContaining({ spellSlug: 'fire-bolt', classSlug: 'sorcerer', grantedBy: 'race:kobold' })]))
     expect(made.abilityScores).toMatchObject({ dex: 16, con: 14 })   // 14 + 2 and 13 + 1
+  }, 30000)
+
+  it('a dhampir chooses Small or Medium in the Creator, and the size is saved', async () => {
+    const server = fakeServer([])
+    const user = userEvent.setup()
+    renderApp('/new')
+    const next = async () => user.click(screen.getByRole('button', { name: 'Next' }))
+    await screen.findAllByRole('button', { name: /^Dhampir\b/ }, find)
+    await waitFor(async () => {
+      await user.click(screen.getAllByRole('button', { name: /^Dhampir\b/ })[0])
+      expect(screen.getByRole('heading', { name: 'Size' })).toBeTruthy()
+    }, find)
+    await next()
+    expect(screen.getByText(/Choose your size \(Small or Medium\)\./)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: /^Small$/ }))
+    await user.click(screen.getAllByRole('button', { name: /^Dexterity/ })[0])
+    await user.click(screen.getAllByRole('button', { name: /^Constitution/ })[1])
+    await next()
+
+    await user.click((await screen.findAllByRole('button', { name: /^Barbarian\b/ }))[0])
+    await next()
+    await user.click((await screen.findAllByRole('button', { name: /^Acolyte\b/ }))[0])
+    await next()
+    const selects = (await screen.findAllByRole('combobox')).filter(s => within(s).queryByRole('option', { name: '15' }))
+    for (const [i, v] of ['15', '14', '13', '12', '10', '8'].entries()) {
+      const current = (await screen.findAllByRole('combobox')).filter(s => s.closest('.grid') === selects[0].closest('.grid'))
+      await user.selectOptions(current[i], v)
+    }
+    await next()
+    await user.click(await screen.findByRole('checkbox', { name: /^Athletics/ }))
+    await user.click(screen.getByRole('checkbox', { name: /^Intimidation/ }))
+    await next()
+    await next()
+    await user.type(await screen.findByPlaceholderText(/Thalindra/), 'Test Dhampir')
+    await next()
+    expect(screen.getByText(/Dhampir · Small · Level 1/)).toBeTruthy()
+    await user.click(await screen.findByRole('button', { name: 'Create Character' }))
+    await waitFor(() => expect(server.characters.size).toBe(1), { timeout: 4000 })
+    expect([...server.characters.values()][0].featuresChosen).toEqual(expect.arrayContaining([{ key: 'race-size', value: 'Small' }]))
   }, 30000)
 
   it('a Mark of Warding wizard can learn a Spells of the Mark spell from off the wizard list', async () => {
@@ -884,6 +926,162 @@ describe('Backgrounds, feats and optional rules', () => {
     expect((await screen.findAllByText(/replaced by Favored Foe/)).length).toBeGreaterThan(0)
     // Its uses (PB 3) join the Resources strip
     expect(screen.getAllByRole('button', { name: 'Favored Foe' }).length).toBeGreaterThan(0)
+  }, SLOW.timeout)
+
+  it('a Battle Smith builds the Steel Defender from its card, and the empty Summons tab points there', async () => {
+    const char = makeChar([{ classSlug: 'artificer', level: 3, subclassSlug: 'battle-smith' }], { int: 16 }, {
+      name: 'Test Smith', hp: { current: 20, temp: 0 },
+    })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await user.click(await screen.findByRole('button', { name: 'Summons' }, find))
+    await user.click(await screen.findByRole('button', { name: 'Steel Defender →' }))
+    // TCoE p.18: HP 2 + INT modifier + 5 × artificer level, AC 15, rend 1d8 + PB force
+    await user.click(await screen.findByRole('button', { name: /Build the Steel Defender\s*HP 20 · AC 15/ }))
+    await saved(server, char.id, c => c.summons.some(sm => sm.templateKey === 'steel-defender' && sm.hp.max === 20 && sm.ac === 15 && sm.attacks[0]?.damage === '1d8+2'))
+  }, SLOW.timeout)
+
+  it('a Custom Lineage character picks Small on the Features tab, and then a greatsword attacks at disadvantage', async () => {
+    const char = makeChar([{ classSlug: 'fighter', level: 1 }], { str: 16 }, {
+      name: 'Test Lineage', raceSlug: 'custom-lineage', hp: { current: 12, temp: 0 },
+      equipment: [equipped('greatsword', 'Greatsword', { slot: 'both' })],
+      featuresChosen: [{ key: 'race-variant-variable-trait', value: 'darkvision' }],
+    })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await screen.findByLabelText('Character name', undefined, find)
+    expect(screen.queryAllByText(/Disadvantage \(heavy, you are Small\)/)).toEqual([])
+    await user.click(screen.getByRole('button', { name: 'Features' }))
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Size' }), 'Small')
+    await saved(server, char.id, c => c.featuresChosen.some(f => f.key === 'race-size' && f.value === 'Small'))
+    await user.click(screen.getByRole('button', { name: 'Stats' }))
+    expect((await screen.findAllByText(/Disadvantage \(heavy, you are Small\)/)).length).toBeGreaterThan(0)
+  }, SLOW.timeout)
+
+  it("Flame Tongue is attuned from its card, and then its 2d6 fire shows on its attack row", async () => {
+    const char = makeChar([{ classSlug: 'fighter', level: 5 }], { str: 16 }, {
+      name: 'Test Blade', hp: { current: 44, temp: 0 },
+      equipment: [equipped('flame-tongue', 'Flame Tongue', { slot: 'main' })],
+    })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await screen.findByLabelText('Character name', undefined, find)
+    expect(screen.queryAllByText(/\+ 2d6 fire/)).toEqual([])
+    await user.click(screen.getByRole('button', { name: 'Inventory' }))
+    await openItem(user, 'Flame Tongue')
+    expect((await screen.findAllByText(/While the sword is ablaze/)).length).toBeGreaterThan(0)   // its rules text
+    await user.click((await screen.findAllByRole('button', { name: /Attune$/ }))[0])
+    await saved(server, char.id, c => c.equipment[0].attuned)
+    await user.click(screen.getByRole('button', { name: 'Stats' }))
+    expect((await screen.findAllByText(/\+ 2d6 fire/, undefined, find)).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('while ablaze').length).toBeGreaterThan(0)
+  }, SLOW.timeout)
+
+  it("Rune Shaper's runes are picked on its card (half the proficiency bonus) and their spells join the sheet", async () => {
+    const char = makeChar([{ classSlug: 'wizard', level: 9 }], { int: 16 }, {
+      name: 'Test Runes', hp: { current: 40, temp: 0 },
+      featuresChosen: [{ key: 'feat-manual-1700000000000', value: 'rune-shaper' }],
+    })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await user.click(await screen.findByRole('button', { name: 'Features' }, find))
+    // PB 4 at 9th level: two runes
+    expect(await screen.findByText(/Runes: 0 of 2/)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: /^Cloud · Fog Cloud/ }))
+    await user.click(screen.getByRole('button', { name: /^Storm · Thunderwave/ }))
+    expect(screen.getByRole('button', { name: /^Fire · Burning Hands/ }).hasAttribute('disabled')).toBe(true)
+    await saved(server, char.id, c => {
+      const picks = c.featuresChosen.find(f => f.key === 'featpicks-rune-shaper')?.value
+      return Array.isArray(picks) && picks.join() === 'cloud,storm'
+    })
+    await user.click(screen.getByRole('button', { name: 'Spells' }))
+    expect((await screen.findAllByText('Fog Cloud')).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Thunderwave').length).toBeGreaterThan(0)
+  }, SLOW.timeout)
+
+  it('Dragon Slayer says which weapon it is on its card, then attacks with that weapon’s stats, its +1 and 3d6 vs dragons', async () => {
+    const char = makeChar([{ classSlug: 'fighter', level: 5 }], { str: 16 }, {
+      name: 'Test Slayer', hp: { current: 44, temp: 0 },
+      equipment: [equipped('dragon-slayer', 'Dragon Slayer', { slot: 'both' })],
+    })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await screen.findByLabelText('Character name', undefined, find)
+    expect(screen.queryAllByText(/3d6 slashing/)).toEqual([])
+    await user.click(screen.getByRole('button', { name: 'Inventory' }))
+    await openItem(user, 'Dragon Slayer')
+    expect((await screen.findAllByText('Choose which weapon it is to see its attack.')).length).toBeGreaterThan(0)
+    await user.selectOptions((await screen.findAllByRole('combobox', { name: /Which weapon\?/ }))[0], 'greatsword')
+    await saved(server, char.id, c => c.equipment[0].baseWeapon === 'greatsword')
+    await user.click(screen.getByRole('button', { name: 'Stats' }))
+    // STR +3, proficiency +3, the weapon's +1
+    const row = (await screen.findAllByText('Dragon Slayer', undefined, find)).map(e => e.closest('tr')).find(Boolean)!
+    expect(within(row).getByText('+7')).toBeTruthy()
+    expect(row.textContent).toMatch(/2d6 \+4 slashing/)
+    expect(row.textContent).toMatch(/\+ 3d6 slashing\s*vs dragons/)
+  }, SLOW.timeout)
+
+  it("Rune Shaper: the ability is chosen on the card and sets its spells' DC; one rune can be replaced per level", async () => {
+    const char = makeChar([{ classSlug: 'fighter', level: 9 }], { str: 16, wis: 16 }, {
+      name: 'Test Shaper', hp: { current: 70, temp: 0 },
+      featuresChosen: [{ key: 'feat-manual-1700000000000', value: 'rune-shaper' }, { key: 'featpicks-rune-shaper', value: ['king', 'storm'] }],
+    })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await user.click(await screen.findByRole('button', { name: 'Features' }, find))
+    await user.selectOptions(await screen.findByRole('combobox', { name: /Spellcasting ability/ }), 'wis')
+    await saved(server, char.id, c => c.featuresChosen.some(f => f.key === 'featchoice-rune-shaper' && f.value === 'wis'))
+    // Known at the start of this level: drop King for Fire, and Storm then stays until the next level
+    await user.click(screen.getByRole('button', { name: /^✓ King · Command/ }))
+    await user.click(screen.getByRole('button', { name: /^Fire · Burning Hands/ }))
+    expect(screen.getByRole('button', { name: /^✓ Storm · Thunderwave/ }).hasAttribute('disabled')).toBe(true)
+    await saved(server, char.id, c => {
+      const picks = c.featuresChosen.find(f => f.key === 'featpicks-rune-shaper')?.value
+      return Array.isArray(picks) && picks.join() === 'storm,fire'
+    })
+    // Burning Hands: a DEX save against 8 + PB 4 + WIS 3
+    await user.click(screen.getByRole('button', { name: 'Spells' }))
+    const row = (await screen.findAllByText('Burning Hands')).map(e => e.closest('[data-spell-key]')).find(Boolean)!
+    expect(row.textContent).toMatch(/DEX save DC 15/)
+  }, SLOW.timeout)
+
+  it("a wizard's Rune Shaper spells use the feat's ability for their DC, not INT", async () => {
+    const char = makeChar([{ classSlug: 'wizard', level: 9 }], { int: 10, wis: 16 }, {
+      name: 'Test Rune Wizard', hp: { current: 40, temp: 0 },
+      featuresChosen: [
+        { key: 'feat-manual-1700000000000', value: 'rune-shaper' },
+        { key: 'featchoice-rune-shaper', value: 'wis' },
+        { key: 'featpicks-rune-shaper', value: ['fire'] },
+      ],
+    })
+    fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await user.click(await screen.findByRole('button', { name: 'Spells' }, find))
+    // 8 + PB 4 + WIS 3 (the class's own DC is 8 + 4 + INT 0 = 12)
+    const row = (await screen.findAllByText('Burning Hands')).map(e => e.closest('[data-spell-key]')).find(Boolean)!
+    expect(row.textContent).toMatch(/DEX 15/)
+  }, SLOW.timeout)
+
+  it("a Skill Expert's expertise pick isn't listed as a second feat", async () => {
+    const char = makeChar([{ classSlug: 'rogue', level: 4 }], { dex: 16 }, {
+      name: 'Test Expert', hp: { current: 30, temp: 0 }, skillProficiencies: ['perception'],
+      featuresChosen: [{ key: 'feat-rogue-1700000000000', value: 'skill-expert' }, { key: 'feat-expertise-skill-expert', value: ['perception'] }],
+    })
+    fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await user.click(await screen.findByRole('button', { name: 'Features' }, find))
+    const feats = await screen.findByRole('heading', { name: 'Feats' })
+    const card = feats.closest('#feats-card') as HTMLElement
+    expect(within(card).getAllByRole('button', { name: 'Remove' })).toHaveLength(1)
+    expect(within(card).getByText(/Expertise: Perception/)).toBeTruthy()
   }, SLOW.timeout)
 })
 

@@ -31,18 +31,21 @@ export interface ClassStartingGear {
 }
 
 export const CLASS_STARTING_GEAR: Record<string, ClassStartingGear> = {
+  // TCoE p.10: any two simple weapons, a light crossbow and 20 bolts, studded leather or scale mail,
+  // thieves' tools and a dungeoneer's pack
   artificer: {
     fixed: [
-      { name: 'Leather Armor', slug: 'leather', quantity: 1 },
-      { name: 'Dagger', slug: 'dagger', quantity: 2 },
+      { name: 'Simple Weapon (your choice)', pick: 'simple', notes: 'Choose any simple weapon', quantity: 2 },
+      { name: 'Light Crossbow', slug: 'crossbow-light', quantity: 1 },
+      { name: 'Crossbow Bolts', quantity: 20 },
       { name: "Thieves' Tools", quantity: 1 },
-      { name: "Tinker's Tools", quantity: 1 },
+      { name: "Dungeoneer's Pack", quantity: 1 },
     ],
     choices: [
       {
         options: [
-          { label: 'a', desc: 'Light Crossbow + 20 bolts', items: [{ name: 'Light Crossbow', slug: 'crossbow-light', quantity: 1 }, { name: 'Crossbow Bolts (20)', quantity: 20 }] },
-          { label: 'b', desc: 'Any simple weapon', items: [{ name: 'Simple Weapon (your choice)', pick: 'simple', notes: 'Choose any simple weapon', quantity: 1 }] },
+          { label: 'a', desc: 'Studded leather armor', items: [{ name: 'Studded Leather Armor', slug: 'studded-leather', quantity: 1 }] },
+          { label: 'b', desc: 'Scale mail', items: [{ name: 'Scale Mail', slug: 'scale-mail', quantity: 1 }] },
         ],
       },
     ],
@@ -57,7 +60,7 @@ export const CLASS_STARTING_GEAR: Record<string, ClassStartingGear> = {
       {
         options: [
           { label: 'a', desc: 'Greataxe', items: [{ name: 'Greataxe', slug: 'greataxe', quantity: 1 }] },
-          { label: 'b', desc: 'Any martial melee weapon', items: [{ name: 'Martial Weapon (your choice)', pick: 'martial-melee', notes: 'Choose any martial melee weapon', quantity: 1 }] },
+          { label: 'b', desc: 'Any martial melee weapon', items: [{ name: 'Martial Melee Weapon (your choice)', pick: 'martial-melee', notes: 'Choose any martial melee weapon', quantity: 1 }] },
         ],
       },
       {
@@ -118,7 +121,7 @@ export const CLASS_STARTING_GEAR: Record<string, ClassStartingGear> = {
       },
       {
         options: [
-          { label: 'a', desc: 'Light Crossbow + 20 bolts', items: [{ name: 'Light Crossbow', slug: 'crossbow-light', quantity: 1 }, { name: 'Crossbow Bolts (20)', quantity: 20 }] },
+          { label: 'a', desc: 'Light Crossbow + 20 bolts', items: [{ name: 'Light Crossbow', slug: 'crossbow-light', quantity: 1 }, { name: 'Crossbow Bolts', quantity: 20 }] },
           { label: 'b', desc: 'Any simple weapon', items: [{ name: 'Simple Weapon (your choice)', pick: 'simple', notes: 'Choose any simple weapon', quantity: 1 }] },
         ],
       },
@@ -159,7 +162,7 @@ export const CLASS_STARTING_GEAR: Record<string, ClassStartingGear> = {
       {
         options: [
           { label: 'a', desc: 'Chain Mail', items: [{ name: 'Chain Mail', slug: 'chain-mail', quantity: 1 }] },
-          { label: 'b', desc: 'Leather Armor + Longbow + 20 arrows', items: [{ name: 'Leather Armor', slug: 'leather', quantity: 1 }, { name: 'Longbow', slug: 'longbow', quantity: 1 }, { name: 'Arrows (20)', quantity: 20 }] },
+          { label: 'b', desc: 'Leather Armor + Longbow + 20 arrows', items: [{ name: 'Leather Armor', slug: 'leather', quantity: 1 }, { name: 'Longbow', slug: 'longbow', quantity: 1 }, { name: 'Arrows', quantity: 20 }] },
         ],
       },
       {
@@ -170,7 +173,7 @@ export const CLASS_STARTING_GEAR: Record<string, ClassStartingGear> = {
       },
       {
         options: [
-          { label: 'a', desc: 'Light crossbow + 20 bolts', items: [{ name: 'Light Crossbow', slug: 'crossbow-light', quantity: 1 }, { name: 'Crossbow Bolts (20)', quantity: 20 }] },
+          { label: 'a', desc: 'Light crossbow + 20 bolts', items: [{ name: 'Light Crossbow', slug: 'crossbow-light', quantity: 1 }, { name: 'Crossbow Bolts', quantity: 20 }] },
           { label: 'b', desc: '2 Handaxes', items: [{ name: 'Handaxe', slug: 'handaxe', quantity: 2 }] },
         ],
       },
@@ -233,7 +236,7 @@ export const CLASS_STARTING_GEAR: Record<string, ClassStartingGear> = {
   ranger: {
     fixed: [
       { name: 'Longbow', slug: 'longbow', quantity: 1 },
-      { name: 'Arrows (20)', quantity: 20 },
+      { name: 'Arrows', quantity: 20 },
     ],
     choices: [
       {
@@ -272,7 +275,7 @@ export const CLASS_STARTING_GEAR: Record<string, ClassStartingGear> = {
       },
       {
         options: [
-          { label: 'a', desc: 'Shortbow + 20 arrows', items: [{ name: 'Shortbow', slug: 'shortbow', quantity: 1 }, { name: 'Arrows (20)', quantity: 20 }] },
+          { label: 'a', desc: 'Shortbow + 20 arrows', items: [{ name: 'Shortbow', slug: 'shortbow', quantity: 1 }, { name: 'Arrows', quantity: 20 }] },
           { label: 'b', desc: 'Shortsword', items: [{ name: 'Shortsword', slug: 'shortsword', quantity: 1 }] },
         ],
       },
@@ -293,7 +296,7 @@ export const CLASS_STARTING_GEAR: Record<string, ClassStartingGear> = {
     choices: [
       {
         options: [
-          { label: 'a', desc: 'Light crossbow + 20 bolts', items: [{ name: 'Light Crossbow', slug: 'crossbow-light', quantity: 1 }, { name: 'Crossbow Bolts (20)', quantity: 20 }] },
+          { label: 'a', desc: 'Light crossbow + 20 bolts', items: [{ name: 'Light Crossbow', slug: 'crossbow-light', quantity: 1 }, { name: 'Crossbow Bolts', quantity: 20 }] },
           { label: 'b', desc: 'Any simple weapon', items: [{ name: 'Simple Weapon (your choice)', pick: 'simple', notes: 'Choose any simple weapon', quantity: 1 }] },
         ],
       },
@@ -312,15 +315,17 @@ export const CLASS_STARTING_GEAR: Record<string, ClassStartingGear> = {
     ],
   },
 
+  // PHB p.107: leather armor, any simple weapon and two daggers besides the choices
   warlock: {
     fixed: [
       { name: 'Leather Armor', slug: 'leather', quantity: 1 },
+      { name: 'Simple Weapon (your choice)', pick: 'simple', notes: 'Choose any simple weapon', quantity: 1 },
       { name: 'Dagger', slug: 'dagger', quantity: 2 },
     ],
     choices: [
       {
         options: [
-          { label: 'a', desc: 'Light crossbow + 20 bolts', items: [{ name: 'Light Crossbow', slug: 'crossbow-light', quantity: 1 }, { name: 'Crossbow Bolts (20)', quantity: 20 }] },
+          { label: 'a', desc: 'Light crossbow + 20 bolts', items: [{ name: 'Light Crossbow', slug: 'crossbow-light', quantity: 1 }, { name: 'Crossbow Bolts', quantity: 20 }] },
           { label: 'b', desc: 'Any simple weapon', items: [{ name: 'Simple Weapon (your choice)', pick: 'simple', notes: 'Choose any simple weapon', quantity: 1 }] },
         ],
       },

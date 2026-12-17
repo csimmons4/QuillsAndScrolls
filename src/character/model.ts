@@ -96,6 +96,10 @@ const EquipmentItemSchema = z.object({
   infusion: z.string().optional(),
   chargesMax: z.number().int().min(1).optional(),
   rechargesOnLongRest: z.boolean().optional(),
+  // The plain weapon a magic weapon of "any sword" (any weapon…) is: its stats and proficiency
+  baseWeapon: z.string().optional(),
+  // The state a growing weapon is in (a vestige's "awakened") or what it counts (Rakdos Riteknife's souls)
+  state: z.string().optional(),
 })
 export type EquipmentItem = z.infer<typeof EquipmentItemSchema>
 
@@ -266,4 +270,4 @@ export const CharacterSchema = z.object({
 })
 
 export type Character = z.infer<typeof CharacterSchema>
-export const SCHEMA_VERSION = 6
+export const SCHEMA_VERSION = 7

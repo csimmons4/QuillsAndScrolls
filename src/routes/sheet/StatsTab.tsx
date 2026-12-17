@@ -5,7 +5,7 @@ import { DRACONIC_ANCESTRIES, LANGUAGES_STANDARD, LANGUAGES_EXOTIC, languageChoi
 import { InspirationToken } from '../../components/InspirationToken'
 import { ARMOR_KINDS, ARTISAN_TOOLS, MUSICAL_INSTRUMENTS, GAMING_SETS, OTHER_TOOLS, armorKindsOf, profKey, isToolItem, proficiencySources, type ArmorKind } from '../../character/proficiencies'
 import { describePotionEffects } from '../../character/potionEffects'
-import { ABILITY_FULL, ABILITY_LABELS, CONDITIONS, SIMPLE_WEAPON_SLUGS, SkillSourceTag, fightingStyles, isArmorProficient, isMonkWeapon, isWeaponProficient, magicBonus, resolveArmor, resolveWeapon, weaponAttackBonus, weaponDamageMod } from './helpers'
+import { ABILITY_FULL, ABILITY_LABELS, CONDITIONS, SIMPLE_WEAPON_SLUGS, SkillSourceTag, fightingStyles, isArmorProficient, isMonkWeapon, isWeaponProficient, baseWeaponOf, magicBonus, resolveArmor, resolveWeapon, weaponAttackBonus, weaponDamageMod } from './helpers'
 import { useSheet } from './SheetContext'
 import { WILD_SHAPE_BEASTS, ELEMENTAL_FORMS, canElementalWildShape, wildShapeLimits, wildShapeBlocked, formatCr } from '../../data/wildShapeBeasts'
 import { NumberInput } from '../../components/NumberInput'
@@ -88,10 +88,11 @@ export function StatsTab() {
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs uppercase text-parchment-500 border-b border-parchment-200">
-                <th className="pb-1 pr-4 font-medium">Name</th>
-                <th className="pb-1 pr-4 font-medium">Attack Bonus</th>
-                <th className="pb-1 pr-4 font-medium">Damage / Type</th>
-                <th className="pb-1 font-medium">Notes</th>
+                <th className="pb-1 pr-2 sm:pr-4 font-medium">Name</th>
+                <th className="pb-1 pr-2 sm:pr-4 font-medium"><span className="sm:hidden">Hit</span><span className="hidden sm:inline">Attack Bonus</span></th>
+                <th className="pb-1 pr-2 sm:pr-4 font-medium">Damage / Type</th>
+                {/* On phones the notes go under the name, so the table fits */}
+                <th className="pb-1 font-medium hidden sm:table-cell">Notes</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-parchment-100">
@@ -100,20 +101,8 @@ export function StatsTab() {
                 const { used, max } = row.breath
                 const left = Math.max(0, max - used)
                 const setUsed = (n: number) => patch({ classResources: { ...char.classResources, 'breath-weapon-used': n } })
-                return (
-                <tr key={row.key} className={left === 0 ? 'opacity-50' : ''}>
-                  <td className="py-1.5 pr-4">
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-medium">{row.name}</span>
-                      {left === 0
-                        ? <span className="text-[10px] bg-parchment-100 text-parchment-400 rounded px-1.5 py-0.5">Used</span>
-                        : <span className="text-[10px] bg-green-100 text-green-700 rounded px-1.5 py-0.5">{max > 1 ? `${left}/${max} left` : 'Ready'}</span>}
-                    </div>
-                  </td>
-                  <td className="py-1.5 pr-4 text-parchment-500">{row.toHit}</td>
-                  <td className="py-1.5 pr-4">{row.damage}</td>
-                  <td className="py-1.5">
-                    <div className="flex items-center gap-2">
+                const notes = (
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-parchment-500">{row.notes}</span>
                       {left > 0 && (
                         <button type="button"
@@ -130,21 +119,44 @@ export function StatsTab() {
                         </button>
                       )}
                     </div>
+                )
+                return (
+                <tr key={row.key} className={left === 0 ? 'opacity-50' : ''}>
+                  <td className="py-1.5 pr-2 sm:pr-4">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-medium">{row.name}</span>
+                      {left === 0
+                        ? <span className="text-[10px] bg-parchment-100 text-parchment-400 rounded px-1.5 py-0.5">Used</span>
+                        : <span className="text-[10px] bg-green-100 text-green-700 rounded px-1.5 py-0.5">{max > 1 ? `${left}/${max} left` : 'Ready'}</span>}
+                    </div>
+                    <div className="sm:hidden text-[11px] mt-0.5">{notes}</div>
                   </td>
+                  <td className="py-1.5 pr-2 sm:pr-4 text-parchment-500">{row.toHit}</td>
+                  <td className="py-1.5 pr-2 sm:pr-4">{row.damage}</td>
+                  <td className="py-1.5 hidden sm:table-cell">{notes}</td>
                 </tr>
                 )
               })() : (
                 <tr key={row.key} className={row.tone === 'attuned' ? 'bg-indigo-50' : row.tone === 'unproficient' ? 'bg-red-50' : ''}>
-                  <td className="py-1.5 pr-4 font-medium">{row.name}</td>
-                  <td className="py-1.5 pr-4 font-semibold tabular-nums">
+                  <td className="py-1.5 pr-2 sm:pr-4 font-medium">
+                    {row.name}
+                    {row.notes && <div className="sm:hidden text-[11px] font-normal text-parchment-500">{row.notes}</div>}
+                  </td>
+                  <td className="py-1.5 pr-2 sm:pr-4 font-semibold tabular-nums">
                     {row.toHit}
                     {row.tone === 'unproficient' && <span className="text-red-500 ml-1 text-xs font-normal">(no prof)</span>}
                   </td>
-                  <td className={`py-1.5 pr-4 ${row.key === 'spell-attack' ? 'text-parchment-500' : ''}`}>
+                  <td className={`py-1.5 pr-2 sm:pr-4 ${row.key === 'spell-attack' ? 'text-parchment-500' : ''}`}>
                     {row.damage}
                     {row.rider && <span className="text-violet-700 font-semibold" title={`${concRider?.label}: against its target`}> + {row.rider}</span>}
+                    {row.extra?.map(x => (
+                      <span key={x.dice + x.type} className="block sm:inline">
+                        <span className="text-orange-700 font-semibold"> + {x.dice} {x.type}</span>
+                        {x.when && <span className="text-[11px] text-parchment-500"> {x.when}</span>}
+                      </span>
+                    ))}
                   </td>
-                  <td className="py-1.5 text-parchment-500">{row.notes || '—'}</td>
+                  <td className="py-1.5 text-parchment-500 hidden sm:table-cell">{row.notes || '—'}</td>
                 </tr>
               ))}
             </tbody>
@@ -768,7 +780,7 @@ export function StatsTab() {
         // Your gear: is the character proficient with what it carries?
         const gearWeapons = char.equipment.flatMap(e => {
           const ws = resolveWeapon(e, content.items)
-          return ws ? [{ e, base: ws.label ?? e.name, ok: isWeaponProficient(char, e) }] : []
+          return ws ? [{ e, base: baseWeaponOf(e, content.items)?.weaponStats?.label ?? ws.label ?? e.name, ok: isWeaponProficient(char, e, content.items) }] : []
         })
         const gearArmor = char.equipment.flatMap(e => {
           const as_ = resolveArmor(e, content.items)

@@ -10,7 +10,7 @@ import { itemIsActive } from '../../character/itemBonuses'
 import { armorKindsOf, type ArmorKind } from '../../character/proficiencies'
 import { characterRace } from '../../character/race'
 import { characterBackground } from '../../character/background'
-import type { WeaponStats, ArmorStats, ItemDef, SpellDef } from '../../content/loaders'
+import type { WeaponStats, ArmorStats, ItemDef, SpellDef, ExtraDamage } from '../../content/loaders'
 
 // ── Weapon / armor resolution ─────────────────────────────────────────────
 // The lookup tables formerly defined here are now in `src/data/itemOverlay.ts`
@@ -28,7 +28,10 @@ export function hasSlugWords(slug: string, baseSlug: string): boolean {
 
 export const AMMO_RE = /\b(bullets?|arrows?|bolts?|needles?|ammunition)\b/i
 
-export function resolveWeapon(item: { itemSlug: string; name: string }, items: ItemDef[]): WeaponStats | undefined {
+export function resolveWeapon(item: { itemSlug: string; name: string; baseWeapon?: string }, items: ItemDef[]): WeaponStats | undefined {
+  // A magic weapon of "any sword" the player said is a greatsword
+  const chosen = item.baseWeapon ? items.find(i => i.slug === item.baseWeapon)?.weaponStats : undefined
+  if (chosen) return chosen
   const direct = items.find(i => i.slug === item.itemSlug)?.weaponStats
   if (direct) return direct
   const byName = items.find(i => i.slug === slugify(item.name))?.weaponStats
@@ -86,9 +89,24 @@ export function detectBodySlot(name: string, description?: string): BodySlotKey 
 // +1/+2/+3 bonus from magic weapon name ("Longsword +1", "+2 Longsword")
 // "+1 Longsword", or an artificer infusion's bonus (infusions only go on nonmagical items, so the
 // two never stack)
-export function magicBonus(item: { name: string; infusion?: string; attuned: boolean }, artificerLevel: number): number {
+/** A magic item's bonus: "+1" in its name, an artificer's infusion, or a magic weapon's own (Holy
+ *  Avenger's +3, a vestige's by its state), whichever is highest */
+export function magicBonus(item: { name: string; infusion?: string; attuned: boolean; itemSlug?: string; state?: string }, artificerLevel: number, items: ItemDef[] = []): number {
   const m = item.name.match(/\+(\d)\b/)
-  return Math.max(m ? parseInt(m[1]) : 0, infusionBonus(item, artificerLevel))
+  return Math.max(m ? parseInt(m[1]) : 0, infusionBonus(item, artificerLevel), weaponMagicOf(item, items).bonus)
+}
+
+/** A magic weapon's own magic as it's carried: its bonus to attack and damage rolls and its extra
+ *  damage, in the state the player set (a vestige's Awakened; the first until then), and only while
+ *  attuned when it needs attunement (Hazirawn keeps a weaker form without) */
+export function weaponMagicOf(item: { itemSlug?: string; attuned: boolean; state?: string }, items: ItemDef[]): { bonus: number; extra: ExtraDamage[] } {
+  const def = item.itemSlug ? items.find(i => i.slug === item.itemSlug) : undefined
+  if (!def || def.type !== 'Weapon') return { bonus: 0, extra: [] }
+  if (def.attunement && !item.attuned) return { bonus: def.unattuned?.weaponBonus ?? 0, extra: def.unattuned?.extraDamage ?? [] }
+  const state = def.states && (def.states.options.find(o => o.key === item.state) ?? def.states.options[0])
+  return state
+    ? { bonus: state.weaponBonus ?? 0, extra: state.extraDamage ?? [] }
+    : { bonus: def.weaponBonus ?? 0, extra: def.extraDamage ?? [] }
 }
 export const artificerLevelOf = (char: Character) => char.classes.find(c => c.classSlug === 'artificer')?.level ?? 0
 
@@ -136,24 +154,58 @@ export function fightingStyles(char: Character): Set<string> {
 }
 
 /** Martial Arts (Monk): shortswords and simple melee weapons that aren't two-handed can use DEX */
-export function isMonkWeapon(char: Character, ws: WeaponStats): boolean {
+export function isMonkWeapon(char: Character, ws: WeaponStats, base?: string): boolean {
   if (!char.classes.some(c => c.classSlug === 'monk') || ws.ranged || ws.twoHanded) return false
-  const slug = slugify(ws.label ?? '')
+  // A magic weapon counts as the plain one it's made from (Mace of Disruption: a mace)
+  const slug = base ?? slugify(ws.label ?? '')
   return slug === 'shortsword' || SIMPLE_WEAPON_SLUGS.has(slug)
 }
 
-export function weaponAttackBonus(char: Character, ws: WeaponStats, pb: number, bonus = 0): number {
+/** What a weapon attack is made with: `magic` defaults to having a magic bonus (+1, an infusion),
+ *  `proficient` to true */
+export interface WeaponUse { magic?: boolean; proficient?: boolean; base?: string }
+
+/** The ability a weapon attack uses: STR, DEX for ranged, the better for finesse and monk weapons,
+ *  or INT with a magic weapon for a Battle Smith (Battle Ready, TCoE p.18) and CHA with a one-handed
+ *  weapon for a Hexblade (Hex Warrior, XGtE p.55) when that's better. */
+export function weaponAbility(char: Character, ws: WeaponStats, bonus = 0, use: WeaponUse = {}): { mod: number; label?: string } {
   const str = abilityModFor(char, 'str'), dex = abilityModFor(char, 'dex')
-  if (ws.ranged) return dex + pb + bonus + (fightingStyles(char).has('archery') ? 2 : 0)
-  if (ws.finesse || isMonkWeapon(char, ws)) return Math.max(str, dex) + pb + bonus
-  return str + pb + bonus
+  let best: { mod: number; label?: string } = { mod: ws.ranged ? dex : (ws.finesse || isMonkWeapon(char, ws, use.base)) ? Math.max(str, dex) : str }
+  const magic = use.magic ?? bonus > 0
+  if (magic && char.classes.some(c => c.classSlug === 'artificer' && c.subclassSlug === 'battle-smith' && c.level >= 3)) {
+    const int = abilityModFor(char, 'int')
+    if (int > best.mod) best = { mod: int, label: 'Battle Ready: INT' }
+  }
+  if ((use.proficient ?? true) && !ws.twoHanded && char.classes.some(c => c.classSlug === 'warlock' && c.subclassSlug === 'hexblade')) {
+    const cha = abilityModFor(char, 'cha')
+    if (cha > best.mod) best = { mod: cha, label: 'Hex Warrior: CHA' }
+  }
+  return best
 }
 
-export function weaponDamageMod(char: Character, ws: WeaponStats, bonus = 0): number {
-  const str = abilityModFor(char, 'str'), dex = abilityModFor(char, 'dex')
-  if (ws.ranged) return dex + bonus
-  if (ws.finesse || isMonkWeapon(char, ws)) return Math.max(str, dex) + bonus
-  return str + bonus
+/** How a carried weapon is used: magic when it has a bonus, an infusion or a magic item's own entry
+ *  (Battle Ready), and proficient or not. The attack rows and the inventory's weapon card both use it. */
+export function weaponUseOf(char: Character, item: Character['equipment'][number], items: ItemDef[], bonus: number): WeaponUse & { magic: boolean; proficient: boolean } {
+  return {
+    magic: bonus > 0 || !!item.infusion || !!items.find(i => i.slug === item.itemSlug)?.rarity,
+    proficient: isWeaponProficient(char, item, items),
+    base: baseWeaponOf(item, items)?.slug,
+  }
+}
+
+/** A magic weapon's extra damage on a hit (Flame Tongue's 2d6 fire), while its magic works (see
+ *  `weaponMagicOf`). `type` is filled in with the weapon's own where the item leaves it out. */
+export function weaponExtraDamage(item: Character['equipment'][number], items: ItemDef[], ws: WeaponStats): Array<{ dice: string; type: string; when?: string }> | undefined {
+  const extra = weaponMagicOf(item, items).extra
+  return extra.length ? extra.map(x => ({ dice: x.dice, type: x.type ?? ws.damageType, when: x.when })) : undefined
+}
+
+export function weaponAttackBonus(char: Character, ws: WeaponStats, pb: number, bonus = 0, use: WeaponUse = {}): number {
+  return weaponAbility(char, ws, bonus, use).mod + pb + bonus + (ws.ranged && fightingStyles(char).has('archery') ? 2 : 0)
+}
+
+export function weaponDamageMod(char: Character, ws: WeaponStats, bonus = 0, use: WeaponUse = {}): number {
+  return weaponAbility(char, ws, bonus, use).mod + bonus
 }
 
 // Full AC: picks the best formula based on equipped armor, class, feats, and race
@@ -254,9 +306,66 @@ export const SIMPLE_WEAPON_SLUGS = new Set([
   'quarterstaff','sickle','spear','crossbow-light','dart','shortbow','sling',
 ])
 
-export function isWeaponProficient(char: Character, item: { itemSlug: string; name: string }): boolean {
-  // The inventory slug and the name both count, so "+1 Longsword" or a renamed item still match
-  const slugs = [item.itemSlug, slugify(item.name)]
+/** The plain weapon a magic weapon is made from: the kind its page names (Sun Blade: a longsword), or
+ *  for "any sword" the one plain weapon of that family with the stats the overlay gives it (Flame
+ *  Tongue: a longsword). Proficiency with that weapon is proficiency with the magic one. */
+export function baseWeaponOf(item: { itemSlug: string; baseWeapon?: string }, items: ItemDef[]): ItemDef | undefined {
+  if (item.baseWeapon) return items.find(i => i.slug === item.baseWeapon && i.weaponStats)
+  const def = items.find(i => i.slug === item.itemSlug)
+  if (!def?.rarity || !def.typeDetail) return undefined
+  const plain = items.filter(i => i.weaponStats && !i.rarity)
+  const kind = def.typeDetail.toLowerCase()
+  const named = plain.find(i => i.slug === kind.replace(/[^a-z0-9]+/g, '-') || i.name.toLowerCase() === kind)
+  if (named || !def.weaponStats) return named
+  const ws = def.weaponStats
+  const family = kind.match(/\b(sword|axe|crossbow|bow|hammer|mace|spear)\b/)?.[1]
+  const same = plain.filter(i => {
+    const p = i.weaponStats!
+    return p.damage === ws.damage && p.damageType === ws.damageType && (p.versatile ?? '') === (ws.versatile ?? '')
+      && !!p.finesse === !!ws.finesse && !!p.ranged === !!ws.ranged && !!p.twoHanded === !!ws.twoHanded && !!p.heavy === !!ws.heavy
+      && (!family || (i.slug.includes(family) && !(family === 'bow' && i.slug.includes('crossbow'))))
+  })
+  return same.length === 1 ? same[0] : undefined
+}
+
+const SWORDS = ['greatsword', 'longsword', 'rapier', 'scimitar', 'shortsword']
+const AXES = ['battleaxe', 'greataxe', 'handaxe']
+
+/** The plain weapons a magic weapon of no one kind can be ("any sword", "any axe or sword", "any
+ *  weapon that deals bludgeoning damage", "any"): what the item card offers under "Which weapon?".
+ *  Empty for a weapon whose page names its kind (Sun Blade, a longsword) and for ammunition. */
+export function baseWeaponChoices(def: ItemDef | undefined, items: ItemDef[]): ItemDef[] {
+  if (!def || def.type !== 'Weapon' || !def.rarity || !def.typeDetail) return []
+  const kind = def.typeDetail.toLowerCase()
+  if (/ammunition|arrow|bolt|bullet|needle/.test(kind)) return []
+  const plain = items.filter(i => i.weaponStats && !i.rarity && i.weaponStats.damage !== '—')
+  const named = (p: string) => plain.find(i => i.name.toLowerCase() === p || i.slug === p.replace(/[^a-z0-9]+/g, '-'))
+  if (named(kind)) return []
+  const out = new Set<ItemDef>()
+  for (const p of kind.replace(/^any\b\s*/, '').split(/,? or /).map(x => x.trim())) {
+    const one = named(p)
+    if (one) { out.add(one); continue }
+    let list = plain
+    if (/\bsword/.test(p)) list = list.filter(i => SWORDS.includes(i.slug))
+    else if (/\baxe/.test(p)) list = list.filter(i => AXES.includes(i.slug))
+    else if (/\bcrossbow/.test(p)) list = list.filter(i => i.slug.startsWith('crossbow-'))
+    else if (/\bbow/.test(p)) list = list.filter(i => i.slug === 'longbow' || i.slug === 'shortbow')
+    else if (p && !/\bweapon\b/.test(p)) continue   // a firearm, or something the plain weapons don't have
+    if (/one-handed/.test(p)) list = list.filter(i => !i.weaponStats!.twoHanded)
+    if (/\bmelee\b/.test(p)) list = list.filter(i => !i.weaponStats!.ranged)
+    if (/\bmartial\b/.test(p)) list = list.filter(i => !SIMPLE_WEAPON_SLUGS.has(i.slug))
+    const type = p.match(/deals (\w+) damage/)?.[1]
+    if (type) list = list.filter(i => i.weaponStats!.damageType === type)
+    for (const i of list) out.add(i)
+  }
+  return [...out].sort((a, b) => a.name.localeCompare(b.name))
+}
+
+export function isWeaponProficient(char: Character, item: { itemSlug: string; name: string; baseWeapon?: string }, items: ItemDef[] = []): boolean {
+  // The inventory slug and the name both count, so "+1 Longsword" or a renamed item still match, and
+  // so does the plain weapon a magic one is made from
+  const base = baseWeaponOf(item, items)
+  const slugs = [item.itemSlug, slugify(item.name), ...(base ? [base.slug] : [])]
   const isA = (base: string) => slugs.some(s => hasSlugWords(s, base))
   for (const raw of char.weaponProficiencies) {
     const p = raw.toLowerCase().replace(/\s+weapons?$/, '').trim()

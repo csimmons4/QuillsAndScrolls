@@ -1,4 +1,4 @@
-import { Character } from '../../character/model'
+import { Character, type Ability } from '../../character/model'
 import { abilityModFor, formatMod, spellSaveDC, spellAttackBonus, spellcastingAbilityFor } from '../../character/derive'
 import { CASTER_TYPE, effectiveCasterLevel, spellProgression, cantripsKnownAt, maxSpellLevelAt, MYSTIC_ARCANUM_LEVELS, mysticArcanumKey, mysticArcanumEntry, subclassExpandedSpells } from '../../data/classData'
 import { cleanHigherLevels, levelLine, parseMaterial } from '../../components/SpellStatBlock'
@@ -9,6 +9,7 @@ import { ABILITY_FULL, DAMAGE_TYPE_STYLE, SPELL_ROLE_STYLE, spellRole, spellHeal
 import { SpellRoleIcon } from '../../components/SpellRoleIcon'
 import { useSheet } from './SheetContext'
 import { originExpandedSpells } from '../../character/race'
+import { Paragraphs } from '../../components/Paragraphs'
 
 /** The Spells tab: spellcasting header, spells by level with the spell card panel, and the library */
 export function SpellsTab() {
@@ -222,6 +223,7 @@ export function SpellsTab() {
           level: number
           def?: SpellDef
           cls: string                                   // class whose DC and attack bonus it uses
+          ability?: Ability                             // or an ability of its own (a feat's spells)
           dmg: { dice: string; type?: string } | null   // at the character's level (cantrips scale)
           usesLeft?: number
           usesMax?: number
@@ -232,6 +234,10 @@ export function SpellsTab() {
           entry?: Character['spells'][number]
           library?: boolean                             // in the spell library, not yet learned
         }
+        // A spell cast with an ability of its own (Rune Shaper's) uses it for its DC, attack and healing
+        const rowDC = (r: SpellRow) => r.ability ? 8 + pb + abilityModFor(effectiveChar, r.ability) + itemBonuses.spellDCBonus : totalSpellDC(r.cls)
+        const rowAtk = (r: SpellRow) => r.ability ? pb + abilityModFor(effectiveChar, r.ability) + itemBonuses.spellAttackBonus : totalSpellAtk(r.cls)
+        const rowMod = (r: SpellRow) => r.ability ? abilityModFor(effectiveChar, r.ability) : spellModFor(r.cls)
         const entryRow = (s: Character['spells'][number]): SpellRow => {
           const def = content.spells.find(d => d.slug === s.spellSlug)
           const lvl = def?.level ?? 0
@@ -263,6 +269,7 @@ export function SpellsTab() {
           return {
             key: `free:${f.key}`, name: f.name, level: f.level, def,
             cls: classForEntry(fromSubclass ? f.key.split(':')[1] : undefined),
+            ability: f.ability,
             dmg: dice ? { dice, type: def?.damage?.type } : null, ...uses,
             source: f.source,
             sourceNote: f.alwaysPrepared ? `Always prepared · ${f.source}`
@@ -290,8 +297,8 @@ export function SpellsTab() {
         const spellRow = (r: SpellRow) => {
           const selected = selectedSpellKey === r.key
           const conc = !!r.def && char.concentratingOn === r.def.slug
-          const roll = r.def?.attackRoll ? formatMod(totalSpellAtk(r.cls))
-            : r.def?.savingThrow ? `${r.def.savingThrow.ability.toUpperCase()} ${totalSpellDC(r.cls)}` : ''
+          const roll = r.def?.attackRoll ? formatMod(rowAtk(r))
+            : r.def?.savingThrow ? `${r.def.savingThrow.ability.toUpperCase()} ${rowDC(r)}` : ''
           const dmgStyle = r.dmg?.type ? DAMAGE_TYPE_STYLE[r.dmg.type] ?? DAMAGE_TYPE_STYLE.force : null
           const dmgText = dmgStyle ? dmgStyle.text : 'text-parchment-700'
           // A small mark for what the spell mostly does: damage in its type's colour, healing, control…
@@ -300,7 +307,7 @@ export function SpellsTab() {
             ? { chip: dmgStyle ? `${dmgStyle.bg} ${dmgStyle.text}` : 'bg-red-100 text-red-700', label: r.dmg?.type ? `${r.dmg.type[0].toUpperCase()}${r.dmg.type.slice(1)} damage` : 'Damage' }
             : SPELL_ROLE_STYLE[role]
           const heals = role === 'heal' && r.def ? spellHealing(r.def) : null
-          const healText = heals ? `${heals.dice}${heals.addMod ? ` + ${spellModFor(r.cls)}` : ''} healing` : ''
+          const healText = heals ? `${heals.dice}${heals.addMod ? ` + ${rowMod(r)}` : ''} healing` : ''
           return (
             <div key={r.key} data-spell-key={r.key} className="scroll-mt-16">
               <div className="flex items-center gap-1">
@@ -473,7 +480,7 @@ export function SpellsTab() {
                   {(def.attackRoll || def.savingThrow) && (
                     <div className="flex-1 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-center">
                       <div className="text-2xl font-bold leading-none text-violet-800">
-                        {def.attackRoll ? formatMod(totalSpellAtk(r.cls)) : `DC ${totalSpellDC(r.cls)}`}
+                        {def.attackRoll ? formatMod(rowAtk(r)) : `DC ${rowDC(r)}`}
                       </div>
                       <div className="text-[10px] font-bold uppercase tracking-widest text-violet-600 mt-1">
                         {def.attackRoll ? 'to hit' : `${def.savingThrow!.ability.toUpperCase()} save`}
@@ -491,7 +498,7 @@ export function SpellsTab() {
                   )}
                   {heals && (
                     <div className="flex-1 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-center">
-                      <div className="text-2xl font-bold leading-none text-green-800">{heals.dice}{heals.addMod ? ` + ${spellModFor(r.cls)}` : ''}</div>
+                      <div className="text-2xl font-bold leading-none text-green-800">{heals.dice}{heals.addMod ? ` + ${rowMod(r)}` : ''}</div>
                       <div className="text-[10px] font-bold uppercase tracking-widest mt-1 text-green-700">hit points healed</div>
                     </div>
                   )}
@@ -587,9 +594,7 @@ export function SpellsTab() {
               {/* The spell's text, opening with an illuminated letter */}
               {def.description && (
                 <div className="px-4 py-3">
-                  <p className="text-sm text-parchment-800 leading-relaxed whitespace-pre-line first-letter:float-left first-letter:text-4xl first-letter:leading-[0.85] first-letter:font-bold first-letter:mr-1.5 first-letter:mt-0.5 first-letter:text-[rgb(var(--accent))]">
-                    {def.description}
-                  </p>
+                  <Paragraphs text={def.description} className="text-sm text-parchment-800 leading-relaxed first-letter:float-left first-letter:text-4xl first-letter:leading-[0.85] first-letter:font-bold first-letter:mr-1.5 first-letter:mt-0.5 first-letter:text-[rgb(var(--accent))]" />
                 </div>
               )}
               {def.higherLevels && (
@@ -1067,10 +1072,12 @@ export function SpellsTab() {
           ...char.spells.filter(s => s.grantedBy || s.freeUseKey).map(s => ({
             key: `entry:${s.spellSlug}`, slug: s.spellSlug, name: s.name, source: s.grantedBy ? grantSource(s.grantedBy) : 'a feature',
             usesMax: s.freeUseKey ? s.usesPerLongRest : undefined, useKey: s.freeUseKey, castLevel: undefined as number | undefined,
+            ability: undefined as Ability | undefined,
           })),
           ...freeSpells.filter(f => !f.alwaysPrepared).map(f => ({
             key: f.key, slug: f.slug, name: f.name, source: f.source,
             usesMax: f.usesPerLongRest, useKey: f.usesPerLongRest !== undefined ? f.key : undefined, castLevel: f.castLevel,
+            ability: f.ability,
           })),
         ]
         if (granted.length === 0) return <p className="text-parchment-400">This character doesn't have a spellcasting class.</p>
@@ -1080,14 +1087,20 @@ export function SpellsTab() {
             <p className="text-xs text-parchment-500 mb-2">No spellcasting class, but these come from your race or feats.</p>
             <div className="divide-y divide-parchment-100">
               {granted.map(g => {
-                const lvl = content.spells.find(d => d.slug === g.slug)?.level ?? 0
+                const def = content.spells.find(d => d.slug === g.slug)
+                const lvl = def?.level ?? 0
+                // Cast with an ability of its own (a feat's): its save DC or attack
+                const mod = g.ability ? abilityModFor(effectiveChar, g.ability) : 0
+                const roll = !g.ability ? ''
+                  : def?.savingThrow ? ` · ${def.savingThrow.ability.toUpperCase()} save DC ${8 + pb + mod + itemBonuses.spellDCBonus}`
+                  : def?.attackRoll ? ` · ${formatMod(pb + mod + itemBonuses.spellAttackBonus)} to hit` : ''
                 const spent = g.useKey ? char.freeSpellUses?.[g.useKey] ?? 0 : 0
                 const left = g.usesMax !== undefined ? Math.max(0, g.usesMax - spent) : undefined
                 return (
                   <div key={g.key} data-spell-key={g.key} className="py-2 flex flex-wrap items-center gap-x-3 gap-y-1">
                     <span className="font-medium">{g.name}</span>
                     <span className="text-xs text-parchment-500">
-                      {lvl ? `${ordinals[lvl]} level` : 'Cantrip'}{g.castLevel ? `, cast at ${ordinals[g.castLevel]} level` : ''} · {g.source}
+                      {lvl ? `${ordinals[lvl]} level` : 'Cantrip'}{g.castLevel ? `, cast at ${ordinals[g.castLevel]} level` : ''} · {g.source}{roll}
                     </span>
                     <span className="ml-auto flex gap-1.5">
                       {g.useKey && g.usesMax !== undefined && left !== undefined ? (

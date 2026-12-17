@@ -40,14 +40,14 @@ const CANTRIP_SCALING: Record<string, { die: string; base: number }> = {
 // the tag on each spell too; this list is the fallback for spell data scraped before it did.
 export const RITUAL_SLUGS = new Set([
   'alarm', 'animal-messenger', 'augury', 'beast-sense', 'ceremony', 'commune',
-  'commune-with-city', 'commune-with-nature', 'comprehend-languages',
+  'commune-with-nature', 'comprehend-languages',
   'contact-other-plane', 'detect-magic', 'detect-poison-and-disease', 'divination',
   'drawmijs-instant-summons', 'feign-death', 'find-familiar', 'forbiddance',
-  'gentle-repose', 'guiding-hand-ua', 'identify', 'illusory-script', 'leomunds-tiny-hut',
+  'gentle-repose', 'identify', 'illusory-script', 'leomunds-tiny-hut',
   'locate-animals-or-plants', 'magic-mouth', 'meld-into-stone', 'phantom-steed',
   'purify-food-and-drink', 'rarys-telepathic-bond', 'silence', 'skywrite',
   'speak-with-animals', 'tensers-floating-disk', 'unseen-servant', 'water-breathing',
-  'water-walk', 'wild-cunning', 'wristpocket',
+  'water-walk', 'wristpocket',
 ])
 
 /** Cantrip damage dice at the given character level, without the damage type. `baseDice` is the

@@ -51,7 +51,7 @@ export function SpellChooser({ prompt, value, onChange, label }: Props) {
         onChange={e => setSearch(e.target.value)}
       />
 
-      <div className="space-y-1 max-h-48 overflow-y-auto pr-1">
+      <div className="space-y-1 max-h-48 overflow-y-auto pr-1 scroll-hint">
         {filtered.map(spell => {
           const picked = value.includes(spell.slug)
           const disabled = !picked && atCap

@@ -26,6 +26,9 @@ export interface RaceOptionsDef {
   abilityBonuses?: Partial<Record<string, number>>
   hasVariant?: boolean
   chooseAbilityBonuses?: number
+  /** Replaces the scraped size: a race modelled on its older book, where it was Medium, though the
+   *  page's newer version (read first) lets the player choose Small or Medium */
+  size?: string
   bonusSkills?: number
   grantsFeat?: boolean
   hasDraconicAncestry?: boolean
@@ -102,7 +105,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     abilityBonuses: { str: 2, cha: 1 },
     hasDraconicAncestry: true,
     grantedLanguages: ['Common', 'Draconic'],
-    traits: ['Draconic Ancestry (choose lineage below)', 'Breath Weapon (2d6 damage, DEX/CON save)', 'Damage Resistance (ancestry type)', 'Languages: Common, Draconic'],
+    traits: ['Draconic Ancestry (a kind of dragon, chosen with the race)', 'Breath Weapon (2d6 damage, DEX/CON save)', 'Damage Resistance (ancestry type)', 'Languages: Common, Draconic'],
   },
   elf: {
     category: 'Common',
@@ -282,6 +285,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     ],
   },
   aasimar: {
+    size: 'Medium',   // the older book's (the page's Monsters of the Multiverse version chooses)
     category: 'Uncommon',
     grantedLanguages: ['Common', 'Celestial'],
     abilityBonuses: { cha: 2 },
@@ -375,6 +379,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     traits: ['Charge (after 30ft move, bonus action gore attack 1d8+STR, DC 14 STR or knocked prone)', 'Hooves (unarmed 1d4 bludgeoning)', 'Equine Build (Large carry capacity, climb penalty)', 'Survivor (Nature proficiency)', 'Speed 40ft'],
   },
   changeling: {
+    size: 'Medium',   // the older book's (the page's Monsters of the Multiverse version chooses)
     category: 'Uncommon',
     abilityBonuses: { cha: 2 },
     chooseAbilityBonuses: 1,
@@ -392,22 +397,26 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     traits: ['Firbolg Magic (Detect Magic & Disguise Self 1/SR, no concentration)', 'Hidden Step (bonus action invisibility until next turn start, 1/SR)', 'Powerful Build (count as Large for carry capacity)', 'Speech of Beast and Leaf (communicate with beasts & plants)'],
   },
   'genasi-air': {
+    size: 'Medium',   // the older book's (the page's Monsters of the Multiverse version chooses)
     category: 'Uncommon',
     abilityBonuses: { dex: 2, con: 1 },
     traits: ['Unending Breath (hold breath indefinitely)', 'Mingle with the Wind (Levitate 1/LR, CON-based)'],
   },
   'genasi-earth': {
+    size: 'Medium',   // the older book's (the page's Monsters of the Multiverse version chooses)
     category: 'Uncommon',
     abilityBonuses: { str: 2, con: 1 },
     traits: ['Earth Walk (move across difficult terrain of earth/stone without cost)', 'Merge with Stone (Pass without Trace 1/LR, CON-based)'],
   },
   'genasi-fire': {
+    size: 'Medium',   // the older book's (the page's Monsters of the Multiverse version chooses)
     category: 'Uncommon',
     abilityBonuses: { int: 1, con: 2 },
     resistances: ['fire'],
     traits: ['Darkvision 60ft', 'Fire Resistance', 'Reach to the Blaze (Produce Flame cantrip → Burning Hands (L3) → Flame Blade (L5), CON-based)'],
   },
   'genasi-water': {
+    size: 'Medium',   // the older book's (the page's Monsters of the Multiverse version chooses)
     category: 'Uncommon',
     abilityBonuses: { wis: 1, con: 2 },
     resistances: ['acid'],
@@ -464,6 +473,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     traits: ['Dual Mind (adv on WIS saving throws)', 'Mental Discipline (psychic damage resistance)', 'Mind Link (telepathy up to 60ft to creatures you know)', 'Severed from Dreams (immune to dream magic & spells that require sleep)', 'Extra Language'],
   },
   kenku: {
+    size: 'Medium',   // the older book's (the page's Monsters of the Multiverse version chooses)
     category: 'Uncommon',
     grantedLanguages: ['Common', 'Auran'],
     abilityBonuses: { dex: 2, wis: 1 },
@@ -520,6 +530,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     traits: ['Darkvision 60ft', 'Bestial Instincts (one of Acrobatics, Athletics, Intimidation or Survival)', 'Shifting (bonus action, 1 minute: temporary HP equal to twice your PB; PB uses per long rest)'],
   },
   tabaxi: {
+    size: 'Medium',   // the older book's (the page's Monsters of the Multiverse version chooses)
     category: 'Uncommon',
     grantedLanguages: ['Common', 'one language of your choice'],
     abilityBonuses: { dex: 2, cha: 1 },
@@ -527,6 +538,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     traits: ['Darkvision 60ft', 'Feline Agility (double speed until end of turn; must not move on next turn to use again)', "Cat's Claws (climb speed 20ft, unarmed 1d6 slashing)", "Cat's Talent (Perception & Stealth proficiency)"],
   },
   tortle: {
+    size: 'Medium',   // the older book's (the page's Monsters of the Multiverse version chooses)
     category: 'Exotic',
     abilityBonuses: { str: 2, wis: 1 },
     grantedSkills: ['survival'],
@@ -561,6 +573,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     traits: ['Constructed Resilience (adv vs poison, resistance to poison, immune to disease, no need to eat/drink/breathe, immune to magic sleep)', "Sentry's Rest (6hr inactive rest still counts as long rest)", 'Integrated Protection (+1 AC; armor integrates into body)', 'Specialized Design (1 tool proficiency + 1 skill proficiency)'],
   },
   'yuan-ti': {
+    size: 'Medium',   // the older book's (the page's Monsters of the Multiverse version chooses)
     category: 'Exotic',
     grantedLanguages: ['Common', 'Abyssal', 'Draconic'],
     abilityBonuses: { cha: 2, int: 1 },

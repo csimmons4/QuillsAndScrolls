@@ -18,6 +18,26 @@ describe('migrating saved characters', () => {
     expect(c.schemaVersion).toBe(SCHEMA_VERSION)
     expect(c.spells.map(s => s.grantedBy)).toEqual(['feat:fey-touched', 'strixhaven', undefined])
   })
+  it("turns a Strixhaven student's old college picks into the Strixhaven Initiate feat (v6 → v7)", () => {
+    const v6 = {
+      ...makeChar([{ classSlug: 'artificer', level: 3 }]),
+      schemaVersion: 6,
+      backgroundSlug: 'quandrix-student',
+      spells: [
+        { spellSlug: 'guidance', name: 'Guidance', classSlug: 'strixhaven', prepared: true, isHomebrew: false, grantedBy: 'strixhaven' },
+        { spellSlug: 'guiding-bolt', name: 'Guiding Bolt', classSlug: 'strixhaven', prepared: true, isHomebrew: false, grantedBy: 'strixhaven', usesPerLongRest: 1, freeUseKey: 'strixhaven-spell' },
+        { spellSlug: 'catapult', name: 'Catapult', classSlug: 'artificer', prepared: true, isHomebrew: false },
+      ],
+      freeSpellUses: { 'strixhaven-spell': 1 },
+    }
+    const c = migrate(v6)
+    expect(c.featuresChosen).toEqual(expect.arrayContaining([{ key: 'feat-background', value: 'strixhaven-initiate' }, { key: 'featchoice-strixhaven-initiate', value: 'quandrix' }]))
+    expect(c.spells.map(s => s.grantedBy)).toEqual(['feat:strixhaven-initiate', 'feat:strixhaven-initiate', undefined])
+    expect(c.spells[1].freeUseKey).toBe('feat:strixhaven-initiate:guiding-bolt')
+    expect(c.freeSpellUses).toEqual({ 'feat:strixhaven-initiate:guiding-bolt': 1 })
+    // Anyone else is left alone
+    expect(migrate({ ...v6, backgroundSlug: 'sage' }).featuresChosen.some(f => f.key === 'feat-background')).toBe(false)
+  })
   it('keeps the last copy of a choice saved more than once', () => {
     const c = migrate({
       ...makeChar([{ classSlug: 'artificer', level: 6 }]),

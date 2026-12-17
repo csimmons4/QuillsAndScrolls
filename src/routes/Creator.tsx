@@ -7,6 +7,7 @@ import { saveCharacterToDisk } from '../storage/charApi'
 import { Character, EquipmentItem, SpellEntry, SKILLS, SKILL_LABELS, AbilityScores, ABILITIES } from '../character/model'
 import { abilityMod, hpMax } from '../character/derive'
 import { sumFeatBonuses } from '../character/featBonuses'
+import { featSlugsOf } from '../character/vitals'
 import { v4 as uuidv4 } from 'uuid'
 import { DRACONIC_ANCESTRIES, RaceCategory, LANGUAGES_STANDARD, LANGUAGES_EXOTIC, splitRaceLanguages, languageChoicePlaceholder } from '../data/raceData'
 import { CLASS_OPTIONS, INITIAL_SPELL_SLOTS, PACT_SLOT_TABLE, FAVORED_ENEMY_TYPES, FAVORED_TERRAINS, OPTIONAL_FEATURES_KEY, subclassExpandedSpells } from '../data/classData'
@@ -18,7 +19,7 @@ import { InlinePicker } from '../components/InlinePicker'
 import { resolveFeatGrants, applyGrantPicks, withFeatClassChoice, featAbilityPick, featEntries } from '../character/grants'
 import { FeatAbilityPicker } from '../components/FeatAbilityPicker'
 import { RACE_VARIANTS, type RaceVariantGroup, type RaceVariantOption } from '../data/raceVariants'
-import { ORIGIN_SWAPS_KEY, RACE_VARIANT_KEY, applyOriginSwaps, applyRaceVariants, chosenRaceVariants, originExpandedSpells, originSwapEntries, raceVariantGroups, type OriginSwapKind } from '../character/race'
+import { ORIGIN_SWAPS_KEY, RACE_SIZE_KEY, RACE_VARIANT_KEY, chosenIncreasesText, raceSizeChoices, applyOriginSwaps, applyRaceVariants, chosenRaceVariants, originExpandedSpells, originSwapEntries, raceVariantGroups, type OriginSwapKind } from '../character/race'
 import type { SpellDef } from '../content/loaders'
 import { BACKGROUND_VARIANT_KEY, applyBackgroundVariant } from '../character/background'
 
@@ -55,7 +56,7 @@ const BG_ITEM_SKIP = [
   'the rough', 'the harpers', 'the common', 'the mages', 'the knights',
   'the object', 'is beorun', 'they consider', 'after which', 'established',
 ]
-function parseBgItems(raw: string[]): string[] {
+function parseBgItems(raw: string[]): { name: string; notes: string }[] {
   return raw
     .filter(s => !s.includes('\n'))
     .map(s => s.replace(/Value:\s*[\d.]+\s*(?:gp|sp|cp|pp|lb)?\s*(?:Weight:\s*[\d.]+\s*(?:lbs?)?)?/gi, '').trim())
@@ -67,6 +68,14 @@ function parseBgItems(raw: string[]): string[] {
       if (s.length < 4) return false
       const lower = s.toLowerCase()
       return !BG_ITEM_SKIP.some(p => lower.startsWith(p))
+    })
+    .map(s => {
+      // "Pouch containing 10gp (Azorius 1-zino coins)": the coins are the background's starting gold
+      if (/^pouch (?:containing|with)\b/i.test(s)) return { name: 'Pouch', notes: '' }
+      // Flavour in brackets becomes the item's notes ("Holy symbol (a gift to you when you entered
+      // the priesthood)"); "(one of your choice)" stays, so the tool picked can take its place
+      const m = s.match(/^(.+?)\s*\(([^)]*)\)$/)
+      return m && !/choice/i.test(m[2]) ? { name: m[1], notes: m[2].charAt(0).toUpperCase() + m[2].slice(1) } : { name: s, notes: '' }
     })
 }
 
@@ -138,6 +147,12 @@ export default function Creator() {
   const content = useContent()
   const { races, classes, backgrounds, feats, spells, items, loading } = content
   const [step, setStep] = useState(0)
+  // Each step starts at its top (Next is pinned to the bottom, so the page may be scrolled far down)
+  const firstStep = useRef(true)
+  useEffect(() => {
+    if (firstStep.current) { firstStep.current = false; return }
+    window.scrollTo({ top: 0 })
+  }, [step])
   const [char, setChar] = useState<Character>(() => newCharacter({ id: uuidv4() }))
   const [abilityMethod, setAbilityMethod] = useState<'standard' | 'pointbuy' | 'manual'>('standard')
   const [standardAssigned, setStandardAssigned] = useState<Record<string, number>>({})
@@ -166,6 +181,8 @@ export default function Creator() {
   const [flexAbility, setFlexAbility] = useState('')
   const [flexAbility2, setFlexAbility2] = useState('')
   const [dragonAncestry, setDragonAncestry] = useState('')
+  // Small or Medium, for a race that lets the player choose
+  const [raceSize, setRaceSize] = useState('')
   const [raceCantrip, setRaceCantrip] = useState('')  // High Elf, a half-elf's High Elf heritage, Draconic Sorcery
   const [raceToolPick, setRaceToolPick] = useState('')  // Mark of Making's artisan's tools
 
@@ -331,6 +348,7 @@ export default function Creator() {
         if (g.required && !raceVariants[g.key]) errs.push(`Choose your ${g.title}.`)
       }
       if (char.raceSlug === 'dragonborn' && !dragonAncestry) errs.push('Choose a Draconic Ancestry.')
+      if (raceSizeChoices(raceBase?.size).length && !raceSize) errs.push(`Choose your size (${raceBase?.size}).`)
       if (raceCantripFrom && !raceCantrip) errs.push(`Choose your ${raceCantripSource} cantrip.`)
       if (raceToolChoice && !raceToolPick) errs.push(`Choose your ${raceToolChoice.label.split(':')[0]} tool.`)
       const raceSkillDef = raceSkillChoicesFor(opts)
@@ -432,6 +450,7 @@ export default function Creator() {
     setFlexAbility('')
     setFlexAbility2('')
     setDragonAncestry('')
+    setRaceSize('')
     setRaceCantrip('')
     setRaceToolPick('')
     setRaceSkillChoices([])
@@ -651,6 +670,10 @@ export default function Creator() {
       finalChar.featuresChosen = [...finalChar.featuresChosen, { key: ORIGIN_SWAPS_KEY, value: originSwapEntries(originSwapPicks) }]
     }
 
+    if (raceSize && raceSizeChoices(raceBase?.size).includes(raceSize)) {
+      finalChar.featuresChosen = [...finalChar.featuresChosen, { key: RACE_SIZE_KEY, value: raceSize }]
+    }
+
     // Record dragonborn ancestry
     if (dragonAncestry) {
       finalChar.featuresChosen = [...finalChar.featuresChosen, { key: 'dragonborn-ancestry', value: dragonAncestry }]
@@ -778,11 +801,11 @@ export default function Creator() {
     if (bgDef) {
       const bgItems = parseBgItems(bgDef.startingEquipment)
       const existingNames = new Set(finalChar.equipment.map(e => e.name))
-      for (const name of bgItems) {
+      for (const { name, notes } of bgItems) {
         if (!existingNames.has(name)) {
           finalChar.equipment = [...finalChar.equipment, {
             itemSlug: `bg-${name.toLowerCase().replace(/[^a-z0-9]/g, '-')}`,
-            name, quantity: 1, equipped: false, attuned: false, isHomebrew: false, notes: '',
+            name, quantity: 1, equipped: false, attuned: false, isHomebrew: false, notes,
           }]
           existingNames.add(name)
         }
@@ -846,7 +869,7 @@ export default function Creator() {
     if (cls && finalChar.classes.length > 0) {
       finalChar.classes = [{ ...finalChar.classes[0], hitDieRolls: [cls.hitDie] }]
       // Start at full HP: hit die + CON, plus Hill Dwarf, Draconic Resilience and Tough
-      const featSlugs = finalChar.featuresChosen.filter(f => f.key.startsWith('feat-') && typeof f.value === 'string').map(f => f.value as string)
+      const featSlugs = featSlugsOf(finalChar)
       finalChar.hp = { current: hpMax(finalChar, content) + sumFeatBonuses(featSlugs, feats).hpBonusPerLevel, temp: 0 }
     }
 
@@ -898,6 +921,8 @@ export default function Creator() {
       <label className="label">Bonus feat</label>
       <FeatPicker
         feats={feats}
+        level={1}
+        check={{ race: { slug: char.raceSlug, name: raceBase?.name ?? '', size: raceSize || raceBase?.size, subraceSlug: selectedSubrace, subraceName: raceOpts?.subraces?.find(x => x.slug === selectedSubrace)?.name } }}
         value={variantFeat}
         onChange={slug => {
           setVariantFeat(slug)
@@ -970,7 +995,7 @@ export default function Creator() {
             </div>
             <div>
               <label className="label">Bonus skill proficiency</label>
-              <div className="grid grid-cols-2 gap-1 max-h-48 overflow-y-auto">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1">
                 {SKILLS.map(s => (
                   <button
                     key={s}
@@ -1070,7 +1095,7 @@ export default function Creator() {
             <div className="py-4 first:pt-0 last:pb-0">
               <h3 className="font-bold mb-1">Cantrip</h3>
               <p className="text-sm text-parchment-500 mb-3">One cantrip from the {raceCantripFrom} spell list. {cantripVariant?.cantripAbility ?? 'Intelligence'} is your spellcasting ability for it.</p>
-              <div className="grid grid-cols-2 gap-1 max-h-52 overflow-y-auto">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1">
                 {raceCantrips.filter(s => !selectedCantrips.includes(s.slug)).map(s => (
                   <button
                     key={s.slug}
@@ -1290,6 +1315,26 @@ export default function Creator() {
               </div>
             </div>
           )}
+
+          {/* Size, for a race that's Small or Medium as the player likes */}
+          {raceSizeChoices(raceBase?.size).length > 0 && (
+            <div className="py-4 first:pt-0 last:pb-0">
+              <h3 className="font-bold mb-2">Size</h3>
+              <p className="text-sm text-parchment-500 mb-3">You choose your size. A Small creature has disadvantage on attack rolls with heavy weapons.</p>
+              <div className="grid grid-cols-2 gap-2">
+                {raceSizeChoices(raceBase?.size).map(sz => (
+                  <button
+                    key={sz}
+                    onClick={() => setRaceSize(sz)} aria-pressed={raceSize === sz}
+                    className={`flex items-start justify-between gap-2 text-left p-2 rounded border transition-colors text-sm font-medium ${raceSize === sz ? 'border-parchment-600 bg-parchment-100' : 'border-parchment-200 hover:border-parchment-400'}`}
+                  >
+                    {sz}
+                    <Picked on={raceSize === sz} />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     )
@@ -1307,6 +1352,7 @@ export default function Creator() {
             <li key={s} className="flex-1 min-w-0">
               <button type="button" disabled={!done} onClick={() => { setErrors([]); setStep(i) }}
                 aria-current={current ? 'step' : undefined} title={done ? `Back to ${s}` : undefined}
+                aria-label={done ? `Back to ${s}` : `Step ${i + 1}: ${s}`}
                 className="group w-full text-left disabled:cursor-default">
                 <div className={`h-1.5 rounded-full transition-opacity ${i <= step ? 'bg-[rgb(var(--accent))]' : 'bg-parchment-200'} ${done ? 'group-hover:opacity-70' : ''}`} />
                 <div className={`hidden sm:block mt-1.5 text-[11px] truncate ${
@@ -1352,10 +1398,16 @@ export default function Creator() {
 
             const raceCard = (race: typeof filtered[0]) => {
               const bonuses = race.abilityBonuses ?? {}
-              const bonusStr = Object.entries(bonuses)
-                .filter(([, v]) => v && v > 0)
-                .map(([k, v]) => `+${v} ${ABILITY_LABELS[k] ?? k}`)
-                .join(', ')
+              const allSix = Object.keys(ABILITY_LABELS).every(k => bonuses[k as keyof typeof bonuses] === 1)
+              // The increases the player places (MotM races choose all of them)
+              const flexStr = chosenIncreasesText(race)
+              const bonusStr = [
+                allSix ? '+1 to every score' : Object.entries(bonuses)
+                  .filter(([, v]) => v && v > 0)
+                  .map(([k, v]) => `+${v} ${ABILITY_LABELS[k] ?? k}`)
+                  .join(', '),
+                flexStr,
+              ].filter(Boolean).join(', ')
               return (
                 <button
                   key={race.slug}
@@ -1364,7 +1416,7 @@ export default function Creator() {
                 >
                   <div className="font-bold flex items-start justify-between gap-2">{race.name}<Picked on={char.raceSlug === race.slug} /></div>
                   <div className="text-sm text-parchment-500">
-                    Speed {race.speed}ft{bonusStr ? ` · ${bonusStr}` : ''}
+                    {race.size && race.size !== 'Medium' ? `${race.size} · ` : ''}Speed {race.speed}ft{bonusStr ? ` · ${bonusStr}` : ''}
                     {race.subraces?.length ? ` · ${race.subraces.length} subraces` : ''}
                     {RACE_VARIANTS[race.slug]?.some(g => !g.required) ? ' · Variants' : ''}
                   </div>
@@ -1482,11 +1534,12 @@ export default function Creator() {
                       <>
                         <p className="text-sm text-parchment-500 mb-2">{choice.label}: choose {choice.count} ({classToolPicks.length}/{choice.count})</p>
                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-                          {choice.options.map(tool => {
+                          {/* Never offer a tool the class already gives (an artificer's tinker's tools) */}
+                          {choice.options.filter(tool => !fixed.some(f => f.toLowerCase() === tool.toLowerCase())).map(tool => {
                             const picked = classToolPicks.includes(tool)
                             const full = classToolPicks.length >= choice.count
                             return (
-                              <button key={tool} type="button" disabled={!picked && full}
+                              <button key={tool} type="button" disabled={!picked && full} aria-pressed={picked}
                                 onClick={() => setClassToolPicks(prev => picked ? prev.filter(t => t !== tool) : [...prev, tool])}
                                 className={`text-left text-sm px-2 py-1 rounded border transition-colors disabled:opacity-40 ${picked ? 'border-parchment-600 bg-parchment-100 font-medium' : 'border-parchment-200 hover:border-parchment-400'}`}
                               >{tool}</button>
@@ -1587,7 +1640,7 @@ export default function Creator() {
                 <div className="card border-parchment-400">
                   <h3 className="font-bold mb-1">Choose {cantripMax} Cantrips</h3>
                   <p className="text-xs text-parchment-500 mb-3">{selectedCantrips.length}/{cantripMax} selected</p>
-                  <div className="grid grid-cols-2 gap-1 max-h-64 overflow-y-auto">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1">
                     {classCantrips.map(s => (
                       <label
                         key={s.slug}
@@ -1617,7 +1670,7 @@ export default function Creator() {
                     <p className="text-xs text-parchment-400 mb-2">As a prepared caster you can swap prepared spells on a long rest. This picks your starting spellbook.</p>
                   )}
                   <p className="text-xs text-parchment-500 mb-3">{selectedL1Spells.length}/{l1SpellMax} selected</p>
-                  <div className="grid grid-cols-2 gap-1 max-h-64 overflow-y-auto">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1">
                     {classL1Spells.map(s => (
                       <label
                         key={s.slug}
@@ -1699,7 +1752,8 @@ export default function Creator() {
               onChange={e => setBgToolChoice(e.target.value)}
             >
               <option value="">— choose a tool —</option>
-              {bgToolOptions(bgToolChoiceLabel).filter(t => !classToolPicks.includes(t)).map(t => <option key={t} value={t}>{t}</option>)}
+              {/* Not one the class already gives (PHB p.125: pick another) */}
+              {bgToolOptions(bgToolChoiceLabel).filter(t => ![...classToolPicks, ...classToolSplit(currentClass?.toolProficiencies ?? []).fixed].some(k => k.toLowerCase() === t.toLowerCase())).map(t => <option key={t} value={t}>{t}</option>)}
             </select>
           </div>
         ) : null
@@ -1851,7 +1905,7 @@ export default function Creator() {
                     <div key={ability}>
                       <label className="label">{ABILITY_LABELS[ability]}</label>
                       <select
-                        className="input"
+                        className="input" aria-label={ABILITY_LABELS[ability]}
                         value={standardAssigned[ability] ?? ''}
                         onChange={e => {
                           const val = parseInt(e.target.value, 10)
@@ -1883,7 +1937,7 @@ export default function Creator() {
                   <div key={ability}>
                     <label className="label">{ABILITY_LABELS[ability]}</label>
                     <input
-                      type="number" min={1} max={30} className="input"
+                      type="number" min={1} max={30} className="input" aria-label={ABILITY_LABELS[ability]}
                       value={baseScores[ability]}
                       onChange={e => {
                         const val = Math.max(1, Math.min(30, parseInt(e.target.value, 10) || 10))
@@ -1926,9 +1980,14 @@ export default function Creator() {
 
       {/* ── Step 4: Skills ── */}
       {step === 4 && (() => {
-        const bgSkills = new Set(bgEff?.skillProficiencies ?? [])
+        // The background's skills include the ones picked on the Background step (the Investigator's)
+        const bgSkills = new Set([...(bgEff?.skillProficiencies ?? []), ...bgSkillPicks])
         const raceGrants = new Set(raceOpts?.grantedSkills ?? [])
         const raceChoicesSet = new Set(raceSkillChoices)
+        // A skill the race let the player pick that the background or race gives anyway (picked on
+        // step 1 before the background): PHB p.125 lets them choose another instead
+        const doubled = raceSkillChoices.filter(sk => bgSkills.has(sk) || raceGrants.has(sk))
+        const raceSkillOptions = (raceSkillDef?.from ?? []).filter(sk => !bgSkills.has(sk) && !raceGrants.has(sk) && !raceChoicesSet.has(sk) && !char.skillProficiencies.includes(sk))
         const locked = new Set([...bgSkills, ...raceGrants, ...raceChoicesSet])
 
         // Count only skills chosen by the player (not from bg/race)
@@ -1946,6 +2005,18 @@ export default function Creator() {
                 {raceChoicesSet.size > 0 && <p className="text-parchment-500 flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-green-500" aria-hidden />Race (chosen): {[...raceChoicesSet].map(s => SKILL_LABELS[s as keyof typeof SKILL_LABELS] ?? s).join(', ')}</p>}
               </div>
             )}
+            {doubled.map(sk => (
+              <div key={sk} className="mb-4 p-3 bg-amber-50 border border-amber-300 rounded text-sm">
+                <label className="block mb-2">
+                  Your background already gives <strong>{SKILL_LABELS[sk as keyof typeof SKILL_LABELS] ?? sk}</strong>, the skill you picked for your race. Choose another for your race instead:
+                </label>
+                <select className="input text-sm" value="" aria-label={`A skill for your race in place of ${SKILL_LABELS[sk as keyof typeof SKILL_LABELS] ?? sk}`}
+                  onChange={e => e.target.value && setRaceSkillChoices(raceSkillChoices.map(x => x === sk ? e.target.value : x))}>
+                  <option value="">— choose a skill —</option>
+                  {raceSkillOptions.map(o => <option key={o} value={o}>{SKILL_LABELS[o as keyof typeof SKILL_LABELS] ?? o}</option>)}
+                </select>
+              </div>
+            ))}
             {classOpts?.expertiseAt?.includes(1) && (
               <div className="mb-4 p-3 bg-amber-50 border border-amber-300 rounded text-sm">
                 <strong>Expertise:</strong> As a {currentClass?.name}, you also gain Expertise in {classOpts.expertiseCount} proficient skills (double PB). Pick them on the sheet's Features tab after creation.
@@ -2026,7 +2097,7 @@ export default function Creator() {
             {/* Choice groups */}
             {gear.choices.map((group, gi) => (
               <div key={gi} className="mb-4">
-                <div className="text-xs font-semibold text-parchment-600 uppercase mb-2">Choice {gear.choices.length > 1 ? gi + 1 : ''}:</div>
+                <div className="text-xs font-semibold text-parchment-600 uppercase mb-2">{gear.choices.length > 1 ? `Choice ${gi + 1}` : 'Choice'}:</div>
                 <div className="space-y-2">
                   {group.options.map(opt => (
                     <label
@@ -2078,6 +2149,28 @@ export default function Creator() {
                       </select>
                     </label>
                   ))}
+                </div>
+              </div>
+            )}
+
+            {/* What the background adds, so the whole starting kit is on one page */}
+            {bgEff && (parseBgItems(bgEff.startingEquipment).length > 0 || bgEff.startingGold > 0) && (
+              <div className="mb-4">
+                <div className="text-xs font-semibold text-parchment-600 uppercase mb-2">From your background ({bgEff.name}):</div>
+                <div className="space-y-1">
+                  {parseBgItems(bgEff.startingEquipment).map(({ name, notes }) => (
+                    <div key={name} className="flex items-center gap-2 p-2 rounded border border-green-100 bg-green-50 text-sm">
+                      <span className="text-green-600 font-bold">✓</span>
+                      <span>{/your choice/i.test(name) && bgToolChoice ? bgToolChoice : name}</span>
+                      {notes && <span className="text-parchment-400 text-xs">— {notes}</span>}
+                    </div>
+                  ))}
+                  {bgEff.startingGold > 0 && (
+                    <div className="flex items-center gap-2 p-2 rounded border border-amber-200 bg-amber-50 text-sm">
+                      <span className="text-amber-600 font-bold">✓</span>
+                      <span>{bgEff.startingGold} gp in your purse</span>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
@@ -2215,12 +2308,36 @@ export default function Creator() {
               {selectedSubrace ? ` (${raceOpts?.subraces?.find(s => s.slug === selectedSubrace)?.name})` : ''}
               {variantOptions.filter(o => o.slug !== 'variant').map(o => ` · ${o.name}`).join('')}
               {char.raceSlug === 'dragonborn' && dragonAncestry ? ` · ${DRACONIC_ANCESTRIES.find(a => a.slug === dragonAncestry)?.name} Dragon` : ''}
+              {raceSize ? ` · ${raceSize}` : ''}
               {' · '}Level 1 {classes.find(c => c.slug === currentClassSlug)?.name ?? '—'}
               {subclass ? ` (${classOpts?.subclasses.find(sc => sc.slug === subclass)?.name})` : ''}
               {' · '}{bgEff?.name ?? '—'}{bgVariant ? ` (${bgBase?.variants?.find(v => v.slug === bgVariant)?.name})` : ''}
               {char.alignment ? ` · ${char.alignment}` : ''}
             </div>
           </div>
+          {(() => {
+            // Hit points and tools as the character will start: the class's hit die at its maximum
+            // (as finish() sets it), CON, and per-level extras (Hill Dwarf, Draconic Resilience, Tough)
+            const cls = classes.find(c => c.slug === currentClassSlug)
+            if (!cls) return null
+            const hp = hpMax({ ...char, abilityScores: finalScores, classes: [{ ...char.classes[0], hitDieRolls: [cls.hitDie] }] }, content)
+              + sumFeatBonuses([variantFeat, bgFeat].filter(Boolean), feats).hpBonusPerLevel
+            const raceSub = raceOpts?.subraces?.find(x => x.slug === selectedSubrace)
+            const tools = [...new Map([
+              ...char.toolProficiencies, ...classToolSplit(currentClass?.toolProficiencies ?? []).fixed, ...classToolPicks,
+              ...(bgToolChoice ? [bgToolChoice] : []), ...(raceToolChoice && raceToolPick ? [raceToolPick] : []),
+              ...(raceOpts?.grantedTools ?? []), ...(raceSub?.grantedTools ?? []),
+            ]
+              .filter(t => !/one |of your choice/i.test(t)).map(t => [t.toLowerCase(), t])).values()]
+            return (
+              <div className="card">
+                <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
+                  <div><span className="text-parchment-500">Hit points: </span><strong className="tabular-nums">{hp}</strong> <span className="text-parchment-500">(d{cls.hitDie})</span></div>
+                  {tools.length > 0 && <div><span className="text-parchment-500">Tools: </span>{tools.join(', ')}</div>}
+                </div>
+              </div>
+            )
+          })()}
           <div className="card">
             <h3 className="section-header">Ability Scores</h3>
             <div className="grid grid-cols-6 gap-2 text-center">
@@ -2282,7 +2399,8 @@ export default function Creator() {
         </div>
       )}
 
-      <div className="mt-8">
+      {/* Pinned to the bottom of the window, so a long step (the race list) never hides Next */}
+      <div className="mt-8 sticky bottom-0 z-20 -mx-2 px-2 py-3 bg-parchment-100 border-t border-parchment-200">
         <div className="flex justify-between">
           <button className="btn-secondary" onClick={back} disabled={step === 0}>Back</button>
           {step < STEPS.length - 1 ? (
@@ -2317,9 +2435,9 @@ function PointBuyPanel({ scores, onChange }: { scores: AbilityScores; onChange: 
           <div key={ability}>
             <label className="label">{ABILITY_LABELS[ability]}</label>
             <div className="flex items-center gap-2">
-              <button className="btn-secondary px-2 py-1" onClick={() => set(ability, Math.max(8, scores[ability] - 1))}>−</button>
+              <button className="btn-secondary px-2 py-1" aria-label={`Lower ${ABILITY_LABELS[ability]}`} onClick={() => set(ability, Math.max(8, scores[ability] - 1))}>−</button>
               <span className="w-8 text-center font-bold">{scores[ability]}</span>
-              <button className="btn-secondary px-2 py-1" onClick={() => {
+              <button className="btn-secondary px-2 py-1" aria-label={`Raise ${ABILITY_LABELS[ability]}`} onClick={() => {
                 const next = Math.min(15, scores[ability] + 1)
                 if (total - (COST[scores[ability]] ?? 0) + (COST[next] ?? 9) <= budget) set(ability, next)
               }}>+</button>
