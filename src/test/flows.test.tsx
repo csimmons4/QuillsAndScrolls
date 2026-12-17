@@ -1122,6 +1122,22 @@ describe('Backgrounds, feats and optional rules', () => {
     expect(row.textContent).toMatch(/WIS 12/)
   }, SLOW.timeout)
 
+  it("a firbolg's Detect Magic comes back on a short rest, and a longbow's and dagger's ranges show on their attacks", async () => {
+    const char = makeChar([{ classSlug: 'ranger', level: 3 }], { dex: 16, wis: 14 }, {
+      name: 'Test Firbolg', raceSlug: 'firbolg', hp: { current: 24, temp: 0 },
+      equipment: [equipped('longbow', 'Longbow', { slot: 'both' }), equipped('dagger', 'Dagger', { equipped: true, slot: undefined })],
+      freeSpellUses: { 'race:firbolg::detect-magic': 1 },
+    })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    expect((await screen.findAllByText(/Range 150\/600 ft/, undefined, find)).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Thrown 20\/60 ft/).length).toBeGreaterThan(0)
+    await user.click(screen.getByRole('button', { name: 'Short Rest' }))
+    await user.click(screen.getByRole('button', { name: 'Finish Rest' }))
+    await saved(server, char.id, c => !c.freeSpellUses?.['race:firbolg::detect-magic'])
+  }, SLOW.timeout)
+
   it("a Skill Expert's expertise pick isn't listed as a second feat", async () => {
     const char = makeChar([{ classSlug: 'rogue', level: 4 }], { dex: 16 }, {
       name: 'Test Expert', hp: { current: 30, temp: 0 }, skillProficiencies: ['perception'],

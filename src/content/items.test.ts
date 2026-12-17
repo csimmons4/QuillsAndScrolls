@@ -174,6 +174,42 @@ describe('magic armor of no one kind, firearms, and weapons whose bonus depends 
     expect(magicBonus(equipped('hammer-of-runic-focus', 'Hammer of Runic Focus', { attuned: true, state: 'inside' }), 0, data.items)).toBe(3)
     const axe = equipped('bloodrage-greataxe', 'Bloodrage Greataxe')
     expect(magicBonus(axe, 0, data.items)).toBe(0)
-    expect(magicBonus(axe, 0, data.items, { bloodied: true })).toBe(2)
+    expect(magicBonus(axe, 0, data.items, { hp: 20, maxHp: 40 })).toBe(2)
+    expect(magicBonus(axe, 0, data.items, { hp: 21, maxHp: 40 })).toBe(0)
+  })
+})
+
+describe('weapon range, reach and the rest of the PHB weapon table', () => {
+  it('every plain weapon has its properties (PHB p.149), and the DMG’s firearms theirs (p.268)', () => {
+    expect(item('longbow').weaponStats).toMatchObject({ ammunition: true, range: '150/600' })
+    expect(item('dagger').weaponStats).toMatchObject({ thrown: true, range: '20/60' })
+    expect(item('javelin').weaponStats).toMatchObject({ thrown: true, range: '30/120' })
+    expect(['glaive', 'halberd', 'lance', 'pike', 'whip'].every(s => item(s).weaponStats?.reach)).toBe(true)
+    expect(item('crossbow-hand').weaponStats).toMatchObject({ light: true, loading: true, range: '30/120' })
+    expect(item('blowgun').weaponStats).toMatchObject({ damage: '1', loading: true, range: '25/100' })
+    expect(item('revolver').weaponStats).toMatchObject({ damage: '2d8', reload: 6, range: '40/120' })
+    expect(item('rifle-automatic').weaponStats).toMatchObject({ damage: '2d8', burstFire: true, reload: 30, twoHanded: true })
+    expect(item('antimatter-rifle').weaponStats).toMatchObject({ damage: '6d8', damageType: 'necrotic', range: '120/360' })
+  })
+
+  it('a magic weapon has its kind’s range and reach', () => {
+    expect(item('oathbow').weaponStats).toMatchObject({ range: '150/600', ammunition: true })          // a longbow
+    expect(item('javelin-of-lightning').weaponStats).toMatchObject({ thrown: true, range: '30/120' })
+    expect(item('dagger-of-venom').weaponStats).toMatchObject({ thrown: true, range: '20/60' })
+    expect(item('blackrazor').weaponStats?.range).toBeUndefined()
+    // Thunderbuss needs no ammunition and doesn't have loading
+    expect(item('thunderbuss').weaponStats).toMatchObject({ range: '30/90' })
+    expect(item('thunderbuss').weaponStats?.loading).toBeUndefined()
+  })
+
+  it('Grovelthrash’s exalted 2d6 only below half your hit points; a moonblade’s runes', () => {
+    const grovel = equipped('grovelthrash', 'Grovelthrash', { attuned: true, state: 'exalted' })
+    expect(weaponMagicOf(grovel, data.items, { hp: 30, maxHp: 40 }).extra).toHaveLength(1)
+    expect(weaponMagicOf(grovel, data.items, { hp: 19, maxHp: 40 }).extra).toHaveLength(2)
+    const blade = equipped('moonblade', 'Moonblade', { attuned: true, state: '2', properties: ['finesse', 'slashing', 'crit'] })
+    expect(magicBonus(blade, 0, data.items)).toBe(2)
+    expect(resolveWeapon(blade, data.items)).toMatchObject({ damage: '1d8', finesse: true })
+    expect(weaponMagicOf(blade, data.items)).toMatchObject({ extra: [{ dice: '1d6', type: 'slashing' }], note: 'Critical hit on 19 or 20' })
+    expect(resolveWeapon({ ...blade, attuned: false }, data.items)?.finesse).toBeFalsy()   // a plain longsword unattuned
   })
 })

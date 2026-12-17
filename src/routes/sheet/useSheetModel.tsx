@@ -422,7 +422,7 @@ export function useSheetModel() {
   // Collect all free spells from feats + race/subrace
   // Single source of truth for granted/innate spells (feats, race, subclass) — rendered once.
   // `ability`: what it's cast with when that isn't the class's (a feat's own: Rune Shaper's choice)
-  const freeSpells: Array<{ key: string; slug: string; name: string; level: number; source: string; usesPerLongRest?: number; alwaysPrepared?: boolean; castLevel?: number; ability?: Ability }> = []
+  const freeSpells: Array<{ key: string; slug: string; name: string; level: number; source: string; usesPerLongRest?: number; alwaysPrepared?: boolean; castLevel?: number; ability?: Ability; shortRest?: boolean }> = []
   for (const slug of featSlugs) {
     const def = content.feats.find(f => f.slug === slug)
     if (!def) continue
@@ -436,7 +436,7 @@ export function useSheetModel() {
   const subraceOpts = raceDef?.subraces?.find(s => s.slug === char.subraceSlug)
   for (const s of [...(raceDef?.grantedSpells ?? []), ...(subraceOpts?.grantedSpells ?? [])]) {
     if ((s.minLevel ?? 1) > totalLevel(char)) continue
-    freeSpells.push({ key: `race:${char.raceSlug}:${char.subraceSlug ?? ''}:${s.slug}`, slug: s.slug, name: s.name, level: s.level, source: raceDef?.name ?? char.raceSlug, usesPerLongRest: s.usesPerLongRest, castLevel: s.castLevel, ability: raceSpellAbility(s.ability, char) })
+    freeSpells.push({ key: `race:${char.raceSlug}:${char.subraceSlug ?? ''}:${s.slug}`, slug: s.slug, name: s.name, level: s.level, source: raceDef?.name ?? char.raceSlug, usesPerLongRest: s.usesPerLongRest, castLevel: s.castLevel, ability: raceSpellAbility(s.ability, char), shortRest: s.shortRest })
   }
   /** What a spell on the character's list that something other than a class gave is cast with: a feat's
    *  ability, the kobold's picked one for its cantrip, a fighting style's (Druidic Warrior WIS, Blessed
@@ -916,7 +916,7 @@ export function useSheetModel() {
       const ws = resolveWeapon(item, content.items)
       if (!ws) return
       // Bloodrage Greataxe's +2 at half your hit points or fewer
-      const magicCtx = { bloodied: char.hp.current <= maxHp / 2 }
+      const magicCtx = { hp: char.hp.current, maxHp }
       const bonus = magicBonus(item, artificerLevel, content.items, magicCtx)
       // Dueling: a one-handed melee weapon and no other weapon held
       const dueling = styles.has('dueling') && !ws.ranged && !ws.twoHanded && item.slot !== 'both' && item.slot !== 'dual' && equippedWeaponCount === 1
@@ -935,14 +935,19 @@ export function useSheetModel() {
         toHit: formatMod(atk) + pw.attackDice,
         damage: ws.damage === '—' ? '—' : `${ws.damage}${dmgMod !== 0 ? ` ${formatMod(dmgMod)}` : ''}${pw.damageDice} ${ws.damageType}`,
         rider: concRider && ws.damage !== '—' ? concRider.dice : undefined,
-        extra: weaponExtraDamage(item, content.items, ws),
+        extra: weaponExtraDamage(item, content.items, ws, magicCtx),
         notes: [
           proficient ? '' : '⚠ Not proficient',
           ws.heavy && raceDef?.size === 'Small' ? '⚠ Disadvantage (heavy, you are Small)' : '',
           ws.finesse ? 'Finesse' : '',
           isMonkWeapon(char, ws, use.base) ? 'Monk weapon' : '',
           ability.label ?? '',
-          ws.ranged ? 'Ranged' : '',
+          // Range (normal/long), a thrown melee weapon's, reach, loading
+          ws.range ? `${ws.thrown && !ws.ranged ? 'Thrown' : 'Range'} ${ws.range} ft` : ws.ranged ? 'Ranged' : '',
+          ws.reach ? 'Reach 10 ft' : '',
+          ws.loading ? 'Loading' : '',
+          ws.reload ? `Reload (${ws.reload} shots)` : '',
+          ws.burstFire ? 'Burst fire: 10-ft cube, DC 15 DEX, 10 shots' : '',
           ws.versatile ? `Versatile (${ws.versatile})` : '',
           bonus ? `Magic +${bonus}` : '',
           weaponMagicOf(item, content.items, magicCtx).note ?? '',

@@ -149,6 +149,24 @@ export function mergeItems(
     return it
   })
 
+  // A magic weapon with stats of its own (Oathbow, Javelin of Lightning) has its kind's range, reach,
+  // thrown and loading: from the kind its page names, else from the plain weapons with the same stats
+  // when they agree. One that sets any of these itself (Thunderbuss: no loading) is left as it is.
+  const plainWeapons = [...new Set(plain.values())].filter(p => p.weaponStats)
+  const withRanges = withBaseStats.map(it => {
+    const ws = it.weaponStats
+    if (!ws || !bySlug.has(it.slug) || RANGE_PROPS.some(k => ws[k] !== undefined)) return it
+    const named = it.typeDetail ? plain.get(it.typeDetail) ?? plain.get(it.typeDetail.replace(/[^a-z0-9]+/g, '-')) : undefined
+    const like = named?.weaponStats ? [named] : plainWeapons.filter(p => {
+      const b = p.weaponStats!
+      return b.damage === ws.damage && b.damageType === ws.damageType && (b.versatile ?? '') === (ws.versatile ?? '')
+        && !!b.finesse === !!ws.finesse && !!b.ranged === !!ws.ranged && !!b.twoHanded === !!ws.twoHanded
+    })
+    const ranges = like.map(p => Object.fromEntries(RANGE_PROPS.filter(k => p.weaponStats![k] !== undefined).map(k => [k, p.weaponStats![k]])))
+    if (!ranges.length || new Set(ranges.map(r => JSON.stringify(r))).size > 1 || !Object.keys(ranges[0]).length) return it
+    return { ...it, weaponStats: { ...ws, ...ranges[0] } }
+  })
+
   const homebrewStamped = rawHomebrew.map(h => {
     const raw = h as Partial<ItemDef> & { name?: string }
     return { ...raw, source: HOMEBREW_SOURCE, slug: raw.slug ?? `hb-${raw.name ?? 'item'}` }
@@ -156,8 +174,10 @@ export function mergeItems(
   const homebrew = safeParseArray(ItemSchema, homebrewStamped, 'homebrew item')
 
   const hbSlugs = new Set(homebrew.map(h => h.slug))
-  return [...withBaseStats.filter(o => !hbSlugs.has(o.slug)), ...homebrew]
+  return [...withRanges.filter(o => !hbSlugs.has(o.slug)), ...homebrew]
 }
+
+const RANGE_PROPS = ['range', 'thrown', 'reach', 'loading', 'ammunition'] as const
 
 /** A magic weapon's bonus to attack and damage rolls, from its page: the first sentence giving one
  *  that isn't conditional ("while you have half your hit points or fewer" is left to the player) */

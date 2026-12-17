@@ -274,7 +274,7 @@ export function SpellsTab() {
             dmg: dice ? { dice, type: def?.damage?.type } : null, ...uses,
             source: f.source,
             sourceNote: f.alwaysPrepared ? `Always prepared · ${f.source}`
-              : f.usesPerLongRest !== undefined ? `From ${f.source} · ${f.usesPerLongRest} free cast${f.usesPerLongRest > 1 ? 's' : ''} per long rest${f.castLevel ? ` at ${ordinals[f.castLevel]} level` : ''}`
+              : f.usesPerLongRest !== undefined ? `From ${f.source} · ${f.usesPerLongRest} free cast${f.usesPerLongRest > 1 ? 's' : ''} per ${f.shortRest ? 'short or long' : 'long'} rest${f.castLevel ? ` at ${ordinals[f.castLevel]} level` : ''}`
               : `From ${f.source} · at will`,
             // Subclass spells use your slots; feats' spells can be cast with slots too, racial ones can't
             slotCast: f.level > 0 && (fromSubclass || f.key.startsWith('feat:')),

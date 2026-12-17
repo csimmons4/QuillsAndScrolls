@@ -91,9 +91,13 @@ function itemParts(item: ItemDef): Parts {
       <div className="text-xs bg-red-50 border border-red-100 rounded p-2 mb-2 flex flex-wrap gap-3">
         <span><span className="font-medium">Damage:</span> {item.weaponStats.damage} {item.weaponStats.damageType}</span>
         {item.weaponStats.finesse && <span>Finesse</span>}
-        {item.weaponStats.ranged && <span>Ranged</span>}
+        {item.weaponStats.ranged && !item.weaponStats.range && <span>Ranged</span>}
         {item.weaponStats.versatile && <span>Versatile ({item.weaponStats.versatile})</span>}
         {item.weaponStats.heavy && <span>Heavy</span>}
+        {item.weaponStats.range && <span>{item.weaponStats.thrown && !item.weaponStats.ranged ? 'Thrown' : 'Range'} {item.weaponStats.range} ft</span>}
+        {item.weaponStats.reach && <span>Reach</span>}
+        {item.weaponStats.ammunition && <span>Ammunition</span>}
+        {item.weaponStats.loading && <span>Loading</span>}
         {item.weaponStats.twoHanded && <span>Two-handed</span>}
         {item.weaponStats.light && <span>Light</span>}
         {item.extraDamage?.map(x => <span key={x.dice + x.type}><span className="font-medium">Extra:</span> +{x.dice} {x.type ?? item.weaponStats!.damageType}{x.when ? ` ${x.when}` : ''}</span>)}

@@ -278,3 +278,25 @@ describe('what a race’s spells are cast with', () => {
     expect(raceSpellAbilityChoice(raceOf(char('tiefling', 'asmodeus')), 'asmodeus', [])).toBe(false)
   })
 })
+
+describe('innate spells of the races as the app has them (their older books)', () => {
+  const spells = (c: Character) => [...(raceOf(c).grantedSpells ?? []), ...(subraceOf(c)?.grantedSpells ?? [])]
+  const slugs = (c: Character) => spells(c).map(s => s.slug)
+  it('each race gets its trait’s spells, at its levels, cast with its ability', () => {
+    expect(slugs(char('aasimar', undefined))).toEqual(['light'])
+    expect(slugs(char('githyanki', undefined))).toEqual(['mage-hand', 'jump', 'misty-step'])
+    expect(spells(char('githyanki', undefined)).map(s => [s.minLevel ?? 1, s.ability])).toEqual([[1, 'int'], [3, 'int'], [5, 'int']])
+    expect(spells(char('githzerai', undefined)).every(s => s.ability === 'wis')).toBe(true)
+    expect(slugs(char('triton', undefined))).toEqual(['fog-cloud', 'gust-of-wind', 'wall-of-water'])
+    expect(slugs(char('yuan-ti', undefined))).toEqual(['poison-spray', 'animal-friendship', 'suggestion'])
+    expect(spells(char('yuan-ti', undefined))[1].usesPerLongRest).toBeUndefined()   // at will, on snakes
+    expect(spells(char('genasi-water', undefined)).find(s => s.slug === 'create-or-destroy-water')).toMatchObject({ minLevel: 3, castLevel: 2, ability: 'con' })
+    expect(slugs(char('genasi-fire', undefined))).toEqual(['produce-flame', 'burning-hands'])   // EEPC: no Flame Blade
+    expect(slugs(char('gnome', 'forest-gnome'))).toEqual(['minor-illusion'])
+    expect(slugs(char('duergar', undefined))).toEqual(['enlarge-reduce', 'invisibility'])
+    expect(slugs(char('dwarf', 'duergar'))).toEqual(['enlarge-reduce', 'invisibility'])
+    expect(spells(char('fairy', undefined)).every(s => s.ability === 'any')).toBe(true)
+    // Firbolg Magic comes back on a short rest (VGtM p.107)
+    expect(spells(char('firbolg', undefined)).map(s => [s.slug, s.shortRest])).toEqual([['detect-magic', true], ['disguise-self', true]])
+  })
+})

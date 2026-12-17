@@ -192,7 +192,11 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
         slug: 'duergar',
         name: 'Duergar (Gray Dwarf)',
         abilityBonuses: { str: 1 },
-        traits: ['Superior Darkvision 120ft', 'Duergar Resilience (adv vs illusions, charm, paralysis)', 'Duergar Magic (Enlarge/Reduce self, Invisibility 1/LR)', 'Sunlight Sensitivity'],
+        traits: ['Superior Darkvision 120ft', 'Duergar Resilience (adv vs illusions, charm, paralysis)', 'Duergar Magic (Enlarge self (L3) → Invisibility self (L5), each 1/LR, INT-based, not in direct sunlight)', 'Sunlight Sensitivity'],
+        grantedSpells: [
+          { slug: 'enlarge-reduce', name: 'Enlarge/Reduce', level: 2, usesPerLongRest: 1, minLevel: 3, ability: 'int' },
+          { slug: 'invisibility', name: 'Invisibility', level: 2, usesPerLongRest: 1, minLevel: 5, ability: 'int' },
+        ],
       },
       markSubrace('mark-of-warding', DRAGONMARKS.warding, { int: 1 }),
     ],
@@ -208,6 +212,9 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
         name: 'Forest Gnome',
         abilityBonuses: { dex: 1 },
         traits: ['Natural Illusionist (Minor Illusion cantrip, INT-based)', 'Speak with Small Beasts'],
+        grantedSpells: [
+          { slug: 'minor-illusion', name: 'Minor Illusion', level: 0, ability: 'int' },
+        ],
       },
       {
         slug: 'rock-gnome',
@@ -291,6 +298,9 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     abilityBonuses: { cha: 2 },
     resistances: ['necrotic', 'radiant'],
     traits: ['Darkvision 60ft', 'Celestial Resistance (necrotic & radiant resistance)', 'Healing Hands (touch heal = level HP, 1/LR)', 'Light Bearer (Light cantrip)'],
+    grantedSpells: [
+      { slug: 'light', name: 'Light', level: 0, ability: 'cha' },
+    ],
     subraces: [
       {
         slug: 'protector',
@@ -359,7 +369,11 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     abilityBonuses: { con: 2, str: 1 },
     resistances: ['poison'],
     advantages: ['Saving throws vs poison', 'Saving throws vs illusions', 'Saving throws vs charm', 'Saving throws vs paralysis'],
-    traits: ['Superior Darkvision 120ft', 'Dwarven Resilience', 'Duergar Resilience (adv vs illusions, charm, paralysis)', 'Duergar Magic (Enlarge self, Invisibility 1/LR)', 'Sunlight Sensitivity', 'Extra Language (Undercommon)'],
+    traits: ['Superior Darkvision 120ft', 'Dwarven Resilience', 'Duergar Resilience (adv vs illusions, charm, paralysis)', 'Duergar Magic (Enlarge self (L3) → Invisibility self (L5), each 1/LR, INT-based, not in direct sunlight)', 'Sunlight Sensitivity', 'Extra Language (Undercommon)'],
+    grantedSpells: [
+      { slug: 'enlarge-reduce', name: 'Enlarge/Reduce', level: 2, usesPerLongRest: 1, minLevel: 3, ability: 'int' },
+      { slug: 'invisibility', name: 'Invisibility', level: 2, usesPerLongRest: 1, minLevel: 5, ability: 'int' },
+    ],
   },
   aarakocra: {
     category: 'Exotic',
@@ -389,38 +403,61 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
   fairy: {
     category: 'Exotic',
     abilityBonuses: { dex: 1, wis: 1 },
-    traits: ['Flight 30ft', 'Fairy Magic (Druidcraft cantrip → Faerie Fire (L3) → Enlarge/Reduce (L5), WIS-based)', 'Fey (creature type)'],
+    traits: ['Flight 30ft', 'Fairy Magic (Druidcraft cantrip → Faerie Fire (L3) → Enlarge/Reduce (L5), INT, WIS or CHA as you choose)', 'Fey (creature type)'],
+    grantedSpells: [
+      { slug: 'druidcraft', name: 'Druidcraft', level: 0, ability: 'any' },
+      { slug: 'faerie-fire', name: 'Faerie Fire', level: 1, usesPerLongRest: 1, minLevel: 3, ability: 'any' },
+      { slug: 'enlarge-reduce', name: 'Enlarge/Reduce', level: 2, usesPerLongRest: 1, minLevel: 5, ability: 'any' },
+    ],
   },
   firbolg: {
     category: 'Uncommon',
     abilityBonuses: { wis: 2, str: 1 },
     traits: ['Firbolg Magic (Detect Magic & Disguise Self 1/SR, no concentration)', 'Hidden Step (bonus action invisibility until next turn start, 1/SR)', 'Powerful Build (count as Large for carry capacity)', 'Speech of Beast and Leaf (communicate with beasts & plants)'],
+    grantedSpells: [
+      { slug: 'detect-magic', name: 'Detect Magic', level: 1, usesPerLongRest: 1, shortRest: true, ability: 'wis' },
+      { slug: 'disguise-self', name: 'Disguise Self', level: 1, usesPerLongRest: 1, shortRest: true, ability: 'wis' },
+    ],
   },
   'genasi-air': {
     size: 'Medium',   // the older book's (the page's Monsters of the Multiverse version chooses)
     category: 'Uncommon',
     abilityBonuses: { dex: 2, con: 1 },
     traits: ['Unending Breath (hold breath indefinitely)', 'Mingle with the Wind (Levitate 1/LR, CON-based)'],
+    grantedSpells: [
+      { slug: 'levitate', name: 'Levitate', level: 2, usesPerLongRest: 1, ability: 'con' },
+    ],
   },
   'genasi-earth': {
     size: 'Medium',   // the older book's (the page's Monsters of the Multiverse version chooses)
     category: 'Uncommon',
     abilityBonuses: { str: 2, con: 1 },
     traits: ['Earth Walk (move across difficult terrain of earth/stone without cost)', 'Merge with Stone (Pass without Trace 1/LR, CON-based)'],
+    grantedSpells: [
+      { slug: 'pass-without-trace', name: 'Pass without Trace', level: 2, usesPerLongRest: 1, ability: 'con' },
+    ],
   },
   'genasi-fire': {
     size: 'Medium',   // the older book's (the page's Monsters of the Multiverse version chooses)
     category: 'Uncommon',
     abilityBonuses: { int: 1, con: 2 },
     resistances: ['fire'],
-    traits: ['Darkvision 60ft', 'Fire Resistance', 'Reach to the Blaze (Produce Flame cantrip → Burning Hands (L3) → Flame Blade (L5), CON-based)'],
+    traits: ['Darkvision 60ft', 'Fire Resistance', 'Reach to the Blaze (Produce Flame cantrip → Burning Hands (L3), CON-based)'],
+    grantedSpells: [
+      { slug: 'produce-flame', name: 'Produce Flame', level: 0, ability: 'con' },
+      { slug: 'burning-hands', name: 'Burning Hands', level: 1, usesPerLongRest: 1, minLevel: 3, ability: 'con' },
+    ],
   },
   'genasi-water': {
     size: 'Medium',   // the older book's (the page's Monsters of the Multiverse version chooses)
     category: 'Uncommon',
     abilityBonuses: { wis: 1, con: 2 },
     resistances: ['acid'],
-    traits: ['Acid Resistance', 'Amphibious (breathe air & water)', 'Swim 30ft', 'Call to the Wave (Shape Water cantrip → Create or Destroy Water (L3) → Water Walk (L5), CON-based)'],
+    traits: ['Acid Resistance', 'Amphibious (breathe air & water)', 'Swim 30ft', 'Call to the Wave (Shape Water cantrip → Create or Destroy Water as a 2nd-level spell (L3), CON-based)'],
+    grantedSpells: [
+      { slug: 'shape-water', name: 'Shape Water', level: 0, ability: 'con' },
+      { slug: 'create-or-destroy-water', name: 'Create or Destroy Water', level: 1, usesPerLongRest: 1, minLevel: 3, castLevel: 2, ability: 'con' },
+    ],
   },
   githyanki: {
     grantedArmor: ['light', 'medium'],
@@ -429,6 +466,11 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     grantedLanguages: ['Common', 'Gith'],
     abilityBonuses: { str: 2, int: 1 },
     traits: ['Decadent Mastery (1 extra language & 1 extra tool/skill)', 'Martial Prodigy (light & medium armor, shortsword, longsword, greatsword prof)', 'Githyanki Psionics (Mage Hand → Jump (L3) → Misty Step (L5), INT-based)'],
+    grantedSpells: [
+      { slug: 'mage-hand', name: 'Mage Hand', level: 0, ability: 'int' },
+      { slug: 'jump', name: 'Jump', level: 1, usesPerLongRest: 1, minLevel: 3, ability: 'int' },
+      { slug: 'misty-step', name: 'Misty Step', level: 2, usesPerLongRest: 1, minLevel: 5, ability: 'int' },
+    ],
   },
   githzerai: {
     category: 'Exotic',
@@ -436,6 +478,11 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     abilityBonuses: { wis: 2, int: 1 },
     advantages: ['Saving throws vs charmed', 'Saving throws vs frightened'],
     traits: ['Mental Discipline (adv on saves vs charmed & frightened)', 'Githzerai Psionics (Mage Hand → Shield (L3) → Detect Thoughts (L5), WIS-based)'],
+    grantedSpells: [
+      { slug: 'mage-hand', name: 'Mage Hand', level: 0, ability: 'wis' },
+      { slug: 'shield', name: 'Shield', level: 1, usesPerLongRest: 1, minLevel: 3, ability: 'wis' },
+      { slug: 'detect-thoughts', name: 'Detect Thoughts', level: 2, usesPerLongRest: 1, minLevel: 5, ability: 'wis' },
+    ],
   },
   goblin: {
     category: 'Exotic',
@@ -551,6 +598,11 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     abilityBonuses: { str: 1, con: 1, cha: 1 },
     resistances: ['cold'],
     traits: ['Amphibious (breathe air & water)', 'Control Air and Water (Fog Cloud → Gust of Wind (L3) → Wall of Water (L5), CHA-based)', 'Darkvision 60ft', 'Emissary of the Sea (speak with beasts that breathe water)', 'Guardians of the Depths (cold resistance, immune to pressure)'],
+    grantedSpells: [
+      { slug: 'fog-cloud', name: 'Fog Cloud', level: 1, usesPerLongRest: 1, ability: 'cha' },
+      { slug: 'gust-of-wind', name: 'Gust of Wind', level: 2, usesPerLongRest: 1, minLevel: 3, ability: 'cha' },
+      { slug: 'wall-of-water', name: 'Wall of Water', level: 3, usesPerLongRest: 1, minLevel: 5, ability: 'cha' },
+    ],
   },
   verdan: {
     category: 'Exotic',
@@ -580,7 +632,12 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     immunities: ['poison'],
     conditionImmunities: ['poisoned'],
     advantages: ['Saving throws vs spells', 'Saving throws vs magical effects'],
-    traits: ['Darkvision 60ft', 'Magic Resistance (adv on saves vs spells & magical effects)', 'Poison Immunity (immune to poison damage & poisoned condition)', 'Serpentine Spellcasting (Poison Spray cantrip → Animal Friendship on beasts only (L3) → Suggestion (L5), CHA-based)'],
+    traits: ['Darkvision 60ft', 'Magic Resistance (adv on saves vs spells & magical effects)', 'Poison Immunity (immune to poison damage & poisoned condition)', 'Innate Spellcasting (Poison Spray cantrip; Animal Friendship at will, on snakes only; Suggestion 1/LR from 3rd level, CHA-based)'],
+    grantedSpells: [
+      { slug: 'poison-spray', name: 'Poison Spray', level: 0, ability: 'cha' },
+      { slug: 'animal-friendship', name: 'Animal Friendship', level: 1, ability: 'cha' },   // at will, snakes only
+      { slug: 'suggestion', name: 'Suggestion', level: 2, usesPerLongRest: 1, minLevel: 3, ability: 'cha' },
+    ],
   },
 
   // ── Van Richten's Guide to Ravenloft ────────────────────────────────────────

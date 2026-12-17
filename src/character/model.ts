@@ -102,6 +102,8 @@ const EquipmentItemSchema = z.object({
   baseArmor: z.string().optional(),
   // The state a growing weapon is in (a vestige's "awakened") or what it counts (Rakdos Riteknife's souls)
   state: z.string().optional(),
+  // Properties picked from the item's extraProperties (a moonblade's runes)
+  properties: z.array(z.string()).optional(),
 })
 export type EquipmentItem = z.infer<typeof EquipmentItemSchema>
 

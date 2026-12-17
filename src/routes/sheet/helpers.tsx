@@ -28,14 +28,28 @@ export function hasSlugWords(slug: string, baseSlug: string): boolean {
 
 export const AMMO_RE = /\b(bullets?|arrows?|bolts?|needles?|ammunition)\b/i
 
-export function resolveWeapon(item: { itemSlug: string; name: string; baseWeapon?: string; attuned?: boolean; state?: string }, items: ItemDef[]): WeaponStats | undefined {
+/** The extra properties picked for a weapon (a moonblade's runes), while its magic works */
+export function weaponPropertiesOf(item: { itemSlug?: string; attuned?: boolean; properties?: string[] }, items: ItemDef[]): NonNullable<ItemDef['extraProperties']>['options'] {
+  const def = item.itemSlug ? items.find(i => i.slug === item.itemSlug) : undefined
+  if (!def?.extraProperties || !item.properties?.length || (def.attunement && !item.attuned)) return []
+  return def.extraProperties.options.filter(o => item.properties!.includes(o.key))
+}
+
+export function resolveWeapon(item: { itemSlug: string; name: string; baseWeapon?: string; attuned?: boolean; state?: string; properties?: string[] }, items: ItemDef[]): WeaponStats | undefined {
   // A magic weapon of "any sword" the player said is a greatsword; a state can change what it deals
   // (Duskcrusher's radiant head)
   const own = (item.baseWeapon ? items.find(i => i.slug === item.baseWeapon)?.weaponStats : undefined)
     ?? items.find(i => i.slug === item.itemSlug)?.weaponStats
   if (own) {
-    const damageType = weaponMagicOf(item, items).damageType
-    return damageType ? { ...own, damageType } : own
+    const magic = weaponMagicOf(item, items)
+    // A moonblade's runes can make it finesse or thrown
+    const props = weaponPropertiesOf(item, items)
+    const thrown = props.find(p => p.thrown)?.thrown
+    return {
+      ...own, ...(magic.damageType ? { damageType: magic.damageType } : {}),
+      ...(props.some(p => p.finesse) ? { finesse: true } : {}),
+      ...(thrown && !own.range ? { thrown: true, range: thrown } : {}),
+    }
   }
   const byName = items.find(i => i.slug === slugify(item.name))?.weaponStats
   if (byName) return byName
@@ -104,23 +118,33 @@ export function magicBonus(item: { name: string; infusion?: string; attuned: boo
   return Math.max(m ? parseInt(m[1]) : 0, infusionBonus(item, artificerLevel), weaponMagicOf(item, items, ctx).bonus)
 }
 
-/** What a weapon's magic can depend on besides the weapon: whether its wielder is at half their hit points or fewer */
-export interface WeaponContext { bloodied?: boolean }
+/** What a weapon's magic can depend on besides the weapon: its wielder's hit points (Bloodrage
+ *  Greataxe's +2 at half or fewer, Grovelthrash's 2d6 below half) */
+export interface WeaponContext { hp?: number; maxHp?: number }
 
 /** A magic weapon's own magic as it's carried: its bonus to attack and damage rolls and its extra
  *  damage, in the state the player set (a vestige's Awakened; the first until then), and only while
  *  attuned when it needs attunement (Hazirawn keeps a weaker form without) */
-export function weaponMagicOf(item: { itemSlug?: string; attuned?: boolean; state?: string }, items: ItemDef[], ctx: WeaponContext = {}): { bonus: number; extra: ExtraDamage[]; damageType?: string; note?: string } {
+export function weaponMagicOf(item: { itemSlug?: string; attuned?: boolean; state?: string; properties?: string[] }, items: ItemDef[], ctx: WeaponContext = {}): { bonus: number; extra: ExtraDamage[]; damageType?: string; note?: string } {
   const def = item.itemSlug ? items.find(i => i.slug === item.itemSlug) : undefined
   if (!def || def.type !== 'Weapon') return { bonus: 0, extra: [] }
   if (def.attunement && !item.attuned) return { bonus: def.unattuned?.weaponBonus ?? 0, extra: def.unattuned?.extraDamage ?? [] }
   const state = def.states && (def.states.options.find(o => o.key === item.state) ?? def.states.options[0])
-  if (state) return { bonus: state.weaponBonus ?? 0, extra: state.extraDamage ?? [], damageType: state.damageType }
+  const hpKnown = ctx.hp !== undefined && !!ctx.maxHp
+  const atHalf = hpKnown && ctx.hp! <= ctx.maxHp! / 2
+  // Extra damage that needs you below half your hit point maximum shows only then (when the HP are known)
+  const extraNow = (list: ExtraDamage[] = []) => list.filter(x => !x.belowHalfHp || !hpKnown || ctx.hp! < ctx.maxHp! / 2)
+  // Picked properties (a moonblade's runes) add their damage and notes
+  const props = weaponPropertiesOf(item, items)
+  const propExtra = props.flatMap(p => p.extraDamage ?? [])
+  const propNote = props.map(p => p.note).filter(Boolean).join(' · ') || undefined
+  if (state) return { bonus: state.weaponBonus ?? 0, extra: [...extraNow(state.extraDamage), ...propExtra], damageType: state.damageType, note: propNote }
   // Bloodrage Greataxe: +2 only while you're at half your hit points or fewer
   const half = def.halfHpBonus ?? 0
+  const halfNote = half ? (atHalf ? `+${half} at half HP or fewer` : `+${half} once at half HP or fewer`) : undefined
   return {
-    bonus: (def.weaponBonus ?? 0) + (ctx.bloodied ? half : 0), extra: def.extraDamage ?? [],
-    note: half ? (ctx.bloodied ? `+${half} at half HP or fewer` : `+${half} once at half HP or fewer`) : undefined,
+    bonus: (def.weaponBonus ?? 0) + (atHalf ? half : 0), extra: [...extraNow(def.extraDamage), ...propExtra],
+    note: [halfNote, propNote].filter(Boolean).join(' · ') || undefined,
   }
 }
 export const artificerLevelOf = (char: Character) => char.classes.find(c => c.classSlug === 'artificer')?.level ?? 0
@@ -210,8 +234,8 @@ export function weaponUseOf(char: Character, item: Character['equipment'][number
 
 /** A magic weapon's extra damage on a hit (Flame Tongue's 2d6 fire), while its magic works (see
  *  `weaponMagicOf`). `type` is filled in with the weapon's own where the item leaves it out. */
-export function weaponExtraDamage(item: Character['equipment'][number], items: ItemDef[], ws: WeaponStats): Array<{ dice: string; type: string; when?: string }> | undefined {
-  const extra = weaponMagicOf(item, items).extra
+export function weaponExtraDamage(item: Character['equipment'][number], items: ItemDef[], ws: WeaponStats, ctx: WeaponContext = {}): Array<{ dice: string; type: string; when?: string }> | undefined {
+  const extra = weaponMagicOf(item, items, ctx).extra
   return extra.length ? extra.map(x => ({ dice: x.dice, type: x.type ?? ws.damageType, when: x.when })) : undefined
 }
 

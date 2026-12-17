@@ -100,6 +100,7 @@ export const FeatSpellSchema = z.object({
   // What a race's spell is cast with (Tiefling: CHA), or `any`: INT, WIS or CHA as the player picks
   // (the Monsters of the Multiverse races, featuresChosen `race-spell-ability`)
   ability: z.union([z.enum(ABILITY_VALUES), z.literal('any')]).optional(),
+  shortRest: z.boolean().optional(),  // its free cast comes back on a short rest too (Firbolg Magic)
 })
 export type FeatSpell = z.infer<typeof FeatSpellSchema>
 
@@ -226,6 +227,13 @@ export const WeaponStatsSchema = z.object({
   twoHanded: z.boolean().optional(),
   light: z.boolean().optional(),
   heavy: z.boolean().optional(),   // a Small creature attacks with it at disadvantage
+  range: z.string().optional(),    // normal/long range in feet, "80/320": ammunition's, or a thrown weapon's
+  thrown: z.boolean().optional(),
+  reach: z.boolean().optional(),   // +5 ft to its reach
+  loading: z.boolean().optional(),
+  ammunition: z.boolean().optional(),
+  reload: z.number().optional(),       // shots before it must be reloaded (a modern or futuristic firearm)
+  burstFire: z.boolean().optional(),   // can spray a 10-foot cube instead (DC 15 DEX, ten shots)
   label: z.string().optional(),
   weight: z.number().optional(),
 })
@@ -242,7 +250,10 @@ export const ArmorStatsSchema = z.object({
 export type ArmorStats = z.infer<typeof ArmorStatsSchema>
 
 /** Extra damage a magic weapon deals on a hit: `type` left out is the weapon's own; `when` is the condition, kept short */
-const ExtraDamageSchema = z.array(z.object({ dice: z.string(), type: z.string().optional(), when: z.string().optional() }))
+const ExtraDamageSchema = z.array(z.object({
+  dice: z.string(), type: z.string().optional(), when: z.string().optional(),
+  belowHalfHp: z.boolean().optional(),   // only while below half your hit point maximum (Grovelthrash exalted)
+}))
 export type ExtraDamage = z.infer<typeof ExtraDamageSchema>[number]
 
 export const ItemSchema = z.object({
@@ -266,6 +277,16 @@ export const ItemSchema = z.object({
   /** A magic weapon's bonus to attack and damage rolls (Holy Avenger's +3): read from its page by
    *  mergeItems ("You gain a +3 bonus to attack and damage rolls…") unless the overlay sets it */
   weaponBonus: z.number().optional(),
+  /** Properties a weapon can have beyond its own, several picked on its card (a moonblade's runes):
+   *  each can make it finesse or thrown, add extra damage, or note what it does. Saved as the item's `properties`. */
+  extraProperties: z.object({
+    label: z.string(),
+    options: z.array(z.object({
+      key: z.string(), name: z.string(), note: z.string().optional(),
+      finesse: z.boolean().optional(), thrown: z.string().optional(),   // thrown range, "20/60"
+      extraDamage: ExtraDamageSchema.optional(),
+    })),
+  }).optional(),
   /** A weapon's bonus while its wielder has half their hit points or fewer (Bloodrage Greataxe's +2) */
   halfHpBonus: z.number().optional(),
   /** Armor that drops its kind's Stealth disadvantage and Strength requirement (Mithral Armor) */

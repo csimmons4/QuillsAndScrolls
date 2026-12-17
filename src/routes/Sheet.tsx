@@ -1157,6 +1157,10 @@ export default function Sheet() {
                     ...(char.pactSlots ? { pactSlots: { ...char.pactSlots, used: 0 } } : {}),
                     // A short rest takes an hour: effects of an hour or less run out
                     ...potionsAfterRest(60),
+                    // Free casts that come back on a short rest (Firbolg Magic)
+                    ...(freeSpells.some(f => f.shortRest && char.freeSpellUses?.[f.key])
+                      ? { freeSpellUses: Object.fromEntries(Object.entries(char.freeSpellUses ?? {}).filter(([k]) => !freeSpells.some(f => f.shortRest && f.key === k))) }
+                      : {}),
                   })
                   setShortRestOpen(false)
                   setShortRestDice({})

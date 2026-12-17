@@ -14,52 +14,61 @@ import type { ItemDef } from '../content/loaders'
 export const ITEM_OVERLAY: Record<string, Partial<ItemDef>> = {
   // ── Simple melee ──────────────────────────────────────────────────────────
   'club':           { weaponStats: { damage: '1d4',  damageType: 'bludgeoning', label: 'Club',           weight: 2 } },
-  'dagger':         { weaponStats: { damage: '1d4',  damageType: 'piercing',    label: 'Dagger',          weight: 1,  finesse: true, light: true } },
+  'dagger':         { weaponStats: { damage: '1d4',  damageType: 'piercing',    label: 'Dagger',          weight: 1,  finesse: true, light: true, thrown: true, range: '20/60' } },
   'greatclub':      { weaponStats: { damage: '1d8',  damageType: 'bludgeoning', label: 'Greatclub',       weight: 10, twoHanded: true } },
-  'handaxe':        { weaponStats: { damage: '1d6',  damageType: 'slashing',    label: 'Handaxe',         weight: 2,  light: true } },
-  'javelin':        { weaponStats: { damage: '1d6',  damageType: 'piercing',    label: 'Javelin',         weight: 2 } },
-  'light-hammer':   { weaponStats: { damage: '1d4',  damageType: 'bludgeoning', label: 'Light Hammer',    weight: 2,  light: true } },
+  'handaxe':        { weaponStats: { damage: '1d6',  damageType: 'slashing',    label: 'Handaxe',         weight: 2,  light: true, thrown: true, range: '20/60' } },
+  'javelin':        { weaponStats: { damage: '1d6',  damageType: 'piercing',    label: 'Javelin',         weight: 2, thrown: true, range: '30/120' } },
+  'light-hammer':   { weaponStats: { damage: '1d4',  damageType: 'bludgeoning', label: 'Light Hammer',    weight: 2,  light: true, thrown: true, range: '20/60' } },
   'mace':           { weaponStats: { damage: '1d6',  damageType: 'bludgeoning', label: 'Mace',            weight: 4 } },
   'quarterstaff':   { weaponStats: { damage: '1d6',  damageType: 'bludgeoning', label: 'Quarterstaff',    weight: 4,  versatile: '1d8' } },
   'sickle':         { weaponStats: { damage: '1d4',  damageType: 'slashing',    label: 'Sickle',          weight: 2,  light: true } },
-  'spear':          { weaponStats: { damage: '1d6',  damageType: 'piercing',    label: 'Spear',           weight: 3,  versatile: '1d8' } },
+  'spear':          { weaponStats: { damage: '1d6',  damageType: 'piercing',    label: 'Spear',           weight: 3,  versatile: '1d8', thrown: true, range: '20/60' } },
 
   // ── Simple ranged ─────────────────────────────────────────────────────────
-  'crossbow-light': { weaponStats: { damage: '1d8',  damageType: 'piercing',    label: 'Light Crossbow',  weight: 5,  ranged: true, twoHanded: true } },
-  'dart':           { weaponStats: { damage: '1d4',  damageType: 'piercing',    label: 'Dart',            weight: 0.25, finesse: true, ranged: true } },
-  'shortbow':       { weaponStats: { damage: '1d6',  damageType: 'piercing',    label: 'Shortbow',        weight: 2,  ranged: true, twoHanded: true } },
-  'sling':          { weaponStats: { damage: '1d4',  damageType: 'bludgeoning', label: 'Sling',           weight: 0,  ranged: true } },
+  'crossbow-light': { weaponStats: { damage: '1d8',  damageType: 'piercing',    label: 'Light Crossbow',  weight: 5,  ranged: true, twoHanded: true, ammunition: true, range: '80/320', loading: true } },
+  'dart':           { weaponStats: { damage: '1d4',  damageType: 'piercing',    label: 'Dart',            weight: 0.25, finesse: true, ranged: true, thrown: true, range: '20/60' } },
+  'shortbow':       { weaponStats: { damage: '1d6',  damageType: 'piercing',    label: 'Shortbow',        weight: 2,  ranged: true, twoHanded: true, ammunition: true, range: '80/320' } },
+  'sling':          { weaponStats: { damage: '1d4',  damageType: 'bludgeoning', label: 'Sling',           weight: 0,  ranged: true, ammunition: true, range: '30/120' } },
 
   // ── Martial melee ─────────────────────────────────────────────────────────
   'battleaxe':      { weaponStats: { damage: '1d8',  damageType: 'slashing',    label: 'Battleaxe',       weight: 4,  versatile: '1d10' } },
   'flail':          { weaponStats: { damage: '1d8',  damageType: 'bludgeoning', label: 'Flail',           weight: 2 } },
-  'glaive':         { weaponStats: { damage: '1d10', damageType: 'slashing',    label: 'Glaive',          weight: 6,  twoHanded: true, heavy: true } },
+  'glaive':         { weaponStats: { damage: '1d10', damageType: 'slashing',    label: 'Glaive',          weight: 6,  twoHanded: true, heavy: true, reach: true } },
   'greataxe':       { weaponStats: { damage: '1d12', damageType: 'slashing',    label: 'Greataxe',        weight: 7,  twoHanded: true, heavy: true } },
   'greatsword':     { weaponStats: { damage: '2d6',  damageType: 'slashing',    label: 'Greatsword',      weight: 6,  twoHanded: true, heavy: true } },
-  'halberd':        { weaponStats: { damage: '1d10', damageType: 'slashing',    label: 'Halberd',         weight: 6,  twoHanded: true, heavy: true } },
-  'lance':          { weaponStats: { damage: '1d12', damageType: 'piercing',    label: 'Lance',           weight: 6 } },
+  'halberd':        { weaponStats: { damage: '1d10', damageType: 'slashing',    label: 'Halberd',         weight: 6,  twoHanded: true, heavy: true, reach: true } },
+  'lance':          { weaponStats: { damage: '1d12', damageType: 'piercing',    label: 'Lance',           weight: 6, reach: true } },
   'longsword':      { weaponStats: { damage: '1d8',  damageType: 'slashing',    label: 'Longsword',       weight: 3,  versatile: '1d10' } },
   'maul':           { weaponStats: { damage: '2d6',  damageType: 'bludgeoning', label: 'Maul',            weight: 10, twoHanded: true, heavy: true } },
   'morningstar':    { weaponStats: { damage: '1d8',  damageType: 'piercing',    label: 'Morningstar',     weight: 4 } },
-  'pike':           { weaponStats: { damage: '1d10', damageType: 'piercing',    label: 'Pike',            weight: 18, twoHanded: true, heavy: true } },
+  'pike':           { weaponStats: { damage: '1d10', damageType: 'piercing',    label: 'Pike',            weight: 18, twoHanded: true, heavy: true, reach: true } },
   'rapier':         { weaponStats: { damage: '1d8',  damageType: 'piercing',    label: 'Rapier',          weight: 2,  finesse: true } },
   'scimitar':       { weaponStats: { damage: '1d6',  damageType: 'slashing',    label: 'Scimitar',        weight: 3,  finesse: true, light: true } },
   'shortsword':     { weaponStats: { damage: '1d6',  damageType: 'piercing',    label: 'Shortsword',      weight: 2,  finesse: true, light: true } },
-  'trident':        { weaponStats: { damage: '1d6',  damageType: 'piercing',    label: 'Trident',         weight: 4,  versatile: '1d8' } },
+  'trident':        { weaponStats: { damage: '1d6',  damageType: 'piercing',    label: 'Trident',         weight: 4,  versatile: '1d8', thrown: true, range: '20/60' } },
   'war-pick':       { weaponStats: { damage: '1d8',  damageType: 'piercing',    label: 'War Pick',        weight: 2 } },
   'warhammer':      { weaponStats: { damage: '1d8',  damageType: 'bludgeoning', label: 'Warhammer',       weight: 2,  versatile: '1d10' } },
-  'whip':           { weaponStats: { damage: '1d4',  damageType: 'slashing',    label: 'Whip',            weight: 3,  finesse: true } },
+  'whip':           { weaponStats: { damage: '1d4',  damageType: 'slashing',    label: 'Whip',            weight: 3,  finesse: true, reach: true } },
 
   // ── Martial ranged ────────────────────────────────────────────────────────
-  'crossbow-hand':  { weaponStats: { damage: '1d6',  damageType: 'piercing',    label: 'Hand Crossbow',   weight: 3,  ranged: true } },
-  'crossbow-heavy': { weaponStats: { damage: '1d10', damageType: 'piercing',    label: 'Heavy Crossbow',  weight: 18, ranged: true, twoHanded: true, heavy: true } },
-  'longbow':        { weaponStats: { damage: '1d8',  damageType: 'piercing',    label: 'Longbow',         weight: 2,  ranged: true, twoHanded: true, heavy: true } },
-  'net':            { weaponStats: { damage: '—',    damageType: '—',           label: 'Net',             weight: 3,  ranged: true } },
+  'blowgun':        { weaponStats: { damage: '1',    damageType: 'piercing',    label: 'Blowgun',         weight: 1,  ranged: true, ammunition: true, range: '25/100', loading: true } },
+  'crossbow-hand':  { weaponStats: { damage: '1d6',  damageType: 'piercing',    label: 'Hand Crossbow',   weight: 3,  ranged: true, ammunition: true, range: '30/120', loading: true, light: true } },
+  'crossbow-heavy': { weaponStats: { damage: '1d10', damageType: 'piercing',    label: 'Heavy Crossbow',  weight: 18, ranged: true, twoHanded: true, heavy: true, ammunition: true, range: '100/400', loading: true } },
+  'longbow':        { weaponStats: { damage: '1d8',  damageType: 'piercing',    label: 'Longbow',         weight: 2,  ranged: true, twoHanded: true, heavy: true, ammunition: true, range: '150/600' } },
+  'net':            { weaponStats: { damage: '—',    damageType: '—',           label: 'Net',             weight: 3,  ranged: true, thrown: true, range: '5/15' } },
 
-  // ── Firearms (Dungeon Master's Guide p.267, the Renaissance ones: what Thunderbuss and Lucent
-  //    Destroyer are made from). Proficiency is the DM's call; martial weapons proficiency covers them here.
-  'pistol': firearm('Pistol', { damage: '1d10', damageType: 'piercing', label: 'Pistol', weight: 3, ranged: true }),
-  'musket': firearm('Musket', { damage: '1d12', damageType: 'piercing', label: 'Musket', weight: 10, ranged: true, twoHanded: true }),
+  // ── Firearms (Dungeon Master's Guide p.268: Renaissance, modern and futuristic). Proficiency is the
+  //    DM's call; martial weapons proficiency covers them here.
+  'pistol':           firearm('Pistol', '1d10', 'piercing', 3, '30/90', { loading: true }),
+  'musket':           firearm('Musket', '1d12', 'piercing', 10, '40/120', { loading: true, twoHanded: true }),
+  'pistol-automatic': firearm('Automatic Pistol', '2d6', 'piercing', 3, '50/150', { reload: 15 }),
+  'revolver':         firearm('Revolver', '2d8', 'piercing', 3, '40/120', { reload: 6 }),
+  'rifle-hunting':    firearm('Hunting Rifle', '2d10', 'piercing', 8, '80/240', { reload: 5, twoHanded: true }),
+  'rifle-automatic':  firearm('Automatic Rifle', '2d8', 'piercing', 8, '80/240', { reload: 30, twoHanded: true, burstFire: true }),
+  'shotgun':          firearm('Shotgun', '2d8', 'piercing', 7, '30/90', { reload: 2, twoHanded: true }),
+  'laser-pistol':     firearm('Laser Pistol', '3d6', 'radiant', 2, '40/120', { reload: 50 }),
+  'antimatter-rifle': firearm('Antimatter Rifle', '6d8', 'necrotic', 10, '120/360', { reload: 2, twoHanded: true }),
+  'laser-rifle':      firearm('Laser Rifle', '3d8', 'radiant', 7, '100/300', { reload: 30, twoHanded: true }),
 
   // ── Light armor ───────────────────────────────────────────────────────────
   'padded':          { armorStats: { acBase: 11, type: 'light',  stealthDisadvantage: true,  label: 'Padded (AC 11+DEX)',          weight: 8 } },
@@ -442,7 +451,7 @@ const breath = (dice: string): ExtraDamage => ({ dice, type: "of the dragon's br
 // Weapons whose bonus and extra damage depend on a state the player sets on the item card
 const WEAPON_STATES: Record<string, WeaponStates> = {
   'blade-of-broken-mirrors': vestige(),
-  'grovelthrash': vestige([grovelthrash], [grovelthrash], [grovelthrash, { dice: '2d6', type: 'bludgeoning', when: 'below half your hit points' }]),
+  'grovelthrash': vestige([grovelthrash], [grovelthrash], [grovelthrash, { dice: '2d6', type: 'bludgeoning', when: 'below half your hit points', belowHalfHp: true }]),
   'lash-of-shadows': vestige(),
   'mace-of-the-black-crown': vestige([{ dice: '1d6', type: 'fire', when: 'while ignited' }], [{ dice: '2d6', type: 'fire', when: 'while ignited' }], [{ dice: '3d6', type: 'fire', when: 'while ignited' }]),
   'ruins-wake': vestige([{ dice: '1d8', type: 'piercing' }], [{ dice: '2d8', type: 'piercing' }]),
@@ -474,12 +483,32 @@ const WEAPON_STATES: Record<string, WeaponStates> = {
 }
 for (const [slug, states] of Object.entries(WEAPON_STATES)) ITEM_OVERLAY[slug] = { ...ITEM_OVERLAY[slug], states }
 // Magic firearms that change their weapon's damage
-ITEM_OVERLAY.thunderbuss = { ...ITEM_OVERLAY.thunderbuss, weaponStats: { damage: '1d10', damageType: 'thunder', label: 'Thunderbuss', ranged: true } }
-ITEM_OVERLAY['lucent-destroyer'] = { ...ITEM_OVERLAY['lucent-destroyer'], weaponStats: { damage: '1d12', damageType: 'radiant', label: 'Lucent Destroyer', ranged: true, twoHanded: true } }
-ITEM_OVERLAY['topaz-annihilator'] = { ...ITEM_OVERLAY['topaz-annihilator'], weaponStats: { damage: '2d6', damageType: 'necrotic', label: 'Topaz Annihilator', ranged: true, twoHanded: true } }
+// (no ammunition and no loading: their pistol's and musket's ranges only)
+ITEM_OVERLAY.thunderbuss = { ...ITEM_OVERLAY.thunderbuss, weaponStats: { damage: '1d10', damageType: 'thunder', label: 'Thunderbuss', ranged: true, range: '30/90' } }
+ITEM_OVERLAY['lucent-destroyer'] = { ...ITEM_OVERLAY['lucent-destroyer'], weaponStats: { damage: '1d12', damageType: 'radiant', label: 'Lucent Destroyer', ranged: true, twoHanded: true, range: '40/120' } }
+ITEM_OVERLAY['topaz-annihilator'] = { ...ITEM_OVERLAY['topaz-annihilator'], weaponStats: { damage: '2d6', damageType: 'necrotic', label: 'Topaz Annihilator', ranged: true, twoHanded: true, range: '100/300' } }
 ITEM_OVERLAY['bloodrage-greataxe'] = { ...ITEM_OVERLAY['bloodrage-greataxe'], halfHpBonus: 2 }
 // Mithral: "If the armor normally imposes disadvantage on Stealth or has a Strength requirement, the mithral version doesn't"
 ITEM_OVERLAY['mithral-armor'] = { ...ITEM_OVERLAY['mithral-armor'], lightened: true }
+// Moonblade (DMG p.217): +1 from its first rune (more from runes that raise it, to +3), and a property
+// for each rune beyond the first, picked on its card
+ITEM_OVERLAY.moonblade = {
+  ...ITEM_OVERLAY.moonblade,
+  states: { label: 'Bonus', options: [1, 2, 3].map(n => ({ key: String(n), name: `+${n}`, weaponBonus: n })) },
+  extraProperties: { label: 'Rune properties', options: [
+    { key: 'finesse', name: 'Finesse', finesse: true },
+    { key: 'thrown', name: 'Thrown (20/60)', thrown: '20/60' },
+    { key: 'crit', name: 'Crits on 19–20', note: 'Critical hit on 19 or 20' },
+    { key: 'slashing', name: '+1d6 slashing', extraDamage: [{ dice: '1d6', type: 'slashing' }] },
+    { key: 'bane', name: '+1d6 vs a creature type', extraDamage: [{ dice: '1d6', type: 'acid, cold, fire, lightning or thunder', when: 'vs its creature type' }] },
+    { key: 'minor', name: 'A minor property', note: 'A minor property (DMG p.143)' },
+    { key: 'defender', name: 'Defender', note: 'Defender: move its bonus to your AC' },
+    { key: 'flash', name: 'Blinding flash', note: 'Flash (bonus action): DC 15 CON or blinded, 1/SR' },
+    { key: 'spell-storing', name: 'Ring of spell storing', note: 'Stores spells like a ring of spell storing' },
+    { key: 'elfshadow', name: 'Elfshadow', note: 'Action: call an elfshadow' },
+    { key: 'vorpal', name: 'Vorpal sword', note: 'Functions as a vorpal sword' },
+  ] },
+}
 // Hazirawn works for anyone (+1, 1d6 necrotic) and more for the one attuned to it (+2, 2d6)
 ITEM_OVERLAY.hazirawn = { ...ITEM_OVERLAY.hazirawn, weaponBonus: 2, extraDamage: [{ dice: '2d6', type: 'necrotic' }], unattuned: { weaponBonus: 1, extraDamage: [{ dice: '1d6', type: 'necrotic' }] } }
 
@@ -492,11 +521,17 @@ function potionEntry(name: string, rarity: string, description: string): Partial
   }
 }
 
-// A plain firearm: a full entry, since it isn't a Player's Handbook weapon
-function firearm(name: string, weaponStats: NonNullable<ItemDef['weaponStats']>): Partial<ItemDef> {
+// A plain firearm (DMG p.268): a full entry, since it isn't a Player's Handbook weapon
+function firearm(name: string, damage: string, damageType: string, weight: number, range: string,
+  more: Partial<NonNullable<ItemDef['weaponStats']>>): Partial<ItemDef> {
+  const ammo = damageType === 'piercing' ? 'bullets' : 'energy cells'
+  const props = [`Ammunition (${ammo}, range ${range} ft)`, more.loading && 'loading', more.reload && `reload (${more.reload} shots: then an action or bonus action to reload)`,
+    more.burstFire && 'burst fire (instead of one attack, spray a 10-foot cube in range: each creature in it makes a DC 15 Dexterity save or takes the weapon’s damage; uses ten shots)',
+    more.twoHanded && 'two-handed'].filter(Boolean).join(', ')
   return {
-    name, type: 'Weapon', rarity: '', attunement: false, weaponStats,
-    description: 'Ammunition (bullets), loading. Proficiency with firearms is up to the DM.',
+    name, type: 'Weapon', rarity: '', attunement: false,
+    weaponStats: { damage, damageType, label: name, weight, ranged: true, ammunition: true, range, ...more },
+    description: `${props}. Proficiency with firearms is up to the DM.`,
     source: { site: "Dungeon Master's Guide", license: '', url: '', book: "Dungeon Master's Guide" },
   }
 }

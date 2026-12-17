@@ -41,7 +41,13 @@ export function WeaponStatBlock({ ws, attackBonus, damageMod, magicBonus, attack
   if (ws.heavy)      props.push('Heavy')
   if (ws.twoHanded)  props.push('Two-Handed')
   if (ws.versatile)  props.push(`Versatile (${ws.versatile})`)
-  if (ws.ranged)     props.push('Ranged')
+  if (ws.reach)      props.push('Reach')
+  if (ws.thrown)     props.push('Thrown')
+  if (ws.ammunition) props.push('Ammunition')
+  if (ws.loading)    props.push('Loading')
+  if (ws.reload)     props.push(`Reload (${ws.reload} shots)`)
+  if (ws.burstFire)  props.push('Burst fire')
+  if (ws.ranged && !ws.ammunition && !ws.thrown) props.push('Ranged')
 
   const atkStr = `${attackBonus >= 0 ? '+' : ''}${attackBonus}${attackDice}`
   const modStr = damageMod !== 0 ? (damageMod > 0 ? `+${damageMod}` : `${damageMod}`) : ''
@@ -57,6 +63,8 @@ export function WeaponStatBlock({ ws, attackBonus, damageMod, magicBonus, attack
         <Field label="Attack Bonus" value={atkStr} />
         <Field label="Damage" value={dmgStr} />
         {dmgVers && <Field label="Versatile" value={dmgVers} />}
+        {ws.range && <Field label={ws.thrown && !ws.ranged ? 'Thrown' : 'Range'} value={`${ws.range} ft`} />}
+        {ws.reach && <Field label="Reach" value="10 ft" />}
       </div>
       {extra.length > 0 && (
         <div className="min-w-0">

@@ -69,7 +69,7 @@ export function InventoryTab() {
   // A weapon's to-hit and damage modifier as its attack row works them out: proficiency, Battle Ready
   // and Hex Warrior, the magic bonus and a potion on the blade (Dueling and Rage are the attack row's)
   const weaponNumbers = (item: typeof char.equipment[number], ws: WeaponStats) => {
-    const bonus = magicBonus(item, artificerLevel, content.items, { bloodied: char.hp.current <= maxHp / 2 })
+    const bonus = magicBonus(item, artificerLevel, content.items, { hp: char.hp.current, maxHp })
     const use = weaponUseOf(char, item, content.items, bonus)
     const pw = potionWeaponMods(item.name)
     return { atk: weaponAttackBonus(effectiveChar, ws, use.proficient ? pb : 0, bonus, use) + pw.bonus, dmg: weaponDamageMod(effectiveChar, ws, bonus, use) + pw.bonus }
@@ -805,7 +805,7 @@ export function InventoryTab() {
                   {(() => {
                     const choices = baseWeaponChoices(def, content.items)
                     const armorChoices = baseArmorChoices(def, content.items)
-                    if (!choices.length && !armorChoices.length && !def?.states) return null
+                    if (!choices.length && !armorChoices.length && !def?.states && !def?.extraProperties) return null
                     const setItem = (change: Partial<typeof item>) => patch({ equipment: char.equipment.map((e, i) => i === idx ? { ...e, ...change } : e) })
                     const base = item.baseWeapon ?? baseWeaponOf(item, content.items)?.slug ?? ''
                     return (
@@ -828,6 +828,22 @@ export function InventoryTab() {
                               {def.states.options.map(o => <option key={o.key} value={o.key}>{o.name}{o.weaponBonus ? ` (+${o.weaponBonus})` : ''}</option>)}
                             </select>
                           </label>
+                        )}
+                        {def?.extraProperties && (
+                          <div className="w-full">
+                            <div className="text-xs font-semibold text-parchment-600 mb-1">{def.extraProperties.label}</div>
+                            <div className="flex flex-wrap gap-1">
+                              {def.extraProperties.options.map(o => {
+                                const on = item.properties?.includes(o.key) ?? false
+                                return (
+                                  <button key={o.key} type="button" aria-pressed={on} title={o.note}
+                                    onClick={() => setItem({ properties: on ? (item.properties ?? []).filter(k => k !== o.key) : [...(item.properties ?? []), o.key] })}
+                                    className={`text-xs rounded px-2 py-0.5 border transition-colors ${on ? 'bg-indigo-100 border-indigo-300 text-indigo-700 font-semibold' : 'border-parchment-300 text-parchment-700 hover:bg-parchment-100'}`}
+                                  >{on ? '✓ ' : ''}{o.name}</button>
+                                )
+                              })}
+                            </div>
+                          </div>
                         )}
                         {armorChoices.length > 0 && (
                           <label className="flex items-center gap-2 text-xs font-semibold text-parchment-600">
@@ -853,11 +869,11 @@ export function InventoryTab() {
                           ws={ws}
                           attackBonus={atk}
                           damageMod={dmg}
-                          magicBonus={magicBonus(item, artificerLevel, content.items, { bloodied: char.hp.current <= maxHp / 2 })}
+                          magicBonus={magicBonus(item, artificerLevel, content.items, { hp: char.hp.current, maxHp })}
                           attackDice={pw.attackDice}
                           damageDice={pw.damageDice}
                           potionBonus={pw.bonus}
-                          extra={weaponExtraDamage(item, content.items, ws)}
+                          extra={weaponExtraDamage(item, content.items, ws, { hp: char.hp.current, maxHp })}
                         />
                       )
                     })()
@@ -1746,7 +1762,7 @@ export function InventoryTab() {
                               const pw = potionWeaponMods(item.name)
                               const dmgMod = weaponNumbers(item, ws).dmg
                               const dmgStr = ws.damage === '—' ? ws.damage : `${ws.damage}${dmgMod !== 0 ? formatMod(dmgMod) : ''}${pw.damageDice} ${ws.damageType}`
-                              const badge = `${dmgStr}${ws.finesse ? ' · Finesse' : ''}${ws.ranged ? ' · Ranged' : ''}`
+                              const badge = `${dmgStr}${ws.finesse ? ' · Finesse' : ''}${ws.reach ? ' · Reach' : ''}${ws.range ? ` · ${ws.range} ft` : ws.ranged ? ' · Ranged' : ''}`
                               return itemRow({ item, idx, badge, badgeColor: 'bg-green-100 text-green-700', descriptionText: text, showAttune: def?.attunement })
                             })}
                           </div>
