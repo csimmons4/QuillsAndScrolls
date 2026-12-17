@@ -3,7 +3,7 @@ import { abilityModFor, profBonus, spellSaveDC, spellAttackBonus, monkSpeedBonus
 import { CLASS_OPTIONS, OPTIONAL_CLASS_FEATURES, OPTIONAL_FEATURES_KEY, optionalFeaturesTaken, type OptionalClassFeature, ELDRITCH_INVOCATIONS, METAMAGIC_OPTIONS, ARTIFICER_INFUSIONS, findInfusion, RUNE_KNIGHT_RUNES, HUNTER_CHOICES, TOTEM_ANIMALS, STORM_AURA_OPTIONS, FOUR_ELEMENTS_DISCIPLINES, BATTLE_MASTER_MANEUVERS } from '../../data/classData'
 import { asiLevelsForClass } from '../../character/levelUp'
 import { DRACONIC_ANCESTRIES, RACE_OPTIONS, languageChoicePlaceholder } from '../../data/raceData'
-import { RACE_SIZE_KEY, RACE_SPELL_ABILITY_KEY, RACE_VARIANT_KEY, chosenIncreasesText, chosenRaceVariants, fizbanBreath, raceSpellAbility, raceSpellAbilityChoice, raceSizeChoices, raceSizePick, raceVariantGroups, raceVariantPicks } from '../../character/race'
+import { RACE_SIZE_KEY, RACE_SPELL_ABILITY_KEY, RACE_VARIANT_KEY, chosenIncreasesText, chosenRaceVariants, fizbanBreath, raceSpellAbility, raceSpellAbilityChoice, raceSizeOptions, raceSizePick, raceVariantGroups, raceVariantPicks } from '../../character/race'
 import { backgroundVariantPick, characterBackground } from '../../character/background'
 import { featAbilityOptions, featChoicesOf, featPickCount, featPicksOf, featSpellAbility, featWithChoice } from '../../character/featBonuses'
 import { FEAT_ABILITY_KEY, FEAT_CHOICE_KEY, FEAT_PICKS_BASE_KEY, FEAT_PICKS_KEY } from '../../character/grants'
@@ -477,7 +477,7 @@ export function FeaturesTab() {
         const dragonChoice = char.featuresChosen.find(fc => fc.key === 'dragonborn-ancestry')
         const dragonSlug = typeof dragonChoice?.value === 'string' ? dragonChoice.value : null
         const dragonInfo = dragonSlug ? DRACONIC_ANCESTRIES.find(d => d.slug === dragonSlug) : null
-        const sizeChoices = raceSizeChoices(content.races.find(r => r.slug === char.raceSlug)?.size)
+        const sizeChoices = raceSizeOptions(content.races, char)
         const sizePick = raceSizePick(char)
         // A race whose spells the player picks the ability of (INT, WIS or CHA)
         const spellAbilityChoice = raceSpellAbilityChoice(race, char.subraceSlug, chosenRaceVariants(char.raceSlug, char.subraceSlug, picks))

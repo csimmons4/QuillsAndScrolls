@@ -1,5 +1,6 @@
 import type { FeatSpell } from '../content/loaders'
 import { DRAGONMARKS, type Dragonmark } from './dragonmarks'
+import { MOTM_VERSIONS } from './motmRaces'
 import { SKILLS } from '../character/model'
 
 /** A speed other than walking that a race trait gives (Winged's flight, Aquatic Elf heritage's swimming) */
@@ -32,6 +33,14 @@ export interface RaceVariantOption {
   dropGrantedSkills?: boolean // the Half-Orc's Menacing
   dropResistances?: boolean   // the Dragonborn's resistance from their ancestry
   dropSpells?: string[] | 'all'  // innate spells it replaces (Hellfire: Hellish Rebuke only)
+
+  /** A whole other version of the race (Monsters of the Multiverse): everything the race and its
+   *  subrace give is dropped, traits, spells, skills, proficiencies, resistances, speeds and natural
+   *  armor included, and the option's own take their place */
+  replacesRace?: boolean
+  size?: string               // replaces the race's ("Small or Medium" lets the player choose)
+  naturalArmor?: { base: number; addDex: boolean }
+  grantedSkills?: string[]    // added to the race's (Goliath: Athletics)
 
   // What it adds or replaces
   abilityBonuses?: Record<string, number>  // replaces the race's and subrace's fixed increases...
@@ -410,3 +419,6 @@ export const RACE_VARIANTS: Record<string, RaceVariantGroup[]> = {
     ],
   }],
 }
+
+// The Monsters of the Multiverse version of each race the app has from an older book (motmRaces.ts)
+for (const [slug, group] of Object.entries(MOTM_VERSIONS)) RACE_VARIANTS[slug] = [group, ...(RACE_VARIANTS[slug] ?? [])]

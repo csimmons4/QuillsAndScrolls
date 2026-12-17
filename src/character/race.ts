@@ -34,8 +34,16 @@ export function raceVariantPicks(char: Pick<Character, 'raceSlug' | 'featuresCho
  * they replace are gone and what they give is added. The chosen subrace inside `subraces` is
  * changed too, so code that finds it there sees the same thing.
  */
-export function applyRaceVariants(race: RaceDef, subraceSlug: string | undefined, options: RaceVariantOption[]): RaceDef {
-  if (options.length === 0) return race
+export function applyRaceVariants(raceDef: RaceDef, subraceSlug: string | undefined, options: RaceVariantOption[]): RaceDef {
+  if (options.length === 0) return raceDef
+  // Another version of the race starts from nothing but its name and description
+  const whole = options.find(o => o.replacesRace)
+  const race: RaceDef = whole ? {
+    ...raceDef, traits: [], subraces: [], grantedSpells: [], grantedSkills: [], skillChoices: undefined, bonusSkills: undefined,
+    grantedTools: [], grantedWeapons: [], grantedArmor: [], resistances: [], immunities: [], conditionImmunities: [],
+    advantages: [], extraSpeeds: [], naturalArmor: whole.naturalArmor, hpBonusPerLevel: undefined, expandedSpells: [],
+    size: whole.size ?? raceDef.size,
+  } : raceDef
   const dropped = (trait: string) => options.some(o => o.dropTraits?.some(d => trait.startsWith(d)))
   const dropSpells = options.map(o => o.dropSpells).filter(d => d !== undefined)
   const keepSpell = (s: FeatSpell) => !dropSpells.some(d => d === 'all' || d.includes(s.slug))
@@ -58,7 +66,9 @@ export function applyRaceVariants(race: RaceDef, subraceSlug: string | undefined
     chooseAbilityBonuses: asi ? asi.chooseAbilityBonuses : race.chooseAbilityBonuses,
     speed: speed ?? race.speed,
     bonusSkills: options.some(o => o.dropBonusSkills) ? undefined : race.bonusSkills,
-    grantedSkills: options.some(o => o.dropGrantedSkills) ? [] : race.grantedSkills,
+    grantedSkills: [...(options.some(o => o.dropGrantedSkills) ? [] : race.grantedSkills ?? []), ...options.flatMap(o => o.grantedSkills ?? [])],
+    size: options.find(o => o.size)?.size ?? race.size,
+    naturalArmor: options.find(o => o.naturalArmor)?.naturalArmor ?? race.naturalArmor,
     skillChoices: options.find(o => o.skillChoices)?.skillChoices ?? race.skillChoices,
     grantedLanguages: options.find(o => o.grantedLanguages)?.grantedLanguages ?? race.grantedLanguages,
     grantedSpells: add(race.grantedSpells?.filter(keepSpell), o => o.grantedSpells),
@@ -109,6 +119,14 @@ export function raceSpellAbilityChoice(race: RaceDef | undefined, subraceSlug: s
   const sub = race?.subraces?.find(s => s.slug === subraceSlug)
   return [...(race?.grantedSpells ?? []), ...(sub?.grantedSpells ?? [])].some(s => s.ability === 'any')
     || options.some(o => o.grantedCantrip && o.cantripSpellAbility === 'any')
+}
+
+/** The sizes the character's race offers, with its variants applied (a Monsters of the Multiverse
+ *  version can make it Small or Medium) but before the pick */
+export function raceSizeOptions(races: RaceDef[], char: Pick<Character, 'raceSlug' | 'subraceSlug' | 'featuresChosen'>): string[] {
+  const race = races.find(r => r.slug === char.raceSlug)
+  if (!race) return []
+  return raceSizeChoices(applyRaceVariants(race, char.subraceSlug, chosenRaceVariants(race.slug, char.subraceSlug, raceVariantPicks(char))).size)
 }
 
 export function raceSizePick(char: Pick<Character, 'featuresChosen'>): string | undefined {

@@ -427,6 +427,48 @@ describe('Homebrew', () => {
     await waitFor(() => expect(server.homebrew.items.map(i => [i.name, i.slug])).toEqual([['Very Lucky Coin', 'lucky-coin']]))
   }, SLOW.timeout)
 
+  it('a homebrew weapon gets heavy, reach, a thrown range, a magic bonus and extra damage, saved as the sheet reads them', async () => {
+    const server = fakeServer([])
+    const user = userEvent.setup()
+    renderApp('/homebrew')
+    await screen.findByRole('button', { name: 'Add Item' }, find)
+    await user.type(screen.getByLabelText('Name'), 'Storm Spear')
+    await user.selectOptions(screen.getByDisplayValue('Wondrous Item'), 'Weapon')
+    await user.click(screen.getByRole('button', { name: /Weapon Stats/ }))
+    await user.click(screen.getByRole('checkbox', { name: 'This item has weapon stats' }))
+    await user.clear(screen.getByLabelText('Damage Die (e.g. 1d8)'))
+    await user.type(screen.getByLabelText('Damage Die (e.g. 1d8)'), '1d8')
+    await user.selectOptions(screen.getByLabelText('Damage Type'), 'piercing')
+    for (const box of ['Heavy', 'Reach', 'Thrown']) await user.click(screen.getByRole('checkbox', { name: box }))
+    await user.type(screen.getByLabelText('Range (feet)'), '20/60')
+    await user.type(screen.getByLabelText('Magic bonus'), '1')
+    await user.click(screen.getByRole('button', { name: '+ Add extra damage' }))
+    await user.type(screen.getByLabelText('Extra damage dice'), '1d6')
+    await user.selectOptions(screen.getByLabelText('Extra damage type'), 'lightning')
+    await user.click(screen.getByRole('button', { name: 'Add Item' }))
+    await waitFor(() => expect(server.homebrew.items).toHaveLength(1))
+    expect(server.homebrew.items[0]).toMatchObject({
+      weaponStats: { damage: '1d8', damageType: 'piercing', heavy: true, reach: true, thrown: true, range: '20/60' },
+      weaponBonus: 1, extraDamage: [{ dice: '1d6', type: 'lightning' }],
+    })
+  }, SLOW.timeout)
+
+  it('a homebrew race can give innate spells: from a level, once a long rest, with an ability', async () => {
+    const server = fakeServer([])
+    const user = userEvent.setup()
+    renderApp('/homebrew')
+    await user.click(await screen.findByRole('button', { name: /^Races/ }, find))
+    await user.type(await screen.findByLabelText('Name'), 'Stormborn')
+    await user.click(screen.getByRole('button', { name: '+ Add a spell' }))
+    await user.type(screen.getByLabelText('Spell'), 'Thunderwave')
+    await user.selectOptions(screen.getByLabelText('From level'), '3')
+    await user.selectOptions(screen.getByLabelText('Uses'), 'lr')
+    await user.selectOptions(screen.getByLabelText('Spellcasting ability'), 'cha')
+    await user.click(screen.getByRole('button', { name: 'Add Race' }))
+    await waitFor(() => expect(server.homebrew.races).toHaveLength(1))
+    expect(server.homebrew.races[0].grantedSpells).toEqual([{ slug: 'thunderwave', name: 'Thunderwave', level: 1, minLevel: 3, usesPerLongRest: 1, ability: 'cha' }])
+  }, SLOW.timeout)
+
   it('importing a pack adds what’s new and keeps your version of anything that differs', async () => {
     const server = fakeServer([])
     server.homebrew.items.push({ slug: 'pistol', name: 'Pistol', type: 'Weapon', rarity: 'Common', description: 'mine' })
@@ -822,6 +864,48 @@ describe('Dragonmarks, Fizban’s dragonborn and race choices', () => {
     const row = (await screen.findAllByText('Hellish Rebuke')).map(e => e.closest('[data-spell-key]')).find(Boolean)!
     expect(row.textContent).toMatch(/DEX 11/)
   }, SLOW.timeout)
+
+  it('a tabaxi can take the Monsters of the Multiverse version: increases placed, Small or Medium, a climb speed', async () => {
+    const server = fakeServer([])
+    const user = userEvent.setup()
+    renderApp('/new')
+    const next = async () => user.click(screen.getByRole('button', { name: 'Next' }))
+    await screen.findAllByRole('button', { name: /^Tabaxi\b/ }, find)
+    await waitFor(async () => {
+      await user.click(screen.getAllByRole('button', { name: /^Tabaxi\b/ })[0])
+      expect(screen.getByRole('button', { name: /^Monsters of the Multiverse/ })).toBeTruthy()
+    }, find)
+    await user.click(screen.getByRole('button', { name: /^Monsters of the Multiverse/ }))
+    await next()
+    expect(screen.getByText(/Choose your size \(Small or Medium\)\./)).toBeTruthy()
+    expect(screen.getByText(/Choose where your race’s \+2 and \+1 go\./)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: /^Small$/ }))
+    await user.click(screen.getAllByRole('button', { name: /^Dexterity/ })[0])
+    await user.click(screen.getAllByRole('button', { name: /^Constitution/ })[1])
+    await next()
+    await user.click((await screen.findAllByRole('button', { name: /^Barbarian\b/ }))[0])
+    await next()
+    await user.click((await screen.findAllByRole('button', { name: /^Acolyte\b/ }))[0])
+    await next()
+    const selects = (await screen.findAllByRole('combobox')).filter(s => within(s).queryByRole('option', { name: '15' }))
+    for (const [i, v] of ['15', '14', '13', '12', '10', '8'].entries()) {
+      const current = (await screen.findAllByRole('combobox')).filter(s => s.closest('.grid') === selects[0].closest('.grid'))
+      await user.selectOptions(current[i], v)
+    }
+    await next()
+    await user.click(await screen.findByRole('checkbox', { name: /^Athletics/ }))
+    await user.click(screen.getByRole('checkbox', { name: /^Intimidation/ }))
+    await next()
+    await next()
+    await user.type(await screen.findByPlaceholderText(/Thalindra/), 'Test Tabaxi')
+    await next()
+    await user.click(await screen.findByRole('button', { name: 'Create Character' }))
+    await waitFor(() => expect(server.characters.size).toBe(1), { timeout: 4000 })
+    const made = [...server.characters.values()][0]
+    expect(made.featuresChosen).toEqual(expect.arrayContaining([{ key: 'race-variant-version', value: 'motm' }, { key: 'race-size', value: 'Small' }]))
+    expect(made.abilityScores).toMatchObject({ dex: 16, con: 14 })   // 14 + 2 and 13 + 1, not the older +2 DEX +1 CHA
+    expect(made.skillProficiencies).toEqual(expect.arrayContaining(['perception', 'stealth']))
+  }, 30000)
 
   it('a Mark of Warding wizard can learn a Spells of the Mark spell from off the wizard list', async () => {
     const dwarf = (subraceSlug: string) => wizard(1, { name: 'Test Dwarf', raceSlug: 'dwarf', subraceSlug })

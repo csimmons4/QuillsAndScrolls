@@ -3,6 +3,7 @@ import { HomebrewStore } from '../storage/localStore'
 import { loadHomebrewFromDisk, saveHomebrewEntry, deleteHomebrewEntry, HomebrewCategory } from '../storage/charApi'
 import { exportHomebrew, importHomebrew, stableJson } from '../storage/ioFile'
 import { useContent } from '../content/ContentProvider'
+import type { SpellDef } from '../content/loaders'
 
 type Category = 'items' | 'spells' | 'feats' | 'races' | 'classes' | 'backgrounds'
 
@@ -36,7 +37,7 @@ const SCHOOLS = ['Abjuration','Conjuration','Divination','Enchantment','Evocatio
 const SPELL_LEVELS = ['Cantrip (0)','1st','2nd','3rd','4th','5th','6th','7th','8th','9th']
 const ABILITY_KEYS = ['str','dex','con','int','wis','cha'] as const
 const ABILITY_LABELS: Record<string, string> = { str:'STR', dex:'DEX', con:'CON', int:'INT', wis:'WIS', cha:'CHA' }
-const SIZES = ['Tiny','Small','Medium','Large','Huge','Gargantuan']
+const SIZES = ['Tiny','Small','Medium','Small or Medium','Large','Huge','Gargantuan']
 const HIT_DIES = ['4','6','8','10','12']
 const SAVE_KEYS = ['str','dex','con','int','wis','cha']
 const CLASS_SLUGS = ['artificer','barbarian','bard','cleric','druid','fighter','monk','paladin','ranger','rogue','sorcerer','warlock','wizard']
@@ -140,6 +141,9 @@ interface ItemFormState {
   showWeaponStats: boolean
   wsDamageDie: string; wsDamageType: string
   wsFinesse: boolean; wsRanged: boolean; wsTwoHanded: boolean; wsLight: boolean; wsVersatile: string
+  wsHeavy: boolean; wsReach: boolean; wsThrown: boolean; wsLoading: boolean; wsAmmunition: boolean; wsRange: string
+  weaponBonus: string
+  extraDamage: Array<{ dice: string; type: string; when: string }>
   // armor
   showArmorStats: boolean
   asAcBase: string; asType: string; asStealthDisadvantage: boolean; asMinStrength: string
@@ -163,6 +167,8 @@ function emptyItemForm(): ItemFormState {
     showWeaponStats: false,
     wsDamageDie: '1d6', wsDamageType: 'slashing',
     wsFinesse: false, wsRanged: false, wsTwoHanded: false, wsLight: false, wsVersatile: '',
+    wsHeavy: false, wsReach: false, wsThrown: false, wsLoading: false, wsAmmunition: false, wsRange: '',
+    weaponBonus: '', extraDamage: [],
     showArmorStats: false,
     asAcBase: '', asType: 'light', asStealthDisadvantage: false, asMinStrength: '',
     acBonus: '', savingThrowBonus: '', abilityCheckBonus: '', spellDCBonus: '', spellAttackBonus: '',
@@ -184,9 +190,13 @@ function deserializeItem(entry: Record<string, unknown>): ItemFormState {
     rarity: s(entry.rarity) || 'Common', attunement: Boolean(entry.attunement),
     description: s(entry.description), cost: s(entry.cost ?? ''), weight: s(entry.weight ?? ''),
     showWeaponStats: !!ws,
-    wsDamageDie: s(ws?.damageDie ?? '1d6'), wsDamageType: s(ws?.damageType ?? 'slashing'),
+    wsDamageDie: s(ws?.damage ?? ws?.damageDie ?? '1d6'), wsDamageType: s(ws?.damageType ?? 'slashing'),
     wsFinesse: Boolean(ws?.finesse), wsRanged: Boolean(ws?.ranged),
     wsTwoHanded: Boolean(ws?.twoHanded), wsLight: Boolean(ws?.light), wsVersatile: s(ws?.versatile ?? ''),
+    wsHeavy: Boolean(ws?.heavy), wsReach: Boolean(ws?.reach), wsThrown: Boolean(ws?.thrown),
+    wsLoading: Boolean(ws?.loading), wsAmmunition: Boolean(ws?.ammunition), wsRange: s(ws?.range ?? ''),
+    weaponBonus: s(entry.weaponBonus ?? ''),
+    extraDamage: ((entry.extraDamage as Array<{ dice: string; type?: string; when?: string }>) ?? []).map(x => ({ dice: x.dice, type: x.type ?? '', when: x.when ?? '' })),
     showArmorStats: !!as_,
     asAcBase: s(as_?.acBase ?? ''), asType: s(as_?.type ?? 'light'),
     asStealthDisadvantage: Boolean(as_?.stealthDisadvantage), asMinStrength: s(as_?.minStrength ?? ''),
@@ -215,13 +225,23 @@ function serializeItem(f: ItemFormState): Record<string, unknown> {
   if (f.cost) entry.cost = f.cost
   if (f.weight) entry.weight = parseFloat(f.weight) || undefined
   if (f.showWeaponStats && f.wsDamageDie && f.wsDamageType) {
-    const ws: Record<string, unknown> = { damageDie: f.wsDamageDie, damageType: f.wsDamageType }
+    const ws: Record<string, unknown> = { damage: f.wsDamageDie, damageType: f.wsDamageType, label: f.name }
     if (f.wsFinesse) ws.finesse = true
     if (f.wsRanged) ws.ranged = true
     if (f.wsTwoHanded) ws.twoHanded = true
     if (f.wsLight) ws.light = true
     if (f.wsVersatile) ws.versatile = f.wsVersatile
+    if (f.wsHeavy) ws.heavy = true
+    if (f.wsReach) ws.reach = true
+    if (f.wsThrown) ws.thrown = true
+    if (f.wsLoading) ws.loading = true
+    if (f.wsAmmunition) ws.ammunition = true
+    if (f.wsRange.trim()) ws.range = f.wsRange.trim()
     entry.weaponStats = ws
+    if (n(f.weaponBonus)) entry.weaponBonus = n(f.weaponBonus)
+    const extra = f.extraDamage.filter(x => x.dice.trim())
+      .map(x => ({ dice: x.dice.trim(), ...(x.type ? { type: x.type } : {}), ...(x.when.trim() ? { when: x.when.trim() } : {}) }))
+    if (extra.length) entry.extraDamage = extra
   }
   if (f.showArmorStats && f.asAcBase) {
     const as_: Record<string, unknown> = { acBase: parseInt(f.asAcBase) || 10, type: f.asType }
@@ -318,6 +338,37 @@ function ItemForm({ initial, onSave, onCancel }: { initial?: Record<string, unkn
               <Toggle checked={f.wsRanged} onChange={v => up('wsRanged', v)} label="Ranged" />
               <Toggle checked={f.wsTwoHanded} onChange={v => up('wsTwoHanded', v)} label="Two-Handed" />
               <Toggle checked={f.wsLight} onChange={v => up('wsLight', v)} label="Light" />
+              <Toggle checked={f.wsHeavy} onChange={v => up('wsHeavy', v)} label="Heavy" />
+              <Toggle checked={f.wsReach} onChange={v => up('wsReach', v)} label="Reach" />
+              <Toggle checked={f.wsThrown} onChange={v => up('wsThrown', v)} label="Thrown" />
+              <Toggle checked={f.wsAmmunition} onChange={v => up('wsAmmunition', v)} label="Ammunition" />
+              <Toggle checked={f.wsLoading} onChange={v => up('wsLoading', v)} label="Loading" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Range (feet)" hint="Normal/long, e.g. 80/320; a thrown weapon's too">
+                <input className="input" value={f.wsRange} onChange={e => up('wsRange', e.target.value)} placeholder="80/320" />
+              </Field>
+              <Field label="Magic bonus" hint="To attack and damage rolls, e.g. 1 for a +1 weapon">
+                <NumInput value={f.weaponBonus} onChange={v => up('weaponBonus', v)} placeholder="0" min={0} max={5} />
+              </Field>
+            </div>
+            <div>
+              <p className="label">Extra damage on a hit</p>
+              {f.extraDamage.map((x, i) => {
+                const set = (k: 'dice' | 'type' | 'when', v: string) => up('extraDamage', f.extraDamage.map((y, j) => j === i ? { ...y, [k]: v } : y))
+                return (
+                  <div key={i} className="grid grid-cols-[5rem_8rem_1fr_auto] gap-2 mt-1 items-center">
+                    <input className="input" aria-label="Extra damage dice" value={x.dice} onChange={e => set('dice', e.target.value)} placeholder="2d6" />
+                    <select className="input" aria-label="Extra damage type" value={x.type} onChange={e => set('type', e.target.value)}>
+                      <option value="">the weapon's</option>
+                      {DAMAGE_TYPES.map(t => <option key={t}>{t}</option>)}
+                    </select>
+                    <input className="input" aria-label="When it applies" value={x.when} onChange={e => set('when', e.target.value)} placeholder="when (optional): vs undead" />
+                    <button type="button" className="btn-ghost text-xs" onClick={() => up('extraDamage', f.extraDamage.filter((_, j) => j !== i))}>Remove</button>
+                  </div>
+                )
+              })}
+              <button type="button" className="btn-ghost text-xs mt-1" onClick={() => up('extraDamage', [...f.extraDamage, { dice: '', type: '', when: '' }])}>+ Add extra damage</button>
             </div>
           </>
         )}
@@ -673,10 +724,12 @@ interface RaceFormState {
   str: string; dex: string; con: string; int: string; wis: string; cha: string
   traits: string; languages: string
   grantedSkills: string[]; resistances: string
+  // Innate spells: from what level, once per long rest or at will, and cast with which ability
+  spells: Array<{ slug: string; name: string; minLevel: string; perLongRest: boolean; ability: string }>
 }
 
 function emptyRaceForm(): RaceFormState {
-  return { slug:'',name:'',size:'Medium',speed:'30',str:'',dex:'',con:'',int:'',wis:'',cha:'',traits:'',languages:'',grantedSkills:[],resistances:'' }
+  return { slug:'',name:'',size:'Medium',speed:'30',str:'',dex:'',con:'',int:'',wis:'',cha:'',traits:'',languages:'',grantedSkills:[],resistances:'',spells:[] }
 }
 
 function deserializeRace(entry: Record<string, unknown>): RaceFormState {
@@ -690,10 +743,12 @@ function deserializeRace(entry: Record<string, unknown>): RaceFormState {
     languages: (Array.isArray(entry.languages) ? entry.languages.join(', ') : s(entry.languages ?? '')),
     grantedSkills: (entry.grantedSkills as string[]) ?? [],
     resistances: (Array.isArray(entry.resistances) ? entry.resistances.join(', ') : s(entry.resistances ?? '')),
+    spells: ((entry.grantedSpells as Array<{ slug: string; name: string; minLevel?: number; usesPerLongRest?: number; ability?: string }>) ?? [])
+      .map(x => ({ slug: x.slug, name: x.name, minLevel: String(x.minLevel ?? 1), perLongRest: !!x.usesPerLongRest, ability: x.ability ?? '' })),
   }
 }
 
-function serializeRace(f: RaceFormState): Record<string, unknown> {
+function serializeRace(f: RaceFormState, spellDefs: SpellDef[] = []): Record<string, unknown> {
   const slug = f.slug || autoSlug(f.name)
   const n = (s: string) => parseInt(s) || undefined
   const abilityBonuses: Record<string,number> = {}
@@ -706,13 +761,26 @@ function serializeRace(f: RaceFormState): Record<string, unknown> {
     traits: csv(f.traits), languages: csv(f.languages),
     grantedSkills: f.grantedSkills,
     resistances: f.resistances ? csv(f.resistances) : undefined,
+    grantedSpells: f.spells.filter(x => x.slug).map(x => {
+      const level = spellDefs.find(d => d.slug === x.slug)?.level ?? 0
+      const minLevel = parseInt(x.minLevel) || 1
+      return {
+        slug: x.slug, name: x.name, level,
+        ...(minLevel > 1 ? { minLevel } : {}),
+        ...(x.perLongRest && level > 0 ? { usesPerLongRest: 1 } : {}),
+        ...(x.ability ? { ability: x.ability } : {}),
+      }
+    }),
     subraces: [], proficiencies: [],
     source: { site: 'homebrew', license: 'homebrew', url: '' },
   }
 }
 
 function RaceForm({ initial, onSave, onCancel }: { initial?: Record<string, unknown>; onSave: (e: Record<string, unknown>) => void; onCancel?: () => void }) {
+  const { spells: spellDefs } = useContent()
   const [f, setF] = useState<RaceFormState>(initial ? deserializeRace(initial) : emptyRaceForm())
+  const setSpell = (i: number, change: Partial<RaceFormState['spells'][number]>) =>
+    setF(prev => ({ ...prev, spells: prev.spells.map((x, j) => j === i ? { ...x, ...change } : x) }))
   const up = (k: keyof RaceFormState, v: unknown) => setF(prev => ({ ...prev, [k]: v }))
   const abKeys = ['str','dex','con','int','wis','cha'] as const
   return (
@@ -755,8 +823,37 @@ function RaceForm({ initial, onSave, onCancel }: { initial?: Record<string, unkn
       <Field label="Languages" hint="Comma-separated">
         <input className="input" value={f.languages} onChange={e => up('languages', e.target.value)} placeholder="Common, Elvish" />
       </Field>
+      <div>
+        <p className="label">Innate spells</p>
+        <datalist id="hb-race-spells">{spellDefs.map(d => <option key={d.slug} value={d.name} />)}</datalist>
+        {f.spells.map((x, i) => (
+          <div key={i} className="grid grid-cols-2 sm:grid-cols-[1fr_7rem_9rem_8rem_auto] gap-2 mt-1 items-center">
+            <input className="input col-span-2 sm:col-span-1" list="hb-race-spells" aria-label="Spell" value={x.name} placeholder="Spell name"
+              onChange={e => {
+                const name = e.target.value
+                const def = spellDefs.find(d => d.name.toLowerCase() === name.trim().toLowerCase())
+                setSpell(i, { name: def?.name ?? name, slug: def?.slug ?? '' })
+              }} />
+            <select className="input" aria-label="From level" value={x.minLevel} onChange={e => setSpell(i, { minLevel: e.target.value })}>
+              {[1, 3, 5, 7, 9].map(l => <option key={l} value={l}>{l === 1 ? 'From 1st level' : `From level ${l}`}</option>)}
+            </select>
+            <select className="input" aria-label="Uses" value={x.perLongRest ? 'lr' : 'will'} onChange={e => setSpell(i, { perLongRest: e.target.value === 'lr' })}>
+              <option value="will">At will</option>
+              <option value="lr">Once per long rest</option>
+            </select>
+            <select className="input" aria-label="Spellcasting ability" value={x.ability} onChange={e => setSpell(i, { ability: e.target.value })}>
+              <option value="">Class's ability</option>
+              {(['int', 'wis', 'cha', 'con'] as const).map(a => <option key={a} value={a}>{ABILITY_LABELS[a]}</option>)}
+              <option value="any">INT/WIS/CHA, player picks</option>
+            </select>
+            <button type="button" className="btn-ghost text-xs" onClick={() => up('spells', f.spells.filter((_, j) => j !== i))}>Remove</button>
+          </div>
+        ))}
+        {f.spells.some(x => x.name && !x.slug) && <p className="text-xs text-amber-700 mt-1">Pick each spell from the list so the sheet can find it.</p>}
+        <button type="button" className="btn-ghost text-xs mt-1" onClick={() => up('spells', [...f.spells, { slug: '', name: '', minLevel: '1', perLongRest: false, ability: '' }])}>+ Add a spell</button>
+      </div>
       <div className="flex gap-2 pt-1">
-        <button className="btn-primary flex-1" onClick={() => onSave(serializeRace(f))}>
+        <button className="btn-primary flex-1" onClick={() => onSave(serializeRace(f, spellDefs))}>
           {initial ? 'Update' : 'Add Race'}
         </button>
         {onCancel && <button className="btn-secondary" onClick={onCancel}>Cancel</button>}

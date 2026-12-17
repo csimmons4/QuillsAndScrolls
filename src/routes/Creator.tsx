@@ -350,7 +350,7 @@ export default function Creator() {
         if (g.required && !raceVariants[g.key]) errs.push(`Choose your ${g.title}.`)
       }
       if (char.raceSlug === 'dragonborn' && !dragonAncestry) errs.push('Choose a Draconic Ancestry.')
-      if (raceSizeChoices(raceBase?.size).length && !raceSize) errs.push(`Choose your size (${raceBase?.size}).`)
+      if (raceSizeChoices(raceVaried?.size).length && !raceSize) errs.push(`Choose your size (${raceVaried?.size}).`)
       if (raceSpellAbilityChoice(raceOpts, selectedSubrace, variantOptions) && !raceSpellAbilityPick) errs.push('Choose the ability your race’s spells are cast with.')
       if (raceCantripFrom && !raceCantrip) errs.push(`Choose your ${raceCantripSource} cantrip.`)
       if (raceToolChoice && !raceToolPick) errs.push(`Choose your ${raceToolChoice.label.split(':')[0]} tool.`)
@@ -530,6 +530,7 @@ export default function Creator() {
     if (before?.skillChoices || after?.skillChoices || after?.dropBonusSkills) setRaceSkillChoices([])
     if (before?.grantedCantrip !== after?.grantedCantrip) setRaceCantrip('')
     if (!after?.toolChoice) setRaceToolPick('')
+    if (after?.replacesRace || before?.replacesRace) { setSelectedSubrace(''); setRaceSize(''); setRaceSpellAbilityPick('') }
     const ancestry = DRACONIC_ANCESTRIES.find(a => a.slug === dragonAncestry)
     if (ancestry && (after?.dragonFamily ? ancestry.family !== after.dragonFamily : ancestry.family === 'gem')) setDragonAncestry('')
     if (before?.slug === 'variant' && group.key === 'human') {
@@ -674,7 +675,7 @@ export default function Creator() {
       finalChar.featuresChosen = [...finalChar.featuresChosen, { key: ORIGIN_SWAPS_KEY, value: originSwapEntries(originSwapPicks) }]
     }
 
-    if (raceSize && raceSizeChoices(raceBase?.size).includes(raceSize)) {
+    if (raceSize && raceSizeChoices(raceVaried?.size).includes(raceSize)) {
       finalChar.featuresChosen = [...finalChar.featuresChosen, { key: RACE_SIZE_KEY, value: raceSize }]
     }
     if (raceSpellAbilityPick && raceSpellAbilityChoice(raceOpts, selectedSubrace, variantOptions)) {
@@ -1344,12 +1345,12 @@ export default function Creator() {
           )}
 
           {/* Size, for a race that's Small or Medium as the player likes */}
-          {raceSizeChoices(raceBase?.size).length > 0 && (
+          {raceSizeChoices(raceVaried?.size).length > 0 && (
             <div className="py-4 first:pt-0 last:pb-0">
               <h3 className="font-bold mb-2">Size</h3>
               <p className="text-sm text-parchment-500 mb-3">You choose your size. A Small creature has disadvantage on attack rolls with heavy weapons.</p>
               <div className="grid grid-cols-2 gap-2">
-                {raceSizeChoices(raceBase?.size).map(sz => (
+                {raceSizeChoices(raceVaried?.size).map(sz => (
                   <button
                     key={sz}
                     onClick={() => setRaceSize(sz)} aria-pressed={raceSize === sz}

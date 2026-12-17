@@ -169,7 +169,11 @@ export function mergeItems(
 
   const homebrewStamped = rawHomebrew.map(h => {
     const raw = h as Partial<ItemDef> & { name?: string }
-    return { ...raw, source: HOMEBREW_SOURCE, slug: raw.slug ?? `hb-${raw.name ?? 'item'}` }
+    // The homebrew editor used to save a weapon's damage as `damageDie`, which the schema doesn't know:
+    // read it as `damage`, or the whole item was dropped
+    const ws = raw.weaponStats as (Partial<NonNullable<ItemDef['weaponStats']>> & { damageDie?: string }) | undefined
+    const weaponStats = ws && !ws.damage && ws.damageDie ? { ...ws, damage: ws.damageDie, label: ws.label ?? raw.name } : ws
+    return { ...raw, ...(weaponStats ? { weaponStats } : {}), source: HOMEBREW_SOURCE, slug: raw.slug ?? `hb-${raw.name ?? 'item'}` }
   })
   const homebrew = safeParseArray(ItemSchema, homebrewStamped, 'homebrew item')
 

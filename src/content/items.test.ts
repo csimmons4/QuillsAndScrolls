@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { content, equipped } from '../test/fixtures'
+import { mergeItems } from './merge'
 import { baseArmorChoices, baseWeaponChoices, magicBonus, resolveArmor, resolveWeapon, weaponExtraDamage, weaponMagicOf } from '../routes/sheet/helpers'
 
 const data = content()
@@ -211,5 +212,12 @@ describe('weapon range, reach and the rest of the PHB weapon table', () => {
     expect(resolveWeapon(blade, data.items)).toMatchObject({ damage: '1d8', finesse: true })
     expect(weaponMagicOf(blade, data.items)).toMatchObject({ extra: [{ dice: '1d6', type: 'slashing' }], note: 'Critical hit on 19 or 20' })
     expect(resolveWeapon({ ...blade, attuned: false }, data.items)?.finesse).toBeFalsy()   // a plain longsword unattuned
+  })
+})
+
+describe('homebrew items', () => {
+  it('a weapon the editor saved with `damageDie` still loads, with its damage', () => {
+    const [gun] = mergeItems([], [{ slug: 'old-gun', name: 'Old Gun', type: 'Weapon', rarity: 'Common', weaponStats: { damageDie: '1d10', damageType: 'piercing', ranged: true } }])
+    expect(gun.weaponStats).toMatchObject({ damage: '1d10', damageType: 'piercing', ranged: true, label: 'Old Gun' })
   })
 })

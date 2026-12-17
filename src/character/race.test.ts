@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { ORIGIN_SWAPS_KEY, RACE_SIZE_KEY, RACE_SPELL_ABILITY_KEY, applyOriginSwaps, chosenIncreasesText, chosenRaceVariants, raceSizeChoices, raceSpellAbility, raceSpellAbilityChoice, applyRaceVariants, characterRace, fizbanBreath, originExpandedSpells, originSwapEntries, originSwaps, raceVariantGroups, raceVariantPicks } from './race'
 import { RACE_VARIANTS } from '../data/raceVariants'
+import { MOTM_VERSIONS } from '../data/motmRaces'
 import { proficiencySources, profKey } from './proficiencies'
 import { content, makeChar } from '../test/fixtures'
 import type { Character } from './model'
@@ -298,5 +299,33 @@ describe('innate spells of the races as the app has them (their older books)', (
     expect(spells(char('fairy', undefined)).every(s => s.ability === 'any')).toBe(true)
     // Firbolg Magic comes back on a short rest (VGtM p.107)
     expect(spells(char('firbolg', undefined)).map(s => [s.slug, s.shortRest])).toEqual([['detect-magic', true], ['disguise-self', true]])
+  })
+})
+
+describe('the Monsters of the Multiverse version of a race', () => {
+  const motm = (slug: string, subrace?: string, extra: Partial<Character> = {}) => raceOf(char(slug, subrace, { version: 'motm' }, extra))
+  it('is offered for every race the app has from an older book, and names only real spells', () => {
+    expect(Object.keys(MOTM_VERSIONS)).toHaveLength(30)
+    for (const slug of Object.keys(MOTM_VERSIONS)) {
+      expect(data.races.some(r => r.slug === slug), slug).toBe(true)
+      expect(RACE_VARIANTS[slug][0].key).toBe('version')
+      for (const sp of MOTM_VERSIONS[slug].options[0].grantedSpells ?? []) expect(data.spells.some(x => x.slug === sp.slug), `${slug}: ${sp.slug}`).toBe(true)
+    }
+  })
+  it('replaces the whole race: increases placed, Common and one more, its own traits, spells, size and speeds', () => {
+    const fire = motm('genasi-fire')
+    expect(fire).toMatchObject({ abilityBonuses: {}, chooseAbilityBonuses: 3, grantedLanguages: ['Common', 'one language of your choice'], size: 'Small or Medium', resistances: ['fire'] })
+    expect(fire.grantedSpells!.map(sp => [sp.slug, sp.minLevel ?? 1, sp.ability])).toEqual([['produce-flame', 1, 'any'], ['burning-hands', 3, 'any'], ['flame-blade', 5, 'any']])
+    expect(fire.traits.some(t => /Flame Blade/.test(t))).toBe(true)
+    expect(raceOf(char('genasi-fire', undefined)).grantedSpells!.map(sp => sp.slug)).toEqual(['produce-flame', 'burning-hands'])   // EEPC kept as standard
+    // the older version's poison immunity is gone: resistance and advantage instead
+    expect(motm('yuan-ti')).toMatchObject({ immunities: [], conditionImmunities: [], resistances: ['poison'] })
+    expect(motm('aasimar', 'protector').subraces).toEqual([])
+    expect(motm('tortle').naturalArmor).toEqual({ base: 17, addDex: false })
+    expect(motm('goliath').grantedSkills).toEqual(['athletics'])
+    expect(motm('genasi-air').speed).toBe(35)
+    expect(motm('tabaxi').extraSpeeds).toEqual([{ mode: 'climb', feet: 30 }])
+    expect(motm('tabaxi', undefined, { featuresChosen: [{ key: RACE_SIZE_KEY, value: 'Small' }] }).size).toBe('Small')
+    expect(raceSpellAbilityChoice(motm('githyanki'), undefined, [])).toBe(true)
   })
 })
