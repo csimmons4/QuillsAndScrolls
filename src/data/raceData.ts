@@ -1,4 +1,4 @@
-import type { FeatSpell } from '../content/loaders'
+import type { FeatSpell, FeatUse, NaturalWeapon } from '../content/loaders'
 import { DRAGONMARKS, type Dragonmark } from './dragonmarks'
 import type { DragonFamily } from './raceVariants'
 
@@ -16,6 +16,7 @@ export interface SubraceDef {
   grantedTools?: string[]
   extraLanguages?: number  // languages of the player's choice (High Elf's Extra Language)
   expandedSpells?: string[]  // a dragonmark's Spells of the Mark, added to a spellcaster's class list
+  uses?: FeatUse[]           // limited uses the subrace gives (an aasimar's transformation)
 }
 
 export type RaceCategory = 'Common' | 'Uncommon' | 'Exotic'
@@ -42,6 +43,9 @@ export interface RaceOptionsDef {
   speed?: number  // replaces the scraped walking speed (Grung 25)
   extraSpeeds?: { mode: 'fly' | 'swim' | 'climb'; feet: number; notInHeavyArmor?: boolean }[]
   naturalArmor?: { base: number; addDex: boolean }
+  uses?: FeatUse[]                 // limited uses (Relentless Endurance 1/LR, Rabbit Hop PB/LR)
+  naturalWeapons?: NaturalWeapon[] // claws, horns, a bite: attack rows of their own
+  initiativePb?: boolean           // adds the proficiency bonus to initiative (Hare-Trigger)
   resistances?: string[]
   immunities?: string[]
   conditionImmunities?: string[]
@@ -150,6 +154,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
         name: 'Eladrin',
         abilityBonuses: { int: 1 },
         traits: ['Fey Step (bonus action teleport 30ft, 1/SR)'],
+        uses: [{ key: 'fey-step', name: "Fey Step", max: 1, recharge: 'short' }],
       },
       {
         slug: 'pallid-elf',
@@ -298,6 +303,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     abilityBonuses: { cha: 2 },
     resistances: ['necrotic', 'radiant'],
     traits: ['Darkvision 60ft', 'Celestial Resistance (necrotic & radiant resistance)', 'Healing Hands (touch heal = level HP, 1/LR)', 'Light Bearer (Light cantrip)'],
+    uses: [{ key: 'healing-hands', name: "Healing Hands", max: 1, recharge: 'long' }],
     grantedSpells: [
       { slug: 'light', name: 'Light', level: 0, ability: 'cha' },
     ],
@@ -307,18 +313,21 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
         name: 'Protector Aasimar',
         abilityBonuses: { wis: 1 },
         traits: ['Radiant Soul (1 min: fly speed = walk speed, radiant damage on attacks = level, 1/LR)'],
+        uses: [{ key: 'radiant-soul', name: "Radiant Soul", max: 1, recharge: 'long', minLevel: 3 }],
       },
       {
         slug: 'scourge',
         name: 'Scourge Aasimar',
         abilityBonuses: { con: 1 },
         traits: ['Radiant Consumption (1 min: aura of light, level radiant damage to nearby creatures & self, 1/LR)'],
+        uses: [{ key: 'radiant-consumption', name: "Radiant Consumption", max: 1, recharge: 'long', minLevel: 3 }],
       },
       {
         slug: 'fallen',
         name: 'Fallen Aasimar',
         abilityBonuses: { str: 1 },
         traits: ['Necrotic Shroud (1 min: wings appear, nearby enemies frightened DC 13 CHA, necrotic bonus on attacks = level, 1/LR)'],
+        uses: [{ key: 'necrotic-shroud', name: "Necrotic Shroud", max: 1, recharge: 'long', minLevel: 3 }],
       },
     ],
   },
@@ -328,6 +337,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     abilityBonuses: { str: 2, con: 1 },
     grantedSkills: ['intimidation'],
     traits: ['Darkvision 60ft', 'Menacing (Intimidation proficiency)', 'Relentless Endurance (drop to 1 HP instead of 0, 1/LR)', 'Savage Attacks (extra weapon damage die on melee crit)'],
+    uses: [{ key: 'relentless-endurance', name: "Relentless Endurance", max: 1, recharge: 'long' }],
   },
   'sea-elf': {
     category: 'Uncommon',
@@ -347,6 +357,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     conditionImmunities: ['magical sleep'],
     advantages: ['Saving throws vs charm'],
     traits: ['Darkvision 60ft', 'Fey Ancestry', 'Necrotic Resistance', 'Blessing of the Raven Queen (teleport 30ft + resistance to all damage until next turn, 1/LR)'],
+    uses: [{ key: 'blessing-of-the-raven-queen', name: "Blessing of the Raven Queen", max: 1, recharge: 'long' }],
   },
   // Monsters of the Multiverse; the season is a choice in raceVariants.ts
   eladrin: {
@@ -357,6 +368,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     conditionImmunities: ['magical sleep'],
     advantages: ['Saving throws vs charm'],
     traits: ['Darkvision 60ft', 'Fey Ancestry (advantage on saves against being charmed)', 'Fey Step (bonus action: teleport 30ft, PB uses per long rest; your season adds an effect from 3rd level)', 'Keen Senses (Perception proficiency)', 'Trance (long rest in 4 hours; after it you can change your season and gain two weapon or tool proficiencies until your next long rest)'],
+    uses: [{ key: 'fey-step', name: "Fey Step", max: 'pb', recharge: 'long' }],
   },
   'deep-gnome': {
     category: 'Uncommon',
@@ -380,6 +392,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     grantedLanguages: ['Common', 'Aarakocra', 'Auran'],
     abilityBonuses: { dex: 2, wis: 1 },
     traits: ['Flight 50ft (no armor)', 'Talons (unarmed strike 1d4 slashing)', 'Languages: Common, Aarakocra, Auran'],
+    naturalWeapons: [{ name: 'Talons', damage: '1d4', damageType: 'slashing' }],
   },
   bugbear: {
     category: 'Exotic',
@@ -391,6 +404,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     category: 'Exotic',
     abilityBonuses: { str: 2, wis: 1 },
     traits: ['Charge (after 30ft move, bonus action gore attack 1d8+STR, DC 14 STR or knocked prone)', 'Hooves (unarmed 1d4 bludgeoning)', 'Equine Build (Large carry capacity, climb penalty)', 'Survivor (Nature proficiency)', 'Speed 40ft'],
+    naturalWeapons: [{ name: 'Hooves', damage: '1d4', damageType: 'bludgeoning' }],
   },
   changeling: {
     size: 'Medium',   // the older book's (the page's Monsters of the Multiverse version chooses)
@@ -414,6 +428,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     category: 'Uncommon',
     abilityBonuses: { wis: 2, str: 1 },
     traits: ['Firbolg Magic (Detect Magic & Disguise Self 1/SR, no concentration)', 'Hidden Step (bonus action invisibility until next turn start, 1/SR)', 'Powerful Build (count as Large for carry capacity)', 'Speech of Beast and Leaf (communicate with beasts & plants)'],
+    uses: [{ key: 'hidden-step', name: "Hidden Step", max: 1, recharge: 'short' }],
     grantedSpells: [
       { slug: 'detect-magic', name: 'Detect Magic', level: 1, usesPerLongRest: 1, shortRest: true, ability: 'wis' },
       { slug: 'disguise-self', name: 'Disguise Self', level: 1, usesPerLongRest: 1, shortRest: true, ability: 'wis' },
@@ -489,6 +504,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     grantedLanguages: ['Common', 'Goblin'],
     abilityBonuses: { dex: 2, con: 1 },
     traits: ['Darkvision 60ft', 'Fury of the Small (extra damage = level to larger creature 1/SR)', 'Nimble Escape (Disengage or Hide as bonus action)', 'Speed 30ft'],
+    uses: [{ key: 'fury-of-the-small', name: "Fury of the Small", max: 1, recharge: 'short' }],
   },
   goliath: {
     category: 'Uncommon',
@@ -496,19 +512,23 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     grantedSkills: ['athletics'],
     resistances: ['cold'],
     traits: ['Natural Athlete (Athletics proficiency)', "Stone's Endurance (reaction: reduce damage by 1d12+CON, 1/SR)", 'Powerful Build (count as Large for carry capacity)', 'Mountain Born (cold resistance, acclimated to high altitude)'],
+    uses: [{ key: 'stones-endurance', name: "Stone's Endurance", max: 1, recharge: 'short' }],
   },
   harengon: {
     category: 'Exotic',
     abilityBonuses: { dex: 2 },
     chooseAbilityBonuses: 1,
     grantedSkills: ['perception'],
-    traits: ['Hare-Trigger (add PB to initiative)', 'Leporine Senses (Perception proficiency)', 'Lucky Footwork (reaction: add d4 to DEX save vs fall prone, 1/LR)', 'Rabbit Hop (bonus action jump = PB × 5ft, 1/LR)'],
+    traits: ['Hare-Trigger (add PB to initiative)', 'Leporine Senses (Perception proficiency)', 'Lucky Footwork (reaction: add a d4 to a failed DEX save; not while prone or at speed 0)', 'Rabbit Hop (bonus action: jump 5 × PB feet without provoking opportunity attacks, PB times per long rest)'],
+    uses: [{ key: 'rabbit-hop', name: "Rabbit Hop", max: 'pb', recharge: 'long' }],
+    initiativePb: true,
   },
   hobgoblin: {
     category: 'Exotic',
     grantedLanguages: ['Common', 'Goblin'],
     abilityBonuses: { con: 2, int: 1 },
     traits: ['Darkvision 60ft', 'Martial Training (light armor + 2 martial weapons)', 'Saving Face (add missed d4s up to PB if an ally can see you, 1/SR)'],
+    uses: [{ key: 'saving-face', name: "Saving Face", max: 1, recharge: 'short' }],
   },
   kalashtar: {
     category: 'Uncommon',
@@ -532,6 +552,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     category: 'Exotic',
     chooseAbilityBonuses: 3,
     traits: ['Darkvision 60ft', 'Draconic Cry (bonus action: you and allies have advantage on attacks against enemies within 10ft that can hear you, until your next turn; PB uses per long rest)'],
+    uses: [{ key: 'draconic-cry', name: "Draconic Cry", max: 'pb', recharge: 'long' }],
   },
   lizardfolk: {
     category: 'Uncommon',
@@ -539,6 +560,8 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     skillChoices: { count: 2, from: ['animalHandling', 'nature', 'perception', 'stealth', 'survival'] },
     naturalArmor: { base: 13, addDex: true },
     traits: ['Bite (1d6 piercing unarmed strike)', 'Cunning Artisan (bonus action craft shield/club/javelin from slain creature)', 'Hold Breath (15 minutes)', "Hunter's Lore (2 skills from Animal Handling/Nature/Perception/Stealth/Survival)", 'Natural Armor (AC 13+DEX when unarmored)', 'Hungry Jaws (bonus action bite for temp HP = CON mod min 1, 1/SR)'],
+    uses: [{ key: 'hungry-jaws', name: "Hungry Jaws", max: 1, recharge: 'short' }],
+    naturalWeapons: [{ name: 'Bite', damage: '1d6', damageType: 'piercing' }],
   },
   locathah: {
     category: 'Exotic',
@@ -550,6 +573,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     abilityBonuses: { str: 2, con: 1 },
     skillChoices: { count: 1, from: ['intimidation', 'persuasion'] },
     traits: ['Horns (1d6 piercing unarmed)', 'Goring Rush (Dash → bonus action horn attack)', 'Hammering Horns (shove after melee hit as bonus action)', 'Imposing Presence (Intimidation or Persuasion proficiency)'],
+    naturalWeapons: [{ name: 'Horns', damage: '1d6', damageType: 'piercing' }],
   },
   orc: {
     category: 'Exotic',
@@ -568,6 +592,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     abilityBonuses: { cha: 2, dex: 1 },
     grantedSkills: ['performance', 'persuasion'],
     traits: ['Fey (creature type — magic resistance vs spells)', 'Ram (1d4 bludgeoning unarmed)', 'Magic Resistance (adv on saves vs spells & magical effects)', 'Mirthful Leaps (roll 1d8 on jump & add to jump distance)', 'Reveler (Performance & Persuasion proficiency)'],
+    naturalWeapons: [{ name: 'Ram', damage: '1d4', damageType: 'bludgeoning' }],
   },
   // Monsters of the Multiverse; the Shifting option is a choice in raceVariants.ts
   shifter: {
@@ -575,6 +600,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     chooseAbilityBonuses: 3,
     skillChoices: { count: 1, from: ['acrobatics', 'athletics', 'intimidation', 'survival'] },
     traits: ['Darkvision 60ft', 'Bestial Instincts (one of Acrobatics, Athletics, Intimidation or Survival)', 'Shifting (bonus action, 1 minute: temporary HP equal to twice your PB; PB uses per long rest)'],
+    uses: [{ key: 'shifting', name: "Shifting", max: 'pb', recharge: 'long' }],
   },
   tabaxi: {
     size: 'Medium',   // the older book's (the page's Monsters of the Multiverse version chooses)
@@ -582,7 +608,8 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     grantedLanguages: ['Common', 'one language of your choice'],
     abilityBonuses: { dex: 2, cha: 1 },
     grantedSkills: ['perception', 'stealth'],
-    traits: ['Darkvision 60ft', 'Feline Agility (double speed until end of turn; must not move on next turn to use again)', "Cat's Claws (climb speed 20ft, unarmed 1d6 slashing)", "Cat's Talent (Perception & Stealth proficiency)"],
+    traits: ['Darkvision 60ft', 'Feline Agility (double speed until end of turn; must not move on next turn to use again)', "Cat's Claws (climb speed 20ft; unarmed strikes deal 1d4 + STR slashing)", "Cat's Talent (Perception & Stealth proficiency)"],
+    naturalWeapons: [{ name: "Cat's Claws", damage: '1d4', damageType: 'slashing' }],
   },
   tortle: {
     size: 'Medium',   // the older book's (the page's Monsters of the Multiverse version chooses)
@@ -591,6 +618,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     grantedSkills: ['survival'],
     naturalArmor: { base: 17, addDex: false },
     traits: ['Claws (1d4 slashing unarmed)', 'Hold Breath (1 hour)', 'Natural Armor (AC 17 fixed, no shield)', 'Shell Defense (action: enter shell — AC 19, prone, only emerge on your turn, 1 action)', 'Survival Instinct (Survival proficiency)'],
+    naturalWeapons: [{ name: 'Claws', damage: '1d4', damageType: 'slashing' }],
   },
   triton: {
     category: 'Uncommon',
@@ -645,13 +673,16 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     category: 'Uncommon',
     chooseAbilityBonuses: 3,
     grantedLanguages: ['Common', 'one language of your choice'],
-    traits: ['Darkvision 60ft', 'Ancestral Legacy (replace 2 skill proficiencies from background)', 'Vampiric Bite (1d4+CON piercing unarmed; gain PB temp HP on hit; 1/SR)', 'Spider Climb (1/LR)'],
+    traits: ['Darkvision 60ft', 'Ancestral Legacy (replace 2 skill proficiencies from background)', 'Vampiric Bite (1d4 + CON piercing, a simple melee weapon; advantage at half HP or fewer; on a hit, empower yourself: temp HP or a bonus to a check or attack equal to the damage, PB times per long rest)', 'Spider Climb (1/LR)'],
+    uses: [{ key: 'vampiric-bite', name: "Vampiric Bite (empower)", max: 'pb', recharge: 'long' }],
+    naturalWeapons: [{ name: 'Vampiric Bite', damage: '1d4', damageType: 'piercing', ability: 'con' }],
   },
   hexblood: {
     category: 'Uncommon',
     chooseAbilityBonuses: 3,
     grantedLanguages: ['Common', 'one language of your choice'],
     traits: ['Darkvision 60ft', 'Ancestral Legacy', 'Eerie Token (1/LR: create a token that sends a message from up to 10 miles)', 'Hex Magic (Disguise Self & Hex 1/LR, WIS/INT-based)'],
+    uses: [{ key: 'eerie-token', name: "Eerie Token", max: 1, recharge: 'long' }],
     grantedSpells: [
       { slug: 'disguise-self', name: 'Disguise Self', level: 1, usesPerLongRest: 1, ability: 'any' },
       { slug: 'hex',           name: 'Hex',           level: 1, usesPerLongRest: 1, ability: 'any' },
@@ -662,6 +693,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     chooseAbilityBonuses: 3,
     grantedLanguages: ['Common', 'two languages of your choice'],
     traits: ['Darkvision 60ft', 'Ancestral Legacy', 'Deathless Nature (no breathe, adv vs disease/poison, no eat/drink, immune to magical sleep)', 'Knowledge from a Past Life (add 1d6 to ability checks 1/LR)'],
+    uses: [{ key: 'knowledge-from-a-past-life', name: "Knowledge from a Past Life", max: 'pb', recharge: 'long' }],
     resistances: ['poison'],
     conditionImmunities: ['magical sleep'],
   },
@@ -688,6 +720,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     grantedLanguages: ['Common', 'Vedalken', 'two languages of your choice'],
     advantages: ['INT saving throws', 'WIS saving throws', 'CHA saving throws'],
     traits: ['Vedalken Dispassion (adv on all INT/WIS/CHA saves)', 'Tireless Precision (proficiency in one skill or tool; roll 1d4 on those checks)', 'Partially Amphibious (hold breath 1 hour)', 'Extra Languages (total 4)'],
+    uses: [{ key: 'partially-amphibious', name: "Partially Amphibious", max: 1, recharge: 'long' }],
   },
 
   // ── Spelljammer: Adventures in Space ───────────────────────────────────────
@@ -697,12 +730,14 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     grantedLanguages: ['Common', 'Gnomish'],
     conditionImmunities: ['magical sleep'],
     traits: ['Built for Success (add 1d4 to one attack/ability check/save 1/LR)', 'Mechanical Nature (no breathe/eat/drink, immune to disease, immune to magic sleep)', "Sentry's Rest (6hr inactive = long rest)", 'Specialized Design (1 skill + 1 tool proficiency)', 'Armored Casing (+1 AC)'],
+    uses: [{ key: 'built-for-success', name: "Built for Success", max: 'pb', recharge: 'long' }],
   },
   giff: {
     category: 'Exotic',
     abilityBonuses: { str: 2, con: 1 },
     grantedLanguages: ['Common', 'Giff'],
     traits: ['Hippo Build (Powerful Build)', 'Firearms Mastery (no disadv on firearms in melee; martial weapon proficiency with all firearms)', 'Headfirst Charge (Dash + bonus action melee attack after moving 20ft straight)'],
+    uses: [{ key: 'astral-spark', name: "Astral Spark", max: 'pb', recharge: 'long' }],
   },
   hadozee: {
     category: 'Exotic',
@@ -710,6 +745,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     chooseAbilityBonuses: 1,
     grantedLanguages: ['Common', 'Hadozee'],
     traits: ['Glide (use reaction to glide when falling; 5ft horizontal per 1ft fallen)', 'Dexterous Feet (make DC 10 DEX check to use feet as a bonus action to do simple tasks)', 'Hadozee Resilience (reduce damage to 0 and not fall prone 1/LR when hit)'],
+    uses: [{ key: 'hadozee-dodge', name: "Hadozee Dodge", max: 'pb', recharge: 'long' }],
   },
   plasmoid: {
     category: 'Exotic',
@@ -737,6 +773,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     conditionImmunities: ['magical sleep'],
     advantages: ['Saving throws vs charm'],
     traits: ['Darkvision 60ft', 'Fey Ancestry (advantage on saves against being charmed)', 'Keen Senses (Perception proficiency)', 'Starlight Step (bonus action: teleport 30ft, PB uses per long rest)', "Astral Trance (no sleep; long rest in 4 hours, after it gain one skill and one weapon or tool proficiency until your next long rest)", 'Counts as an elf for prerequisites'],
+    uses: [{ key: 'starlight-step', name: "Starlight Step", max: 'pb', recharge: 'long' }],
   },
 
   // One Grung Above
@@ -768,6 +805,8 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     grantedLanguages: ['Common', 'Leonin'],
     grantedSkills: ['intimidation'],
     traits: ['Darkvision 60ft', 'Claws (1d4 slashing unarmed; bonus action two-claw flurry 1/SR)', "Hunter's Instincts (Intimidation, Perception, or Survival proficiency)", 'Daunting Roar (bonus action: frighten enemies in 10ft until end of next turn, WIS save DC 8+PB+CON, 1/SR)', 'Speed 35ft'],
+    uses: [{ key: 'daunting-roar', name: "Daunting Roar", max: 1, recharge: 'short' }],
+    naturalWeapons: [{ name: 'Claws', damage: '1d4', damageType: 'slashing' }],
   },
 
   // ── Dragonlance: Shadow of the Dragon Queen ─────────────────────────────────
@@ -776,6 +815,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     abilityBonuses: { dex: 2, cha: 1 },
     grantedLanguages: ['Common', 'one language of your choice'],
     traits: ['Fearless (immune to the frightened condition)', 'Kender Aptitude (proficiency in one of: Insight/Investigation/Sleight of Hand/Stealth/Thieves\' Tools; roll min 10 on those checks 1/LR)', 'Taunt (bonus action: impose disadv on one enemy\'s attacks vs others, WIS save DC 8+PB+CHA, 1/SR)'],
+    uses: [{ key: 'fearless', name: "Fearless", max: 1, recharge: 'long' }, { key: 'taunt', name: "Taunt", max: 'pb', recharge: 'long' }],
     conditionImmunities: ['frightened'],
   },
 }

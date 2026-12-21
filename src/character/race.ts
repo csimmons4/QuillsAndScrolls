@@ -1,4 +1,5 @@
 import type { Ability, Character } from './model'
+import { profBonus, totalLevel, type ClassResource } from './derive'
 import type { BackgroundDef, FeatSpell, RaceDef } from '../content/loaders'
 import { RACE_VARIANTS, type RaceVariantGroup, type RaceVariantOption } from '../data/raceVariants'
 import { DRACONIC_ANCESTRIES } from '../data/raceData'
@@ -42,6 +43,7 @@ export function applyRaceVariants(raceDef: RaceDef, subraceSlug: string | undefi
     ...raceDef, traits: [], subraces: [], grantedSpells: [], grantedSkills: [], skillChoices: undefined, bonusSkills: undefined,
     grantedTools: [], grantedWeapons: [], grantedArmor: [], resistances: [], immunities: [], conditionImmunities: [],
     advantages: [], extraSpeeds: [], naturalArmor: whole.naturalArmor, hpBonusPerLevel: undefined, expandedSpells: [],
+    uses: [], naturalWeapons: [], initiativePb: undefined,
     size: whole.size ?? raceDef.size,
   } : raceDef
   const dropped = (trait: string) => options.some(o => o.dropTraits?.some(d => trait.startsWith(d)))
@@ -77,7 +79,22 @@ export function applyRaceVariants(raceDef: RaceDef, subraceSlug: string | undefi
     advantages: add(race.advantages, o => o.advantages),
     resistances: add(race.resistances, o => o.resistances),
     expandedSpells: add(race.expandedSpells, o => o.expandedSpells),
+    uses: add(race.uses, o => o.uses),
+    naturalWeapons: add(race.naturalWeapons, o => o.naturalWeapons),
+    initiativePb: race.initiativePb || options.some(o => o.initiativePb) || undefined,
   }
+}
+
+/** The limited uses a character's race (with its subrace and variants) gives, tracked like class
+ *  resources: key `race:<use key>`, classSlug `race`, shown on the Features tab's race card */
+export function raceResources(char: Character, race: RaceDef | undefined): ClassResource[] {
+  if (!race) return []
+  const sub = race.subraces?.find(s => s.slug === char.subraceSlug)
+  const pb = profBonus(char), level = totalLevel(char)
+  return [...(race.uses ?? []), ...(sub?.uses ?? [])].filter(u => (u.minLevel ?? 1) <= level).map(u => {
+    const max = u.max === 'pb' ? pb : u.max
+    return { key: `race:${u.key}`, name: u.name, current: Math.min(max, char.classResources?.[`race:${u.key}`] ?? max), max, recharge: u.recharge, classSlug: 'race' }
+  })
 }
 
 /** featuresChosen key for Tasha's Customizing Your Origin: swaps like "asi:dex>con", "skill:perception>stealth" */

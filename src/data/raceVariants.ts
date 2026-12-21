@@ -1,4 +1,4 @@
-import type { FeatSpell } from '../content/loaders'
+import type { FeatSpell, FeatUse, NaturalWeapon } from '../content/loaders'
 import { DRAGONMARKS, type Dragonmark } from './dragonmarks'
 import { MOTM_VERSIONS } from './motmRaces'
 import { SKILLS } from '../character/model'
@@ -41,6 +41,9 @@ export interface RaceVariantOption {
   size?: string               // replaces the race's ("Small or Medium" lets the player choose)
   naturalArmor?: { base: number; addDex: boolean }
   grantedSkills?: string[]    // added to the race's (Goliath: Athletics)
+  uses?: FeatUse[]            // limited uses it adds (Chromatic Warding from 5th level)
+  naturalWeapons?: NaturalWeapon[]
+  initiativePb?: boolean
 
   // What it adds or replaces
   abilityBonuses?: Record<string, number>  // replaces the race's and subrace's fixed increases...
@@ -314,6 +317,7 @@ export const RACE_VARIANTS: Record<string, RaceVariantGroup[]> = {
         slug: 'chromatic', name: 'Chromatic Dragonborn', ...FIZBAN_DRAGONBORN,
         gains: ['+2 to one ability score and +1 to another, your choice', 'A black, blue, green, red or white dragon ancestry', `Breath Weapon in place of one attack: a 30-ft line, ${BREATH_DICE}`, 'Chromatic Warding from 5th level: immune to your ancestry’s damage type for 1 minute, once per long rest', 'Common and one language of your choice'],
         traits: ['Chromatic Dragonborn: Breath Weapon replaces one attack (30ft line, 5ft wide), 1d10 scaling, PB uses per long rest · Chromatic Warding from 5th level (1 minute immunity to your ancestry’s damage type, 1/LR)'],
+        uses: [{ key: 'chromatic-warding', name: 'Chromatic Warding', max: 1, recharge: 'long', minLevel: 5 }],
         breath: { shape: '30ft line, 5ft wide' },
         dragonFamily: 'chromatic',
       },
@@ -321,6 +325,7 @@ export const RACE_VARIANTS: Record<string, RaceVariantGroup[]> = {
         slug: 'metallic', name: 'Metallic Dragonborn', ...FIZBAN_DRAGONBORN,
         gains: ['+2 to one ability score and +1 to another, your choice', 'A brass, bronze, copper, gold or silver dragon ancestry', `Breath Weapon in place of one attack: a 15-ft cone, ${BREATH_DICE}`, 'Metallic Breath Weapon from 5th level: a second cone that incapacitates (CON save) or pushes 20 ft and knocks prone (STR save), once per long rest', 'Common and one language of your choice'],
         traits: ['Metallic Dragonborn: Breath Weapon replaces one attack (15ft cone), 1d10 scaling, PB uses per long rest · Metallic Breath Weapon from 5th level (Enervating: CON save or incapacitated; Repulsion: STR save or pushed 20ft and prone, 1/LR)'],
+        uses: [{ key: 'metallic-breath-weapon', name: 'Metallic Breath Weapon', max: 1, recharge: 'long', minLevel: 5 }],
         breath: { shape: '15ft cone' },
         dragonFamily: 'metallic',
       },
@@ -328,6 +333,7 @@ export const RACE_VARIANTS: Record<string, RaceVariantGroup[]> = {
         slug: 'gem', name: 'Gem Dragonborn', ...FIZBAN_DRAGONBORN,
         gains: ['+2 to one ability score and +1 to another, your choice', 'An amethyst, crystal, emerald, sapphire or topaz dragon ancestry', `Breath Weapon in place of one attack: a 15-ft cone, ${BREATH_DICE}`, 'Psionic Mind: speak telepathically to a creature you can see within 30 ft', 'Gem Flight from 5th level: fly at your walking speed and hover for 1 minute, once per long rest', 'Common and one language of your choice'],
         traits: ['Gem Dragonborn: Breath Weapon replaces one attack (15ft cone), 1d10 scaling, PB uses per long rest · Psionic Mind (telepathy 30ft) · Gem Flight from 5th level (fly and hover for 1 minute, 1/LR)'],
+        uses: [{ key: 'gem-flight', name: 'Gem Flight', max: 1, recharge: 'long', minLevel: 5 }],
         breath: { shape: '15ft cone' },
         dragonFamily: 'gem',
       },

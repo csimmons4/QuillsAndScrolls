@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { ORIGIN_SWAPS_KEY, RACE_SIZE_KEY, RACE_SPELL_ABILITY_KEY, applyOriginSwaps, chosenIncreasesText, chosenRaceVariants, raceSizeChoices, raceSpellAbility, raceSpellAbilityChoice, applyRaceVariants, characterRace, fizbanBreath, originExpandedSpells, originSwapEntries, originSwaps, raceVariantGroups, raceVariantPicks } from './race'
+import { ORIGIN_SWAPS_KEY, RACE_SIZE_KEY, RACE_SPELL_ABILITY_KEY, applyOriginSwaps, raceResources, chosenIncreasesText, chosenRaceVariants, raceSizeChoices, raceSpellAbility, raceSpellAbilityChoice, applyRaceVariants, characterRace, fizbanBreath, originExpandedSpells, originSwapEntries, originSwaps, raceVariantGroups, raceVariantPicks } from './race'
 import { RACE_VARIANTS } from '../data/raceVariants'
 import { MOTM_VERSIONS } from '../data/motmRaces'
 import { proficiencySources, profKey } from './proficiencies'
@@ -327,5 +327,33 @@ describe('the Monsters of the Multiverse version of a race', () => {
     expect(motm('tabaxi').extraSpeeds).toEqual([{ mode: 'climb', feet: 30 }])
     expect(motm('tabaxi', undefined, { featuresChosen: [{ key: RACE_SIZE_KEY, value: 'Small' }] }).size).toBe('Small')
     expect(raceSpellAbilityChoice(motm('githyanki'), undefined, [])).toBe(true)
+  })
+})
+
+describe('race traits with limited uses, natural weapons and initiative', () => {
+  const at = (level: number, raceSlug: string, subraceSlug?: string, picks: Record<string, string> = {}) =>
+    makeChar([{ classSlug: 'fighter', level }], {}, { raceSlug, subraceSlug, featuresChosen: Object.entries(picks).map(([key, value]) => ({ key: `race-variant-${key}`, value })) })
+  const uses = (c: Character) => raceResources(c, raceOf(c)).map(r => [r.key, r.max, r.recharge])
+  it('are tracked like class resources, with the uses and rests their books give', () => {
+    expect(uses(at(1, 'half-orc'))).toEqual([['race:relentless-endurance', 1, 'long']])
+    expect(uses(at(1, 'goliath'))).toEqual([['race:stones-endurance', 1, 'short']])
+    // The newer goliath: PB times per long rest (PB 3 at 5th level)
+    expect(uses(at(5, 'goliath', undefined, { version: 'motm' }))).toEqual([['race:stones-endurance', 3, 'long']])
+    expect(uses(at(1, 'harengon'))).toEqual([['race:rabbit-hop', 2, 'long']])
+    // An aasimar's transformation comes at 3rd level
+    expect(uses(at(2, 'aasimar', 'protector'))).toEqual([['race:healing-hands', 1, 'long']])
+    expect(uses(at(3, 'aasimar', 'protector')).map(u => u[0])).toEqual(['race:healing-hands', 'race:radiant-soul'])
+    // Fizban's dragonborn: the 5th-level trait
+    expect(uses(at(4, 'dragonborn', undefined, { dragonborn: 'chromatic' }))).toEqual([])
+    expect(uses(at(5, 'dragonborn', undefined, { dragonborn: 'chromatic' }))).toEqual([['race:chromatic-warding', 1, 'long']])
+    expect(raceResources(at(1, 'half-orc'), raceOf(at(1, 'half-orc')))[0]).toMatchObject({ classSlug: 'race', current: 1 })
+  })
+  it('natural weapons and Hare-Trigger', () => {
+    expect(raceOf(at(1, 'tabaxi')).naturalWeapons).toEqual([{ name: "Cat's Claws", damage: '1d4', damageType: 'slashing' }])
+    expect(raceOf(at(1, 'tabaxi', undefined, { version: 'motm' })).naturalWeapons).toEqual([{ name: "Cat's Claws", damage: '1d6', damageType: 'slashing' }])
+    expect(raceOf(at(1, 'dhampir')).naturalWeapons![0]).toMatchObject({ damage: '1d4', ability: 'con' })
+    expect(raceOf(at(1, 'harengon')).initiativePb).toBe(true)
+    expect(raceOf(at(1, 'harengon', undefined, { version: 'motm' })).initiativePb).toBe(true)
+    expect(raceOf(at(1, 'elf', 'high-elf')).initiativePb).toBeFalsy()
   })
 })

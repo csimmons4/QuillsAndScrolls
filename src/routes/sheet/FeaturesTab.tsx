@@ -483,7 +483,7 @@ export function FeaturesTab() {
         const spellAbilityChoice = raceSpellAbilityChoice(race, char.subraceSlug, chosenRaceVariants(char.raceSlug, char.subraceSlug, picks))
         const spellAbilityPick = raceSpellAbility('any', char)
         return (
-          <div className="card order-2">
+          <div id="race-card" className="card order-2 scroll-mt-16">
             <div className="flex flex-wrap items-center gap-2 mb-3">
               <h2 className="section-header mb-0">{race.name} Traits</h2>
               {featSubraceOpts && <span className="text-sm text-parchment-500 font-medium">— {featSubraceOpts.name}</span>}
@@ -520,6 +520,8 @@ export function FeaturesTab() {
                 <span key={v.slug} title="Chosen when you made the character" className="text-xs border border-parchment-300 text-parchment-700 rounded px-2 py-0.5">{v.label}</span>
               ))}
             </div>
+            {/* Its limited uses (Relentless Endurance, Stone's Endurance), tracked like class resources */}
+            {featureTrackers('race-card', race.name)}
             {/* Ability bonuses */}
             {(race.abilityBonuses && Object.keys(race.abilityBonuses).length > 0 || race.chooseAbilityBonuses) && (
               <div className="flex flex-wrap gap-1 mb-3">

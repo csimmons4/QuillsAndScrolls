@@ -1222,6 +1222,34 @@ describe('Backgrounds, feats and optional rules', () => {
     await saved(server, char.id, c => !c.freeSpellUses?.['race:firbolg::detect-magic'])
   }, SLOW.timeout)
 
+  it("a goliath spends Stone's Endurance and a short rest brings it back; a tabaxi's claws and a harengon's initiative", async () => {
+    const goliath = makeChar([{ classSlug: 'fighter', level: 3 }], { str: 16, con: 14 }, { name: 'Test Goliath', raceSlug: 'goliath', hp: { current: 30, temp: 0 } })
+    const server = fakeServer([goliath])
+    const user = userEvent.setup()
+    renderApp(`/c/${goliath.id}`)
+    await user.click(await screen.findByRole('button', { name: /Stone's Endurance 1 of 1: available/ }, find))
+    await saved(server, goliath.id, c => c.classResources['race:stones-endurance'] === 0)
+    await user.click(screen.getByRole('button', { name: 'Short Rest' }))
+    await user.click(screen.getByRole('button', { name: 'Finish Rest' }))
+    await saved(server, goliath.id, c => c.classResources['race:stones-endurance'] === 1)
+    cleanup()
+
+    // Volo's tabaxi: claws are 1d4 + STR slashing unarmed strikes
+    const tabaxi = makeChar([{ classSlug: 'fighter', level: 1 }], { str: 14 }, { name: 'Test Tabaxi', raceSlug: 'tabaxi', hp: { current: 12, temp: 0 } })
+    fakeServer([tabaxi])
+    renderApp(`/c/${tabaxi.id}`)
+    const claws = (await screen.findAllByText("Cat's Claws", undefined, find)).map(e => e.closest('tr')).find(Boolean)!
+    expect(claws.textContent).toMatch(/\+4/)
+    expect(claws.textContent).toMatch(/1d4 \+2 slashing/)
+    cleanup()
+
+    // Hare-Trigger: DEX +2 and PB +2
+    const harengon = makeChar([{ classSlug: 'fighter', level: 1 }], { dex: 14 }, { name: 'Test Harengon', raceSlug: 'harengon', hp: { current: 12, temp: 0 } })
+    fakeServer([harengon])
+    renderApp(`/c/${harengon.id}`)
+    expect((await screen.findByText(/\+2 Hare-Trigger/, undefined, find)).closest('div')!.parentElement!.textContent).toMatch(/\+4/)
+  }, SLOW.timeout)
+
   it("a Skill Expert's expertise pick isn't listed as a second feat", async () => {
     const char = makeChar([{ classSlug: 'rogue', level: 4 }], { dex: 16 }, {
       name: 'Test Expert', hp: { current: 30, temp: 0 }, skillProficiencies: ['perception'],

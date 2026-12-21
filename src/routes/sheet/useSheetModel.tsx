@@ -9,7 +9,7 @@ import { touchUpdated } from '../../character/create'
 import { CLASS_OPTIONS, LAND_CIRCLE_SPELLS, OPTIONAL_CLASS_FEATURES, isMulticlassSpellcaster, multiclassSpellSlotsMax, optionalFeaturesTaken } from '../../data/classData'
 import { featChoicesOf, featPicksOf, featResources, featSpellAbility, featWithChoice, sumFeatBonuses } from '../../character/featBonuses'
 import { featSlugsOf, itemBonusesOf, effectiveCharOf, skillCharOf } from '../../character/vitals'
-import { characterRace, chosenRaceVariants, fizbanBreath, raceSpellAbility, raceVariantPicks } from '../../character/race'
+import { characterRace, chosenRaceVariants, fizbanBreath, raceResources, raceSpellAbility, raceVariantPicks } from '../../character/race'
 import type { Coin } from '../../character/currency'
 import { useRecentCharacter } from '../../storage/recentCharacter'
 import { useConfirm } from '../../components/ConfirmDialog'
@@ -526,7 +526,8 @@ export function useSheetModel() {
     + (spellsOnYou.has('shield-of-faith') ? ' + Shield of Faith' : '')
     + (spellsOnYou.has('haste') ? ' + Haste' : '')
     + (spellsOnYou.has('barkskin') && acBeforeBarkskin < 16 ? ' (Barkskin: 16)' : '')
-  const initiative = initiativeBonus(effectiveChar) + featBonuses.initiativeBonus + itemBonuses.abilityCheckBonus
+  // Hare-Trigger (harengon): the proficiency bonus is added to initiative
+  const initiative = initiativeBonus(effectiveChar) + featBonuses.initiativeBonus + itemBonuses.abilityCheckBonus + (raceDef?.initiativePb ? pb : 0)
   const passive = passivePerception(effectiveCharSkills) + featBonuses.passivePerceptionBonus + itemBonuses.abilityCheckBonus
   const passiveInvestigation = 10 + skillMod(effectiveCharSkills, 'investigation') + featBonuses.passiveInvestigationBonus + itemBonuses.abilityCheckBonus
   const passiveInsight = 10 + skillMod(effectiveCharSkills, 'insight') + itemBonuses.abilityCheckBonus
@@ -595,7 +596,7 @@ export function useSheetModel() {
     patch({ saveProficiencies: [...saveBase] })
   }
   // Feats' limited uses (Lucky, Squire of Solamnia, …) sit with the class resources, so rests reset them
-  const classResources = [...deriveClassResources(char), ...featResources(char, featSlugs, content.feats)]
+  const classResources = [...deriveClassResources(char), ...featResources(char, featSlugs, content.feats), ...raceResources(char, raceDef)]
 
   /** A resource's uses: gems for small counts, a gauge for big pools (Ki, Lay on Hands). The same
    *  tracker shows on the Resources card and on the class feature it belongs to. */
@@ -743,6 +744,8 @@ export function useSheetModel() {
     const f = content.feats.find(x => x.slug === slug)
     for (const u of (f ? featWithChoice(f, featChoicesOf(char)).uses : undefined) ?? []) resourceAnchor.set(`feat:${u.key}`, `feat-card-${slug}`)
   }
+  // A race's uses (Relentless Endurance, Stone's Endurance) sit on the Features tab's race card
+  for (const r of classResources) if (r.classSlug === 'race') resourceAnchor.set(r.key, 'race-card')
   const resourcesAt = (anchor: string) => classResources.filter(r => resourceAnchor.get(r.key) === anchor)
   const jumpToFeature = (anchor: string) => {
     setTab('features')
@@ -906,6 +909,19 @@ export function useSheetModel() {
       damage: (unarmedDie === '1' ? `${Math.max(0, 1 + atkMod + rageUnarmed)}` : `${unarmedDie}${atkMod + rageUnarmed !== 0 ? ` ${formatMod(atkMod + rageUnarmed)}` : ''}`) + ' bludgeoning',
       notes: [monkLevel ? `Monk ${unarmedDie.slice(1)}` : tavernBrawler ? 'Tavern Brawler' : '', rageUnarmed ? `Rage +${rageUnarmed}` : ''].filter(Boolean).join(' · '),
     })
+    // A race's natural weapons (claws, horns, a bite): unarmed strikes with their own damage. A monk's
+    // Martial Arts die is used when it's bigger; a dhampir's bite adds CON instead of STR.
+    const dieSize = (d: string) => Number(d.match(/d(\d+)/)?.[1] ?? 1)
+    for (const nw of raceDef?.naturalWeapons ?? []) {
+      const mod = nw.ability ? abilityModFor(effectiveChar, nw.ability) : atkMod
+      const monkDie = monkLevel > 0 && dieSize(unarmedDie) > dieSize(nw.damage)
+      const rage = raging && barbarianLevel > 0 && !nw.ability && strMod >= atkMod ? rageDamage : 0
+      rows.push({
+        key: `natural-${nw.name}`, name: nw.name, toHit: formatMod(mod + pb) + rollDice,
+        damage: `${monkDie ? unarmedDie : nw.damage}${mod + rage !== 0 ? ` ${formatMod(mod + rage)}` : ''} ${nw.damageType}`,
+        notes: [`${raceDef?.name ?? 'Race'}: natural weapon`, monkDie ? `Monk ${unarmedDie.slice(1)}` : '', rage ? `Rage +${rage}` : ''].filter(Boolean).join(' · '),
+      })
+    }
     if (featSlugs.includes('dragon-hide')) {
       rows.push({ key: 'dragon-hide', name: 'Claws (Dragon Hide)', toHit: formatMod(strMod + pb) + rollDice, damage: `1d4 ${formatMod(strMod)} slashing`, notes: 'Natural weapon' })
     }

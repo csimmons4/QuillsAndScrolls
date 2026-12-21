@@ -110,6 +110,7 @@ export default function Sheet() {
     patch,
     level,
     pb,
+    raceDef,
     featSlugs,
     featBonuses,
     itemBonuses,
@@ -355,7 +356,7 @@ export default function Sheet() {
         <div className="flex-1 grid grid-cols-4 sm:grid-cols-5 gap-1.5 sm:gap-2">
           {[
             { label: 'AC', value: ac, note: acSource + (stealthDisadv ? ' ⚠ Stealth disadv.' : '') },
-            { label: 'Initiative', value: formatMod(initiative), note: featBonuses.initiativeBonus ? `+${featBonuses.initiativeBonus} Alert` : undefined },
+            { label: 'Initiative', value: formatMod(initiative), note: [featBonuses.initiativeBonus ? `+${featBonuses.initiativeBonus} Alert` : '', raceDef?.initiativePb ? `+${pb} Hare-Trigger` : ''].filter(Boolean).join(' · ') || undefined },
             { label: 'Speed', value: `${speed}ft`, note: [
               wildShapeForm ? `${wildShapeForm.name}${wildShapeForm.notes ? `, ${wildShapeForm.notes.replace(/^Also /, '')}` : ''}` : '',
               potionFx.speedMultiplier > 1 ? `×${potionFx.speedMultiplier} ${spellsOnYou.has('haste') ? 'Haste' : 'potion'}`

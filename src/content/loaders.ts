@@ -135,8 +135,14 @@ const FeatUseSchema = z.object({
   name: z.string(),
   max: z.union([z.number(), z.literal('pb')]),  // 'pb' = your proficiency bonus
   recharge: z.enum(['short', 'long']),
+  minLevel: z.number().optional(),   // gained at this character level (a race's, at 3rd or 5th)
 })
 export type FeatUse = z.infer<typeof FeatUseSchema>
+
+/** A race's natural weapon (a tabaxi's claws, a minotaur's horns): an unarmed strike with its own
+ *  damage, made with STR unless it says otherwise (a dhampir's bite uses CON) */
+const NaturalWeaponSchema = z.object({ name: z.string(), damage: z.string(), damageType: z.string(), ability: z.enum(ABILITY_VALUES).optional() })
+export type NaturalWeapon = z.infer<typeof NaturalWeaponSchema>
 
 /** One option of a feat that makes you choose (Scion of the Outer Planes' plane, Strixhaven Initiate's college) */
 const FeatOptionSchema = z.object({
@@ -396,6 +402,7 @@ const SubraceSchema = z.object({
   grantedTools: z.array(z.string()).optional(),
   extraLanguages: z.number().optional(),   // languages of the player's choice
   expandedSpells: z.array(z.string()).optional(),  // a dragonmark's Spells of the Mark (slugs)
+  uses: z.array(FeatUseSchema).optional(),           // limited uses (an aasimar's Radiant Soul)
 })
 
 export const RaceSchema = z.object({
@@ -412,6 +419,9 @@ export const RaceSchema = z.object({
   category: z.enum(['Common', 'Uncommon', 'Exotic']).optional(),
   abilityBonuses: z.record(z.string(), z.number()).optional(),
   subraces: z.array(SubraceSchema).optional(),
+  uses: z.array(FeatUseSchema).optional(),                 // limited uses, tracked like class resources (Relentless Endurance)
+  naturalWeapons: z.array(NaturalWeaponSchema).optional(), // attack rows of their own
+  initiativePb: z.boolean().optional(),                    // adds the proficiency bonus to initiative (Hare-Trigger)
   chooseAbilityBonuses: z.number().optional(),
   bonusSkills: z.number().optional(),
   grantsFeat: z.boolean().optional(),
