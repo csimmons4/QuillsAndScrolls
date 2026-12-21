@@ -257,7 +257,7 @@ Needs Node.js 22.12 or newer (the launchers use Node 24).
 npm start            # what the launchers run: build if needed, then serve the app + API on 5173
 npm run dev          # development: Vite with live reload (5173) + the API (5174)
 npm test             # game-math tests + flow tests that click through the app
-npm run test:sweep   # slow, broad checks over every class, page and button (~6 minutes)
+npm run test:sweep   # slow, broad checks over every class, page and button (~9 minutes)
 npx tsc --noEmit     # type-check
 npm run build        # production build
 npm run audit:content   # compare the curated data with the scraped data
