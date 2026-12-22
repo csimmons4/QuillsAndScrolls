@@ -115,7 +115,13 @@ export function detectBodySlot(name: string, description?: string): BodySlotKey 
  *  Avenger's +3, a vestige's by its state), whichever is highest */
 export function magicBonus(item: { name: string; infusion?: string; attuned: boolean; itemSlug?: string; state?: string }, artificerLevel: number, items: ItemDef[] = [], ctx: WeaponContext = {}): number {
   const m = item.name.match(/\+(\d)\b/)
-  return Math.max(m ? parseInt(m[1]) : 0, infusionBonus(item, artificerLevel), weaponMagicOf(item, items, ctx).bonus)
+  return Math.max(m ? parseInt(m[1]) : 0, infusionBonus(item, artificerLevel), weaponMagicOf(item, items, ctx).bonus, armorMagicOf(item, items))
+}
+
+/** Magic armor's or a shield's own bonus to AC (Elven Chain +1), while attuned when it needs it */
+function armorMagicOf(item: { itemSlug?: string; attuned: boolean }, items: ItemDef[]): number {
+  const def = item.itemSlug ? items.find(i => i.slug === item.itemSlug) : undefined
+  return def?.armorBonus && (!def.attunement || item.attuned) ? def.armorBonus : 0
 }
 
 /** What a weapon's magic can depend on besides the weapon: its wielder's hit points (Bloodrage
@@ -127,7 +133,7 @@ export interface WeaponContext { hp?: number; maxHp?: number }
  *  attuned when it needs attunement (Hazirawn keeps a weaker form without) */
 export function weaponMagicOf(item: { itemSlug?: string; attuned?: boolean; state?: string; properties?: string[] }, items: ItemDef[], ctx: WeaponContext = {}): { bonus: number; extra: ExtraDamage[]; damageType?: string; note?: string } {
   const def = item.itemSlug ? items.find(i => i.slug === item.itemSlug) : undefined
-  if (!def || def.type !== 'Weapon') return { bonus: 0, extra: [] }
+  if (!def || (def.type !== 'Weapon' && !def.weaponStats)) return { bonus: 0, extra: [] }
   if (def.attunement && !item.attuned) return { bonus: def.unattuned?.weaponBonus ?? 0, extra: def.unattuned?.extraDamage ?? [] }
   const state = def.states && (def.states.options.find(o => o.key === item.state) ?? def.states.options[0])
   const hpKnown = ctx.hp !== undefined && !!ctx.maxHp
@@ -317,7 +323,7 @@ export function computeFullAC(
   let stealthDisadv = armorStat?.stealthDisadvantage ?? false
 
   if (armorStat) {
-    const mb = armorItem ? magicBonus(armorItem, artificerLevel) : 0
+    const mb = armorItem ? magicBonus(armorItem, artificerLevel, items) : 0
     if (armorStat.type === 'light')       { baseAC = armorStat.acBase + dex + mb;             source = armorName }
     else if (armorStat.type === 'medium') { baseAC = armorStat.acBase + Math.min(dex, mediumDexCap) + mb; source = armorName }
     else                                  { baseAC = armorStat.acBase + mb;                    source = armorName }
@@ -365,12 +371,18 @@ export function computeFullAC(
 
     if (mageArmor) candidates.push({ ac: 13 + dex, label: 'Mage Armor' })
 
+    // A worn item that sets the base AC without armor (Robe of the Archmagi: 15 + DEX)
+    for (const item of equipped) {
+      const def = items.find(i => i.slug === item.itemSlug)
+      if (def?.unarmoredAc && itemIsActive(item, def)) candidates.push({ ac: def.unarmoredAc + dex, label: item.name })
+    }
+
     const best = candidates.reduce((a, b) => a.ac >= b.ac ? a : b)
     baseAC = best.ac
     source = best.label
   }
 
-  if (hasShield) { baseAC += shieldAcBase + (shieldItem ? magicBonus(shieldItem, artificerLevel) : 0); source += ' + Shield' }
+  if (hasShield) { baseAC += shieldAcBase + (shieldItem ? magicBonus(shieldItem, artificerLevel, items) : 0); source += ' + Shield' }
   // Dual Wielder: +1 AC while wielding a separate melee weapon in each hand
   if (hasFeat(char, 'dual-wielder')) {
     const { main, off, ws } = weaponsInHands(char, items)

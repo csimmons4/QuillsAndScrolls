@@ -6,7 +6,7 @@ import { ApiError, SaveConflict, importSnapshot, listCharactersFromDisk, saveCha
 import { forgetUnsaved, keepUnsaved, readUnsaved, savedUpTo } from '../../storage/unsaved'
 import { migrate } from '../../storage/localStore'
 import { useContent } from '../../content/ContentProvider'
-import { profBonus, skillMod, hpMax, totalLevel, passivePerception, spellAttackBonus, spellSaveDC, abilityModFor, formatMod, deriveClassResources, featureKey, resourceMatchesFeature, hasBardJackOfAllTrades, monkSpeedBonus, sneakAttackDice, paladinAuraBonus, initiativeBonus, spellcastingAbilityFor, type ClassResource } from '../../character/derive'
+import { attunementSlots, profBonus, skillMod, hpMax, totalLevel, passivePerception, spellAttackBonus, spellSaveDC, abilityModFor, formatMod, deriveClassResources, featureKey, resourceMatchesFeature, hasBardJackOfAllTrades, monkSpeedBonus, sneakAttackDice, paladinAuraBonus, initiativeBonus, spellcastingAbilityFor, type ClassResource } from '../../character/derive'
 import { touchUpdated } from '../../character/create'
 import { CLASS_OPTIONS, LAND_CIRCLE_SPELLS, OPTIONAL_CLASS_FEATURES, isMulticlassSpellcaster, multiclassSpellSlotsMax, optionalFeaturesTaken } from '../../data/classData'
 import { featChoicesOf, featPicksOf, featResources, featSpellAbility, featWithChoice, sumFeatBonuses } from '../../character/featBonuses'
@@ -630,6 +630,7 @@ export function useSheetModel() {
   const paladinAura = paladinAuraBonus(char)
 
   const attuned = char.equipment.filter(e => e.attuned).length
+  const attuneMax = attunementSlots(char)
   const skillInfo = deriveSkillSources(char, content, raceDef, CLASS_OPTIONS, featSlugs)
 
   // Skill changes made by hand on the sheet, compared with creation/level-up (skillBaseline)
@@ -1183,6 +1184,7 @@ export function useSheetModel() {
     applyHealing,
     attackRows,
     withSpellDamageMod,
+    attuneMax,
     id,
     content,
     char,

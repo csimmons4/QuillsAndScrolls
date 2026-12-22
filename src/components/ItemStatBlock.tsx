@@ -117,15 +117,16 @@ interface MagicItemBlockProps {
   def: ItemDef
   attuned?: boolean
   attunedCount?: number
+  attuneMax?: number
 }
 
-export function MagicItemStatBlock({ def, attuned, attunedCount = 0 }: MagicItemBlockProps) {
+export function MagicItemStatBlock({ def, attuned, attunedCount = 0, attuneMax = 3 }: MagicItemBlockProps) {
   const rarityKey = def.rarity?.toLowerCase() ?? ''
   const rarityStyle = RARITY_STYLE[rarityKey] ?? RARITY_STYLE.common
   const badges: { label: string; cls: string }[] = []
 
   if (def.rarity) badges.push({ label: def.rarity.charAt(0).toUpperCase() + def.rarity.slice(1), cls: `${rarityStyle.bg} ${rarityStyle.text} ${rarityStyle.border}` })
-  if (def.attunement) badges.push({ label: attuned ? '✦ Attuned' : (attunedCount >= 3 ? '✦ Attune (full)' : '✦ Requires Attunement'), cls: attuned ? 'bg-indigo-100 text-indigo-700 border-indigo-300' : 'bg-parchment-100 text-parchment-500 border-parchment-300' })
+  if (def.attunement) badges.push({ label: attuned ? '✦ Attuned' : (attunedCount >= attuneMax ? '✦ Attune (full)' : '✦ Requires Attunement'), cls: attuned ? 'bg-indigo-100 text-indigo-700 border-indigo-300' : 'bg-parchment-100 text-parchment-500 border-parchment-300' })
   if (def.acBonus)           badges.push({ label: `+${def.acBonus} AC`,          cls: 'bg-blue-50 text-blue-700 border-blue-200' })
   if (def.savingThrowBonus)  badges.push({ label: `+${def.savingThrowBonus} saves`, cls: 'bg-teal-50 text-teal-700 border-teal-200' })
   if (def.spellDCBonus)      badges.push({ label: `+${def.spellDCBonus} Spell DC`, cls: 'bg-violet-50 text-violet-700 border-violet-200' })

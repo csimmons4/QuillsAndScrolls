@@ -269,11 +269,15 @@ export const ITEM_OVERLAY: Record<string, Partial<ItemDef>> = {
   'moon-sickle-3':           { name: 'Moon Sickle +3',           type: 'Weapon', typeDetail: 'sickle', rarity: 'Very Rare', attunement: true, weaponStats: { damage: '1d4', damageType: 'slashing', label: 'Moon Sickle +3', light: true }, spellDCBonus: 3, spellAttackBonus: 3, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
 
   // Staves with AC / spell bonuses
-  'staff-of-power':          { weaponStats: { damage: '1d6', damageType: 'bludgeoning', label: 'Staff of Power',   versatile: '1d8' }, acBonus: 2, spellDCBonus: 2, spellAttackBonus: 2 },
-  'staff-of-the-magi':       { weaponStats: { damage: '1d6', damageType: 'bludgeoning', label: 'Staff of the Magi', versatile: '1d8' }, spellDCBonus: 2, spellAttackBonus: 2 },
+  // Staff of Power: +2 to AC, saving throws and spell attack rolls (not the DC); its +2 to attack and
+  // damage is read from its page. Staff of the Magi and of the Woodlands: +2 to spell attack rolls.
+  'staff-of-power':          { weaponStats: { damage: '1d6', damageType: 'bludgeoning', label: 'Staff of Power',   versatile: '1d8' }, acBonus: 2, savingThrowBonus: 2, spellAttackBonus: 2 },
+  'staff-of-the-magi':       { weaponStats: { damage: '1d6', damageType: 'bludgeoning', label: 'Staff of the Magi', versatile: '1d8' }, spellAttackBonus: 2 },
+  'staff-of-the-woodlands':  { spellAttackBonus: 2 },
 
-  // Robe of the Archmagi: unarmored AC 15+DEX and massive spell bonuses
-  'robe-of-the-archmagi':    { armorStats: { acBase: 15, type: 'light', label: 'Robe of the Archmagi (AC 15+DEX)' }, spellDCBonus: 5, spellAttackBonus: 5 },
+  // Robe of the Archmagi: base AC 15 + DEX while wearing no armor (it isn't armor), +2 to spell save
+  // DC and spell attacks
+  'robe-of-the-archmagi':    { unarmoredAc: 15, spellDCBonus: 2, spellAttackBonus: 2 },
 
   // ── Ability score overrides ───────────────────────────────────────────────
   'amulet-of-health':        { abilityScoreOverride: { con: 19 } },
@@ -298,10 +302,10 @@ export const ITEM_OVERLAY: Record<string, Partial<ItemDef>> = {
   'shield-3':                { name: 'Shield +3', type: 'Armor', typeDetail: 'shield', rarity: 'Very Rare', attunement: false, armorStats: { acBase: 2, type: 'shield', label: 'Shield +3' }, source: { site: 'dnd5e.wikidot.com', license: 'CC BY-SA 3.0', url: '' } },
 
   'breastplate-of-balance':     { armorStats: { acBase: 14, type: 'medium',                             label: 'Breastplate of Balance (AC 14+DEX max 2)', weight: 20 } },
-  'dragon-scale-mail':          { armorStats: { acBase: 14, type: 'medium', stealthDisadvantage: true,  label: 'Dragon Scale Mail (AC 14+DEX max 2)',       weight: 45 } },
-  'dwarven-plate':              { armorStats: { acBase: 20, type: 'heavy',  stealthDisadvantage: true,  minStrength: 15, label: 'Dwarven Plate (AC 20, STR 15)',              weight: 65 } },
-  'demon-armor':                { armorStats: { acBase: 19, type: 'heavy',  stealthDisadvantage: true,  minStrength: 15, label: 'Demon Armor (AC 19, STR 15)',               weight: 65 } },
-  'glamoured-studded-leather':  { armorStats: { acBase: 13, type: 'light',                              label: 'Glamoured Studded Leather (AC 13+DEX)',      weight: 13 } },
+  'dragon-scale-mail':          { armorStats: { acBase: 14, type: 'medium', stealthDisadvantage: true,  label: 'Dragon Scale Mail (AC 15+DEX max 2)',       weight: 45 } },
+  'dwarven-plate':              { armorStats: { acBase: 18, type: 'heavy',  stealthDisadvantage: true,  minStrength: 15, label: 'Dwarven Plate (AC 20, STR 15)',              weight: 65 } },
+  'demon-armor':                { armorStats: { acBase: 18, type: 'heavy',  stealthDisadvantage: true,  minStrength: 15, label: 'Demon Armor (AC 19, STR 15)',               weight: 65 } },
+  'glamoured-studded-leather':  { armorStats: { acBase: 12, type: 'light',                              label: 'Glamoured Studded Leather (AC 13+DEX)',      weight: 13 } },
   'stonebreakers-breastplate':  { armorStats: { acBase: 14, type: 'medium',                             label: "Stonebreaker's Breastplate (AC 14+DEX max 2)", weight: 20 } },
 
   // ══════════════════════════════════════════════════════════════════════════

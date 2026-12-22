@@ -231,6 +231,31 @@ describe('Sheet', () => {
     expect(acNow()).toMatch(/^AC\s*13/)
   }, SLOW.timeout)
 
+  it('an artificer 10 attunes to a fourth item; anyone else stops at three', async () => {
+    const gear = [
+      equipped('ring-of-protection', 'Ring of Protection', { attuned: true }),
+      equipped('cloak-of-protection', 'Cloak of Protection', { slot: 'cloak', attuned: true }),
+      equipped('amulet-of-health', 'Amulet of Health', { slot: 'amulet', attuned: true }),
+      equipped('bracers-of-defense', 'Bracers of Defense', { slot: 'bracers' }),
+    ]
+    const artificer = makeChar([{ classSlug: 'artificer', level: 10 }], { int: 16 }, { name: 'Test Artificer', hp: { current: 40, temp: 0 }, equipment: gear })
+    const server = fakeServer([artificer])
+    const user = userEvent.setup()
+    renderApp(`/c/${artificer.id}`)
+    await user.click(await screen.findByRole('button', { name: 'Inventory' }, find))
+    await openItem(user, 'Bracers of Defense')
+    await user.click((await screen.findAllByRole('button', { name: /Attune$/ }))[0])
+    const after = await saved(server, artificer.id, c => c.equipment[3].attuned)
+    expect(after.equipment.filter(e => e.attuned)).toHaveLength(4)
+    cleanup()
+    const wizard5 = makeChar([{ classSlug: 'wizard', level: 10 }], { int: 16 }, { name: 'Test Wizard', hp: { current: 40, temp: 0 }, equipment: gear })
+    fakeServer([wizard5])
+    renderApp(`/c/${wizard5.id}`)
+    await user.click(await screen.findByRole('button', { name: 'Inventory' }, find))
+    await openItem(user, 'Bracers of Defense')
+    expect(((await screen.findAllByRole('button', { name: /Attune$/ }))[0] as HTMLButtonElement).disabled).toBe(true)
+  }, SLOW.timeout)
+
   it('History puts an earlier version back, keeping the one it replaces', async () => {
     const char = makeChar([{ classSlug: 'fighter', level: 2 }], { con: 14 }, { name: 'Test Fighter', hp: { current: 20, temp: 0 } })
     const server = fakeServer([{ ...char, classes: [{ ...char.classes[0], level: 1 }], hp: { current: 12, temp: 0 } }])

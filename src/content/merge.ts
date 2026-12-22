@@ -141,13 +141,20 @@ export function mergeItems(
     plain.set(it.slug, it)
     plain.set(it.name.toLowerCase(), it)
   }
-  const withBaseStats = officialWithOverlay.map(withWeaponBonus).map(it => {
-    if (it.weaponStats || it.armorStats || !it.typeDetail || !bySlug.has(it.slug)) return it
+  const withBaseStats = officialWithOverlay.map(it => {
+    if (it.weaponStats || it.armorStats || !bySlug.has(it.slug)) return it
+    // A staff that can be "wielded as a magic quarterstaff" (Staff of the Woodlands, of Thunder and
+    // Lightning) fights as one, and counts as one for proficiency
+    if (it.type === 'Staff' && (it.typeDetail === 'quarterstaff' || /magic quarterstaff/i.test(it.description ?? ''))) {
+      const q = plain.get('quarterstaff')
+      return q?.weaponStats ? { ...it, typeDetail: 'quarterstaff', weaponStats: { ...q.weaponStats, label: it.name } } : it
+    }
+    if (!it.typeDetail) return it
     const kind = plain.get(it.typeDetail) ?? plain.get(it.typeDetail.replace(/[^a-z0-9]+/g, '-'))
     if (it.type === 'Weapon' && kind?.weaponStats) return { ...it, weaponStats: { ...kind.weaponStats, label: it.name } }
     if (it.type === 'Armor' && kind?.armorStats) return { ...it, armorStats: { ...kind.armorStats, label: it.name } }
     return it
-  })
+  }).map(withWeaponBonus).map(withArmorBonus)
 
   // A magic weapon with stats of its own (Oathbow, Javelin of Lightning) has its kind's range, reach,
   // thrown and loading: from the kind its page names, else from the plain weapons with the same stats
@@ -186,10 +193,23 @@ const RANGE_PROPS = ['range', 'thrown', 'reach', 'loading', 'ammunition'] as con
 /** A magic weapon's bonus to attack and damage rolls, from its page: the first sentence giving one
  *  that isn't conditional ("while you have half your hit points or fewer" is left to the player) */
 function withWeaponBonus(it: ItemDef): ItemDef {
-  if (it.type !== 'Weapon' || it.weaponBonus !== undefined || it.states) return it
-  for (const sentence of it.description.split(/(?<=\.)\s+|\n/)) {
+  // Weapons, and staffs and rods that fight as one (Staff of Power, Rod of Lordly Might)
+  if ((it.type !== 'Weapon' && !it.weaponStats) || it.weaponBonus !== undefined || it.states) return it
+  for (const sentence of (it.description ?? '').split(/(?<=\.)\s+|\n/)) {
     const m = sentence.match(/\+(\d) bonus (?:to|on) attack (?:rolls )?and damage rolls/i)
     if (m && !/\b(while|inside|if you|when you)\b/i.test(sentence)) return { ...it, weaponBonus: Number(m[1]) }
+  }
+  return it
+}
+
+/** Magic armor's or a shield's own bonus to AC, from the first sentence that gives one without a
+ *  condition ("While wearing this armor, you gain a +1 bonus to AC"; not Arrow-Catching Shield's
+ *  "against ranged attacks") */
+function withArmorBonus(it: ItemDef): ItemDef {
+  if (it.type !== 'Armor' || !it.armorStats || it.armorBonus !== undefined) return it
+  for (const sentence of (it.description ?? '').split(/(?<=\.)\s+|\n/)) {
+    const m = sentence.match(/\+(\d) bonus to (?:AC|Armor Class)\b(?! against)/i)
+    if (m) return { ...it, armorBonus: Number(m[1]) }
   }
   return it
 }

@@ -110,6 +110,13 @@ export function initiativeFeatures(char: Character): Array<{ name: string; bonus
   return out
 }
 
+/** How many magic items the character can be attuned to: 3, or an artificer's 4 at 10th level
+ *  (Magic Item Adept), 5 at 14th (Magic Item Savant) and 6 at 18th (Magic Item Master) */
+export function attunementSlots(char: Character): number {
+  const art = char.classes.find(c => c.classSlug === 'artificer')?.level ?? 0
+  return art >= 18 ? 6 : art >= 14 ? 5 : art >= 10 ? 4 : 3
+}
+
 export function monkSpeedBonus(char: Character): number {
   const entry = char.classes.find(c => c.classSlug === 'monk')
   if (!entry) return 0

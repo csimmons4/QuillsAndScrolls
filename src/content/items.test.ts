@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { content, equipped } from '../test/fixtures'
+import { content, equipped, makeChar } from '../test/fixtures'
+import { sumItemBonuses } from '../character/itemBonuses'
+import { attunementSlots } from '../character/derive'
+import type { Character } from '../character/model'
 import { mergeItems } from './merge'
-import { baseArmorChoices, baseWeaponChoices, magicBonus, resolveArmor, resolveWeapon, weaponExtraDamage, weaponMagicOf } from '../routes/sheet/helpers'
+import { baseArmorChoices, baseWeaponChoices, computeFullAC, magicBonus, resolveArmor, resolveWeapon, weaponExtraDamage, weaponMagicOf } from '../routes/sheet/helpers'
 
 const data = content()
 const item = (slug: string) => data.items.find(i => i.slug === slug)!
@@ -61,7 +64,7 @@ describe('magic items as the books have them', () => {
     expect(item('hammer-of-thunderbolts').weaponStats).toMatchObject({ damage: '2d6', damageType: 'bludgeoning', twoHanded: true })
     expect(item('sword-of-zariel').weaponStats).toMatchObject({ damage: '1d8', versatile: '1d10' })
     expect(item('armor-of-invulnerability').armorStats).toMatchObject({ acBase: 18, type: 'heavy', stealthDisadvantage: true })
-    expect(item('dwarven-plate').armorStats).toMatchObject({ acBase: 20, stealthDisadvantage: true })
+    expect(item('dwarven-plate')).toMatchObject({ armorStats: { acBase: 18, stealthDisadvantage: true }, armorBonus: 2 })
     expect(item('sentinel-shield').armorStats).toMatchObject({ acBase: 2, type: 'shield' })
     // "Any sword" can't be told apart, so it keeps whatever the overlay gives
     expect(item('mithral-armor').armorStats).toBeUndefined()
@@ -212,6 +215,50 @@ describe('weapon range, reach and the rest of the PHB weapon table', () => {
     expect(resolveWeapon(blade, data.items)).toMatchObject({ damage: '1d8', finesse: true })
     expect(weaponMagicOf(blade, data.items)).toMatchObject({ extra: [{ dice: '1d6', type: 'slashing' }], note: 'Critical hit on 19 or 20' })
     expect(resolveWeapon({ ...blade, attuned: false }, data.items)?.finesse).toBeFalsy()   // a plain longsword unattuned
+  })
+})
+
+describe('armor, staffs and robes as the DMG has them', () => {
+  const acOf = (equipment: Character['equipment'], cls = 'fighter', scores = { dex: 14 }) =>
+    computeFullAC(makeChar([{ classSlug: cls, level: 1 }], scores, { equipment }), 0, data.items, undefined).ac
+  it('magic armor adds the bonus to AC its page gives, while attuned when it needs it', () => {
+    expect(item('elven-chain').armorBonus).toBe(1)
+    expect(acOf([equipped('elven-chain', 'Elven Chain')])).toBe(13 + 2 + 1)           // chain shirt (DMG p.168)
+    expect(acOf([equipped('efreeti-chain', 'Efreeti Chain', { attuned: true })])).toBe(16 + 3)   // chain mail (DMG p.167)
+    expect(acOf([equipped('efreeti-chain', 'Efreeti Chain')])).toBe(16)                // not attuned: plain chain mail
+    expect(acOf([equipped('dragon-scale-mail', 'Dragon Scale Mail', { attuned: true })])).toBe(14 + 2 + 1)
+    expect(acOf([equipped('dwarven-plate', 'Dwarven Plate')])).toBe(20)               // plate +2 (DMG p.167)
+    expect(acOf([equipped('demon-armor', 'Demon Armor', { attuned: true })])).toBe(19)
+    expect(acOf([equipped('glamoured-studded-leather', 'Glamoured Studded Leather')])).toBe(13 + 2)
+    expect(acOf([equipped('shield-of-the-tortoise', 'Shield of the Tortoise', { attuned: true })])).toBe(12 + 2 + 1)
+    // Arrow-Catching Shield's +2 is only against ranged attacks
+    expect(item('arrow-catching-shield').armorBonus).toBeUndefined()
+  })
+  it('a staff wielded as a magic quarterstaff fights as one, with its bonus (DMG p.140)', () => {
+    expect(item('staff-of-the-woodlands').weaponStats).toMatchObject({ damage: '1d6', versatile: '1d8' })
+    expect(item('staff-of-thunder-and-lightning').weaponStats?.damage).toBe('1d6')
+    expect(magicBonus(equipped('staff-of-power', 'Staff of Power', { attuned: true }), 0, data.items)).toBe(2)
+    expect(magicBonus(equipped('staff-of-striking', 'Staff of Striking', { attuned: true }), 0, data.items)).toBe(3)
+    expect(magicBonus(equipped('staff-of-the-woodlands', 'Staff of the Woodlands', { attuned: true }), 0, data.items)).toBe(2)
+    expect(magicBonus(equipped('rod-of-lordly-might', 'Rod of Lordly Might', { attuned: true }), 0, data.items)).toBe(3)
+    expect(magicBonus(equipped('staff-of-power', 'Staff of Power'), 0, data.items)).toBe(0)   // needs attunement
+  })
+  it('Staff of Power: +2 to AC, saves and spell attacks, not the DC; the Magi and the Woodlands +2 to spell attacks', () => {
+    const power = sumItemBonuses([equipped('staff-of-power', 'Staff of Power', { attuned: true })], data.items)
+    expect(power).toMatchObject({ acBonus: 2, savingThrowBonus: 2, spellAttackBonus: 2, spellDCBonus: 0 })
+    expect(sumItemBonuses([equipped('staff-of-the-magi', 'Staff of the Magi', { attuned: true })], data.items)).toMatchObject({ spellAttackBonus: 2, spellDCBonus: 0 })
+    expect(sumItemBonuses([equipped('staff-of-the-woodlands', 'Staff of the Woodlands', { attuned: true })], data.items).spellAttackBonus).toBe(2)
+  })
+  it('Robe of the Archmagi isn’t armor: 15 + DEX without armor, +2 to spell DC and attacks (DMG p.194)', () => {
+    expect(item('robe-of-the-archmagi').armorStats).toBeUndefined()
+    const robe = equipped('robe-of-the-archmagi', 'Robe of the Archmagi', { attuned: true })
+    expect(acOf([robe], 'wizard')).toBe(15 + 2)
+    expect(acOf([{ ...robe, attuned: false }], 'wizard')).toBe(10 + 2)
+    expect(sumItemBonuses([robe], data.items)).toMatchObject({ spellDCBonus: 2, spellAttackBonus: 2 })
+  })
+  it('an artificer attunes to 4 items at 10th level, 5 at 14th and 6 at 18th (TCoE p.14)', () => {
+    expect([1, 9, 10, 14, 18].map(l => attunementSlots(makeChar([{ classSlug: 'artificer', level: l }])))).toEqual([3, 3, 4, 5, 6])
+    expect(attunementSlots(makeChar([{ classSlug: 'wizard', level: 20 }]))).toBe(3)
   })
 })
 

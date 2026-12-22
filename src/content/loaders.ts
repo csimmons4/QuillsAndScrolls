@@ -283,6 +283,12 @@ export const ItemSchema = z.object({
   /** A magic weapon's bonus to attack and damage rolls (Holy Avenger's +3): read from its page by
    *  mergeItems ("You gain a +3 bonus to attack and damage rolls…") unless the overlay sets it */
   weaponBonus: z.number().optional(),
+  /** Magic armor's or a shield's bonus to AC on top of its kind's (Elven Chain +1, Efreeti Chain +3):
+   *  read from its page by mergeItems ("you gain a +1 bonus to AC") unless the overlay sets it. Only
+   *  while attuned when it needs attunement. */
+  armorBonus: z.number().optional(),
+  /** Base AC while wearing no armor, plus DEX (Robe of the Archmagi: 15) */
+  unarmoredAc: z.number().optional(),
   /** Properties a weapon can have beyond its own, several picked on its card (a moonblade's runes):
    *  each can make it finesse or thrown, add extra damage, or note what it does. Saved as the item's `properties`. */
   extraProperties: z.object({

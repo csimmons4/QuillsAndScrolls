@@ -64,6 +64,7 @@ export function InventoryTab() {
     initiative,
     speed,
     attuned,
+    attuneMax,
     resistances,
     attackRows,
   } = useSheet()
@@ -259,14 +260,14 @@ export function InventoryTab() {
         <div className="card p-3">
           <div className="text-xs font-bold text-parchment-500 uppercase tracking-wider mb-2">Attunement</div>
           <div className="flex items-center gap-3">
-            <span className={`text-2xl font-bold ${attuned >= 3 ? 'text-red-600' : 'text-parchment-800'}`}>{attuned}</span>
+            <span className={`text-2xl font-bold ${attuned >= attuneMax ? 'text-red-600' : 'text-parchment-800'}`}>{attuned}</span>
             <span className="text-parchment-300 text-lg">/</span>
-            <span className="text-2xl font-semibold text-parchment-400">3</span>
+            <span className="text-2xl font-semibold text-parchment-400" title={attuneMax > 3 ? 'An artificer attunes to more items at 10th, 14th and 18th level' : undefined}>{attuneMax}</span>
             {/* Rotated, the diamonds are wider than their boxes: gap-3 keeps the tips apart */}
             <div className="flex gap-3 ml-3">
-              {[0,1,2].map(i => {
+              {Array.from({ length: attuneMax }, (_, i) => i).map(i => {
                 const filled = i < attuned
-                const full = attuned >= 3
+                const full = attuned >= attuneMax
                 return (
                   <div
                     key={i}
@@ -297,7 +298,7 @@ export function InventoryTab() {
               </ul>
             ) : null
           })()}
-          {attuned >= 3 && <p className="text-xs text-red-500 mt-1">Maximum reached</p>}
+          {attuned >= attuneMax && <p className="text-xs text-red-500 mt-1">Maximum reached</p>}
         </div>
 
         {/* Infusions (Artificer). Each known infusion goes in one of your items, makes the Homunculus
@@ -390,9 +391,9 @@ export function InventoryTab() {
           const attuneToggle = (idx: number) => {
             const item = char.equipment[idx]
             return (
-              <button type="button" disabled={!item.attuned && attuned >= 3}
+              <button type="button" disabled={!item.attuned && attuned >= attuneMax}
                 onClick={() => { const eq = [...char.equipment]; eq[idx] = { ...item, attuned: !item.attuned }; patch({ equipment: eq }) }}
-                title={!item.attuned && attuned >= 3 ? 'All three attunement slots are in use' : undefined}
+                title={!item.attuned && attuned >= attuneMax ? `All ${attuneMax} attunement slots are in use` : undefined}
                 className={`px-2 py-0.5 rounded border text-[11px] font-semibold transition-colors disabled:opacity-40 ${item.attuned ? 'bg-indigo-600 text-white border-indigo-600' : 'border-parchment-300 text-parchment-600 hover:border-indigo-400'}`}
               >{item.attuned ? '✦ Attuned' : '✦ Attune'}</button>
             )
@@ -882,9 +883,9 @@ export function InventoryTab() {
                   {as_ && !ws && (
                     <ArmorStatBlock
                       as_={as_}
-                      computedAC={as_.type === 'light' ? as_.acBase + abilityModFor(effectiveChar, 'dex') + magicBonus(item, artificerLevel)
-                        : as_.type === 'medium' ? as_.acBase + Math.min(abilityModFor(effectiveChar, 'dex'), mediumDexCap) + magicBonus(item, artificerLevel)
-                        : as_.type === 'heavy' ? as_.acBase + magicBonus(item, artificerLevel) || undefined
+                      computedAC={as_.type === 'light' ? as_.acBase + abilityModFor(effectiveChar, 'dex') + magicBonus(item, artificerLevel, content.items)
+                        : as_.type === 'medium' ? as_.acBase + Math.min(abilityModFor(effectiveChar, 'dex'), mediumDexCap) + magicBonus(item, artificerLevel, content.items)
+                        : as_.type === 'heavy' ? as_.acBase + magicBonus(item, artificerLevel, content.items) || undefined
                         : undefined}
                     />
                   )}
@@ -893,6 +894,7 @@ export function InventoryTab() {
                       def={def}
                       attuned={item.attuned}
                       attunedCount={attuned}
+                      attuneMax={attuneMax}
                     />
                   )}
                   {descriptionText
@@ -1027,7 +1029,7 @@ export function InventoryTab() {
                       )
                     })()}
                     {needsAttunement && (
-                      <button type="button" disabled={!item.attuned && attuned >= 3}
+                      <button type="button" disabled={!item.attuned && attuned >= attuneMax}
                         onClick={() => { const eq = [...char.equipment]; eq[idx] = { ...eq[idx], attuned: !item.attuned }; patch({ equipment: eq }) }}
                         className={`px-2.5 py-1 rounded border text-xs font-semibold transition-colors disabled:opacity-40 ${item.attuned ? 'bg-indigo-600 text-white border-indigo-600' : 'border-parchment-300 text-parchment-600 hover:border-indigo-400'}`}
                       >{item.attuned ? '✦ Attuned' : '✦ Attune'}</button>
@@ -1362,7 +1364,7 @@ export function InventoryTab() {
                         <div className="flex flex-col gap-1 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2.5">
                           <span className="text-[10px] font-bold text-blue-400 uppercase tracking-widest">Off Hand — Shield</span>
                           <span className="text-sm font-semibold text-blue-900 truncate">{equippedShield.item.name}</span>
-                          <span className="text-xs font-bold text-blue-700 mt-0.5">+{(equippedShield.as_?.acBase ?? 2) + magicBonus(equippedShield.item, artificerLevel)} AC</span>
+                          <span className="text-xs font-bold text-blue-700 mt-0.5">+{(equippedShield.as_?.acBase ?? 2) + magicBonus(equippedShield.item, artificerLevel, content.items)} AC</span>
                         </div>
                       ) : offHandImpl ? (
                         (() => {
@@ -1626,7 +1628,7 @@ export function InventoryTab() {
                                 return itemRow({ item, idx, badge: 'Which armor?', badgeColor: 'bg-amber-100 text-amber-700', descriptionText: [def?.description, item.notes].filter(Boolean).join('\n\n') || null, showAttune: def?.attunement })
                               }
                               const dex = abilityModFor(effectiveChar, 'dex')
-                              const mb = magicBonus(item, artificerLevel)
+                              const mb = magicBonus(item, artificerLevel, content.items)
                               const calcAC = as_.type === 'shield' ? `+${as_.acBase + mb} AC` : as_.type === 'light' ? `AC ${as_.acBase + dex + mb}` : as_.type === 'medium' ? `AC ${as_.acBase + Math.min(dex, mediumDexCap) + mb}` : `AC ${as_.acBase + mb}`
                               const warnings: string[] = []
                               if (as_.type !== 'shield' && !isArmorProficient(char, as_, featArmor)) warnings.push('Not proficient')
