@@ -67,12 +67,13 @@ export function InventoryTab() {
     attuneMax,
     resistances,
     attackRows,
+    profChar,
   } = useSheet()
   // A weapon's to-hit and damage modifier as its attack row works them out: proficiency, Battle Ready
   // and Hex Warrior, the magic bonus and a potion on the blade (Dueling and Rage are the attack row's)
   const weaponNumbers = (item: typeof char.equipment[number], ws: WeaponStats) => {
     const bonus = magicBonus(item, artificerLevel, content.items, { hp: char.hp.current, maxHp })
-    const use = weaponUseOf(char, item, content.items, bonus)
+    const use = weaponUseOf(profChar, item, content.items, bonus)
     const pw = potionWeaponMods(item.name)
     return { atk: weaponAttackBonus(effectiveChar, ws, use.proficient ? pb : 0, bonus, use) + pw.bonus, dmg: weaponDamageMod(effectiveChar, ws, bonus, use) + pw.bonus }
   }

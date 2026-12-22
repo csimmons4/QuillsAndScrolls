@@ -10,6 +10,7 @@ import { featChoicesOf, featPicksOf, sumFeatBonuses } from './featBonuses'
 import { sumItemBonuses, effectiveAbilityScores } from './itemBonuses'
 import { runningPotions, sumPotionEffects } from './potionEffects'
 import { conditionEffects } from './conditionEffects'
+import { featProficiencies } from './featProficiencies'
 import { infusionBonus } from '../data/classData'
 import { artificerLevelOf, computeFullAC, toSkillKey } from '../routes/sheet/helpers'
 import { characterRace } from './race'
@@ -58,7 +59,10 @@ export function effectiveCharOf(char: Character, itemBonuses: ItemBonuses, potio
 export function skillCharOf(char: Character, effectiveChar: Character, content: Content, featSlugs: string[], itemBonuses: ItemBonuses): Character {
   const bg = characterBackground(content.backgrounds, char)?.skillProficiencies.map(toSkillKey) ?? []
   const race = characterRace(content.races, char)?.grantedSkills?.map(toSkillKey) ?? []
-  const featProfs = featSlugs.flatMap(slug => content.feats.find(f => f.slug === slug)?.grantedSkillProficiencies?.map(toSkillKey) ?? [])
+  const featProfs = [
+    ...featSlugs.flatMap(slug => content.feats.find(f => f.slug === slug)?.grantedSkillProficiencies?.map(toSkillKey) ?? []),
+    ...featProficiencies(char, content.feats, featSlugs).skills.map(s => toSkillKey(s.name)),   // chosen on the feat's card (Skilled)
+  ]
   const featExpert = featSlugs.flatMap(slug => content.feats.find(f => f.slug === slug)?.grantedSkillExpertise?.map(toSkillKey) ?? [])
   return {
     ...effectiveChar,

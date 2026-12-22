@@ -1,4 +1,19 @@
-import type { FeatDef } from '../content/loaders'
+import type { FeatDef, FeatOption } from '../content/loaders'
+import { BATTLE_MASTER_MANEUVERS, CLASS_OPTIONS, ELDRITCH_INVOCATIONS, METAMAGIC_OPTIONS } from './classData'
+
+/** A class option (a fighting style, maneuver, metamagic, invocation) as a feat's pick */
+const classOption = (o: { slug: string; name: string; description: string }): FeatOption => ({ key: o.slug, name: o.name, description: o.description })
+
+/** Eldritch Adept's invocations: one with a prerequisite of any kind only for a warlock who meets it;
+ *  one with a use per rest brings its tracker */
+const ADEPT_INVOCATIONS: FeatOption[] = ELDRITCH_INVOCATIONS.map(inv => ({
+  ...classOption(inv),
+  ...(inv.prerequisite || inv.levelRequirement ? { requires: {
+    classSlug: 'warlock', level: inv.levelRequirement ?? 1,
+    text: [inv.levelRequirement ? `warlock level ${inv.levelRequirement}` : 'a warlock', inv.prerequisite].filter(Boolean).join(', '),
+  } } : {}),
+  ...(inv.limitedUse ? { uses: [{ key: `inv-${inv.slug}`, name: inv.name, max: inv.limitedUse.uses === 'pb' ? 'pb' as const : 1, recharge: inv.limitedUse.recharge }] } : {}),
+}))
 
 /**
  * Curated overlay for feats. Keyed by feat slug.
@@ -77,9 +92,11 @@ export const FEAT_OVERLAY: Record<string, Partial<FeatDef>> = {
   'squat-nimbleness': {
     abilityScoreIncrease: { choose: 1, from: ['str', 'dex'], max: 20 },
     speedBonus: 5,
+    grantsProficiencies: { skills: 1, skillsFrom: ['acrobatics', 'athletics'] },
     notes: [
-      "Can move through the space of creatures one size larger without penalty.",
-      "Gain proficiency (or expertise) in Athletics or Acrobatics.",
+      "Your walking speed increases by 5 feet.",
+      "Proficiency in Acrobatics or Athletics (chosen below).",
+      "Advantage on Strength (Athletics) or Dexterity (Acrobatics) checks to escape a grapple.",
     ],
   },
 
@@ -146,12 +163,14 @@ export const FEAT_OVERLAY: Record<string, Partial<FeatDef>> = {
   'fey-teleportation': {
     abilityScoreIncrease: { choose: 1, from: ['int', 'cha'], max: 20 },
     grantedSpells: [
-      { slug: 'misty-step', name: 'Misty Step', level: 2, usesPerLongRest: 1 },
+      { slug: 'misty-step', name: 'Misty Step', level: 2, usesPerLongRest: 1, shortRest: true },
     ],
+    spellAbility: 'int',
     notes: [
-      "Misty Step can be cast once per long rest without a spell slot (INT or CHA-based).",
-      "Also grants the Elvish language.",
+      "You learn Misty Step and can cast it once without a spell slot, regaining that on a short or long rest. Intelligence is your spellcasting ability for it.",
+      "You learn to speak, read and write Sylvan.",
     ],
+    grantsProficiencies: { languagesFixed: ['Sylvan'] },
   },
 
   'telepathic': {
@@ -209,8 +228,9 @@ export const FEAT_OVERLAY: Record<string, Partial<FeatDef>> = {
     notes: [
       "Grants 1 Artificer cantrip and 1 1st-level Artificer spell.",
       "The 1st-level spell can be cast once per long rest without a slot (INT-based).",
-      "Gain proficiency with one type of artisan's tool.",
+      "Gain proficiency with one type of artisan's tools (chosen below).",
     ],
+    grantsProficiencies: { tools: 1, toolKind: 'artisan' },
   },
 
   'lucky': {
@@ -230,17 +250,19 @@ export const FEAT_OVERLAY: Record<string, Partial<FeatDef>> = {
   },
 
   'skilled': {
+    grantsProficiencies: { skillsOrTools: 3 },
     notes: [
-      "Grants 3 skill or tool proficiencies of your choice (apply them in the Skills section).",
+      "Proficiency in any combination of three skills or tools of your choice (chosen below).",
     ],
   },
 
   'skill-expert': {
     abilityScoreIncrease: { choose: 1, from: ['str', 'dex', 'con', 'int', 'wis', 'cha'], max: 20 },
     grantedExpertise: 1,
+    grantsProficiencies: { skills: 1 },
     notes: [
-      "Grants 1 skill proficiency of your choice.",
-      "Grants expertise in 1 proficient skill — choose it below.",
+      "Proficiency in one skill of your choice (chosen below).",
+      "Expertise in one skill you're proficient in: double your proficiency bonus for its checks (chosen below).",
     ],
   },
 
@@ -264,12 +286,14 @@ export const FEAT_OVERLAY: Record<string, Partial<FeatDef>> = {
 
   'weapon-master': {
     abilityScoreIncrease: { choose: 1, from: ['str', 'dex'], max: 20 },
-    notes: ["Grants proficiency in 4 weapons of your choice."],
+    grantsProficiencies: { weapons: 4 },
+    notes: ["Proficiency with four simple or martial weapons of your choice (chosen below)."],
   },
 
   'linguist': {
     abilityScoreIncrease: { choose: 1, from: ['int'], max: 20 },
-    notes: ["Grants 3 languages of your choice. Can create written ciphers only you can decode."],
+    grantsProficiencies: { languages: 3 },
+    notes: ["You learn three languages of your choice (chosen below).", "You can write ciphers that others can't decipher unless you teach them, they succeed on an Intelligence check (DC your Intelligence score + your proficiency bonus), or they use magic."],
   },
 
   'great-weapon-master': {
@@ -326,9 +350,11 @@ export const FEAT_OVERLAY: Record<string, Partial<FeatDef>> = {
 
   'chef': {
     abilityScoreIncrease: { choose: 1, from: ['con', 'wis'], max: 20 },
+    grantsProficiencies: { toolsFixed: ["Cook's utensils"] },
     notes: [
-      "During a short rest: up to PB creatures regain an extra 1d8 HP when spending hit dice.",
-      "After a long rest: cook PB+4 special treats granting 1 temp HP each (last 8 hours).",
+      "Proficiency with cook's utensils.",
+      "During a short rest, with ingredients and cook's utensils, cook for up to 4 + your proficiency bonus creatures: at the end of the rest, each who eats and spends Hit Dice regains an extra 1d8 hit points.",
+      "With an hour of work, or when you finish a long rest, cook a number of treats equal to your proficiency bonus (they last 8 hours). Eating one is a bonus action and gives temporary hit points equal to your proficiency bonus.",
     ],
   },
 
@@ -414,8 +440,11 @@ export const FEAT_OVERLAY: Record<string, Partial<FeatDef>> = {
   },
 
   'martial-adept': {
+    picks: { label: 'Maneuvers', count: 2, options: BATTLE_MASTER_MANEUVERS.map(classOption) },
+    uses: [{ key: 'superiority-die', name: 'Superiority Die (d6)', max: 1, recharge: 'short' }],
     notes: [
-      "Learn 2 Battle Master Maneuvers and gain 1 Superiority Die (d6, recharges on SR).",
+      "You learn two maneuvers from the Battle Master's list (chosen below). A maneuver's saving throw DC is 8 + your proficiency bonus + your Strength or Dexterity modifier (your choice).",
+      "You gain one superiority die, a d6, added to any you have from elsewhere. You regain it on a short or long rest.",
     ],
   },
 
@@ -448,21 +477,28 @@ export const FEAT_OVERLAY: Record<string, Partial<FeatDef>> = {
   },
 
   'fighting-initiate': {
+    picks: { label: 'Fighting style', count: 1, options: (CLASS_OPTIONS.fighter.fightingStyles ?? []).map(classOption) },
     notes: [
-      "Learn 1 Fighting Style from the Fighter list. Can retrain on level-up.",
+      "You learn one Fighting Style from the fighter's list (chosen below), one you don't already have.",
+      "Whenever you reach a level that grants an Ability Score Improvement, you can replace it with another you don't have.",
     ],
   },
 
   'eldritch-adept': {
+    picks: { label: 'Eldritch Invocation', count: 1, options: ADEPT_INVOCATIONS },
     notes: [
-      "Learn 1 Eldritch Invocation (must meet any prerequisites). Can retrain on level-up.",
+      "You learn one Eldritch Invocation (chosen below). One with a prerequisite of any kind can be chosen only by a warlock who meets it.",
+      "Whenever you reach a level that grants an Ability Score Improvement, you can replace it with another.",
     ],
   },
 
   'metamagic-adept': {
+    picks: { label: 'Metamagic', count: 2, options: METAMAGIC_OPTIONS.map(classOption) },
+    uses: [{ key: 'metamagic-points', name: 'Sorcery Points (Metamagic only)', max: 2, recharge: 'long' }],
     notes: [
-      "Learn 2 Metamagic options.",
-      "Gain 2 Sorcery Points (only usable for Metamagic). Recharges on long rest.",
+      "You learn two Metamagic options (chosen below).",
+      "You gain 2 sorcery points to spend only on Metamagic, added to any you have from elsewhere. You regain them on a long rest.",
+      "Whenever you reach a level that grants an Ability Score Improvement, you can replace one of the options.",
     ],
   },
 
@@ -491,14 +527,18 @@ export const FEAT_OVERLAY: Record<string, Partial<FeatDef>> = {
   },
 
   'poisoner': {
+    grantsProficiencies: { toolsFixed: ["Poisoner's kit"] },
     notes: [
-      "Ignore poison resistance when dealing poison damage.",
-      "Bonus action: coat a weapon/piece of ammo with potent poison (CON DC 14 or poisoned 1 min).",
+      "Proficiency with the poisoner's kit.",
+      "When you make a damage roll that deals poison damage, it ignores resistance to poison damage.",
+      "As a bonus action, coat a weapon or a piece of ammunition with poison; it lasts 1 minute or until you hit. A creature hit makes a DC 14 Constitution save or takes 2d8 poison damage and is poisoned until the end of your next turn.",
+      "With an hour's work, a poisoner's kit and 50 gp of materials, make doses of this poison equal to your proficiency bonus.",
     ],
   },
 
   'gunner': {
     abilityScoreIncrease: { choose: 1, from: ['dex'], max: 20 },
+    grantsProficiencies: { weaponsFixed: ['Firearms'] },
     notes: [
       "Proficiency with firearms.",
       "No disadvantage on ranged attacks within 5ft.",
@@ -551,9 +591,10 @@ export const FEAT_OVERLAY: Record<string, Partial<FeatDef>> = {
 
   'prodigy': {
     grantedExpertise: 1,
+    grantsProficiencies: { skills: 1, tools: 1, languages: 1 },
     notes: [
-      "(Human, Half-Elf, or Half-Orc only) Gain 1 skill, 1 tool proficiency, and 1 language of your choice.",
-      "Grants expertise in 1 proficient skill — choose it below.",
+      "Proficiency in one skill and one tool of your choice, and one language of your choice (chosen below).",
+      "Expertise in one skill you're proficient in: double your proficiency bonus for its checks (chosen below).",
     ],
   },
 

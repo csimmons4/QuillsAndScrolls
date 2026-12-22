@@ -605,6 +605,38 @@ describe('Damage and conditions', () => {
   }, SLOW.timeout)
 })
 
+describe('Feats that teach class options and proficiencies', () => {
+  it('Skilled’s skills and Fighting Initiate’s style are chosen on their cards and count on the Stats tab', async () => {
+    const char = makeChar([{ classSlug: 'rogue', level: 4 }], { dex: 16 }, {
+      name: 'Test Rogue',
+      featuresChosen: [{ key: 'feat-manual-1700000000000', value: 'skilled' }, { key: 'feat-manual-1700000000001', value: 'fighting-initiate' }],
+      equipment: [equipped('shortbow', 'Shortbow')],
+    })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    const row = () => screen.getAllByText('Shortbow').map(el => el.closest('tr')).find(Boolean)!
+    await screen.findByLabelText('Character name', undefined, find)
+    expect(row().textContent).toContain('+5')   // DEX 3 + proficiency 2
+    await user.click(screen.getByRole('button', { name: 'Features' }))
+    const skilled = document.getElementById('feat-card-skilled')!
+    expect(within(skilled).getByText(/Proficiencies: 0 of 3/)).toBeTruthy()
+    await user.selectOptions(within(skilled).getByLabelText('Skilled: a skill or tool (1 of 3)'), 'skill:stealth')
+    await user.selectOptions(within(skilled).getByLabelText('Skilled: a skill or tool (2 of 3)'), "tool:Thieves' tools")
+    // a skill already chosen isn't offered again
+    expect(within(within(skilled).getByLabelText('Skilled: a skill or tool (3 of 3)')).queryByRole('option', { name: 'Stealth' })).toBeNull()
+    const initiate = document.getElementById('feat-card-fighting-initiate')!
+    await user.click(within(initiate).getByRole('button', { name: /^Archery/ }))
+    const after = await saved(server, char.id, c => c.featuresChosen.some(f => f.key === 'featpicks-fighting-initiate'))
+    expect(after.featuresChosen.find(f => f.key === 'featprof-skilled')?.value).toEqual(['skill:stealth', "tool:Thieves' tools", ''])
+    expect(after.skillProficiencies).not.toContain('stealth')   // counted from the feat, not stored
+    await user.click(screen.getByRole('button', { name: 'Stats' }))
+    expect((screen.getByRole('checkbox', { name: 'Stealth proficiency' }) as HTMLInputElement).checked).toBe(true)
+    expect(row().textContent).toContain('+7')   // + Archery's 2
+    expect(screen.getByTitle('From Skilled').textContent).toMatch(/Thieves' tools/i)
+  }, SLOW.timeout)
+})
+
 describe('Notes: campaign board', () => {
   it('saves a note’s new colour, and deletes a note cleanly', async () => {
     const char = wizard(1)

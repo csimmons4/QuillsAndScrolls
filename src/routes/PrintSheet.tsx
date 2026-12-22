@@ -210,9 +210,9 @@ export default function PrintSheet() {
             <section>
               <Heading>Proficiencies &amp; Languages</Heading>
               <p><span className="font-semibold">Armor:</span> {char.armorProficiencies.join(', ') || 'none'}</p>
-              <p><span className="font-semibold">Weapons:</span> {char.weaponProficiencies.join(', ') || 'none'}</p>
-              <p><span className="font-semibold">Tools:</span> {char.toolProficiencies.join(', ') || 'none'}</p>
-              <p><span className="font-semibold">Languages:</span> {char.languages.join(', ') || 'none'}</p>
+              <p><span className="font-semibold">Weapons:</span> {model.profChar.weaponProficiencies.join(', ') || 'none'}</p>
+              <p><span className="font-semibold">Tools:</span> {model.profChar.toolProficiencies.join(', ') || 'none'}</p>
+              <p><span className="font-semibold">Languages:</span> {model.profChar.languages.join(', ') || 'none'}</p>
               {(resistances.resistances.length > 0 || resistances.immunities.length > 0) && (
                 <p className="mt-1">
                   {resistances.resistances.length > 0 && <><span className="font-semibold">Resistant to:</span> {resistances.resistances.join(', ')}. </>}

@@ -10,6 +10,9 @@ import { FEAT_ABILITY_KEY, FEAT_CHOICE_KEY, FEAT_PICKS_BASE_KEY, FEAT_PICKS_KEY 
 import { isFeatKey } from '../../character/vitals'
 import { ABILITY_LABELS, fightingStyles, toSkillKey } from './helpers'
 import { useSheet } from './SheetContext'
+import { FeatProficiencyPicker } from './FeatProficiencyPicker'
+import { FEAT_PROF_KEY, featProficiencyPicks } from '../../character/featProficiencies'
+import { profKey } from '../../character/proficiencies'
 
 /** The Features tab: level journey, class and subclass features, race traits, feats and background */
 export function FeaturesTab() {
@@ -41,6 +44,7 @@ export function FeaturesTab() {
     effectiveChar,
     raceDef,
     effectiveCharSkills,
+    profChar,
     ac,
     initiative,
     passive,
@@ -1917,7 +1921,7 @@ export function FeaturesTab() {
                       type="button"
                       title="Remove feat"
                       className="ml-auto text-xs text-red-400 hover:text-red-600 transition-colors"
-                      onClick={() => { offerUndo(`Removed ${content.feats.find(f => f.slug === fc.value)?.name ?? 'the feat'}`); patch({ featuresChosen: char.featuresChosen.filter(f => f.key !== fc.key && f.key !== `${FEAT_CHOICE_KEY}${slug}` && f.key !== `${FEAT_PICKS_KEY}${slug}` && f.key !== `${FEAT_PICKS_BASE_KEY}${slug}` && f.key !== `${FEAT_ABILITY_KEY}${slug}` && f.key !== `feat-expertise-${slug}`) }) }}
+                      onClick={() => { offerUndo(`Removed ${content.feats.find(f => f.slug === fc.value)?.name ?? 'the feat'}`); patch({ featuresChosen: char.featuresChosen.filter(f => f.key !== fc.key && f.key !== `${FEAT_CHOICE_KEY}${slug}` && f.key !== `${FEAT_PICKS_KEY}${slug}` && f.key !== `${FEAT_PICKS_BASE_KEY}${slug}` && f.key !== `${FEAT_ABILITY_KEY}${slug}` && f.key !== `feat-expertise-${slug}` && f.key !== `${FEAT_PROF_KEY}${slug}`) }) }}
                     >Remove</button>
                   </div>
                   {featDef?.choice && (() => {
@@ -1969,6 +1973,9 @@ export function FeaturesTab() {
                     const stored = char.featuresChosen.find(f => f.key === baseKey)?.value
                     const baseline = Array.isArray(stored) && Number(stored[0]) === level ? stored.slice(1) : chosen
                     const replaced = baseline.filter(k => !chosen.includes(k)).length
+                    // A fighting style can't be learned twice (Fighting Initiate)
+                    const stylesElsewhere = slug === 'fighting-initiate' ? fightingStyles({ featuresChosen: char.featuresChosen.filter(f => f.key !== key) }) : new Set<string>()
+                    const classLevel = (cls: string) => char.classes.find(c => c.classSlug === cls)?.level ?? 0
                     const setPicks = (next: string[]) => patch({ featuresChosen: [
                       ...char.featuresChosen.filter(f => f.key !== key && f.key !== baseKey),
                       ...(next.length ? [{ key, value: next }] : []),
@@ -1985,9 +1992,11 @@ export function FeaturesTab() {
                             const on = chosen.includes(o.key)
                             const full = !on && chosen.length >= max
                             const kept = on && baseline.includes(o.key) && replaced > 0
+                            const unmet = !on && !!o.requires && classLevel(o.requires.classSlug) < o.requires.level
+                            const known = !on && stylesElsewhere.has(o.key)
                             return (
-                              <button key={o.key} type="button" aria-pressed={on} disabled={full || kept}
-                                title={full ? `You know ${max}; drop one to choose another` : kept ? 'You can replace one each time you gain a level' : undefined}
+                              <button key={o.key} type="button" aria-pressed={on} disabled={full || kept || unmet || known}
+                                title={unmet ? `Needs ${o.requires!.text}` : known ? 'You already know this fighting style' : full ? `You know ${max}; drop one to choose another` : kept ? 'You can replace one each time you gain a level' : o.description}
                                 onClick={() => setPicks(on ? chosen.filter(k => k !== o.key) : [...chosen, o.key])}
                                 className={`text-xs rounded px-2 py-0.5 border transition-colors ${on ? 'bg-indigo-100 border-indigo-300 text-indigo-700 font-semibold' : 'border-parchment-300 text-parchment-700 hover:bg-parchment-100 disabled:opacity-40 disabled:hover:bg-transparent'}`}
                               >
@@ -1999,6 +2008,20 @@ export function FeaturesTab() {
                       </div>
                     )
                   })()}
+                  {/* Proficiencies the feat lets you choose (Skilled, Linguist, Weapon Master) */}
+                  {featDef && (
+                    <FeatProficiencyPicker feat={featDef} picks={featProficiencyPicks(char)[slug] ?? []}
+                      have={{
+                        skills: new Set(effectiveCharSkills.skillProficiencies),
+                        tools: new Set(profChar.toolProficiencies.map(profKey)),
+                        languages: new Set(profChar.languages.map(profKey)),
+                        weapons: new Set(profChar.weaponProficiencies.map(profKey)),
+                      }}
+                      onChange={next => patch({ featuresChosen: [
+                        ...char.featuresChosen.filter(f => f.key !== `${FEAT_PROF_KEY}${slug}`),
+                        ...(next.some(Boolean) ? [{ key: `${FEAT_PROF_KEY}${slug}`, value: next }] : []),
+                      ] })} />
+                  )}
                   {featDef && featureTrackers(`feat-card-${slug}`, featDef.name)}
 
                   {/* Passive stat badges */}
@@ -2050,7 +2073,7 @@ export function FeaturesTab() {
                       <div className="mt-2 p-2 rounded border border-amber-200 bg-amber-50">
                         <p className="text-xs text-amber-700 mb-1">Choose {needed - chosen.length} expertise skill{needed - chosen.length !== 1 ? 's' : ''}:</p>
                         <div className="flex flex-wrap gap-1">
-                          {SKILLS.filter(s => char.skillProficiencies.includes(s) && !char.skillExpertise.includes(s) && !chosen.includes(s)).map(s => (
+                          {SKILLS.filter(s => effectiveCharSkills.skillProficiencies.includes(s) && !char.skillExpertise.includes(s) && !chosen.includes(s)).map(s => (
                             <button
                               key={s}
                               className="text-xs bg-parchment-50 border border-amber-300 text-amber-800 rounded px-2 py-0.5 hover:bg-amber-100"

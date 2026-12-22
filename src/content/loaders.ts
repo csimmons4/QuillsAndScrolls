@@ -160,12 +160,24 @@ const FeatOptionSchema = z.object({
   notes: z.array(z.string()).optional(),
   uses: z.array(FeatUseSchema).optional(),
   spellAbility: z.enum(ABILITY_VALUES).optional(),   // the ability the feat's spells are cast with (Rune Shaper's)
+  description: z.string().optional(),   // the option's rules, shown when hovering it (a maneuver, an invocation)
+  /** Only for a character with this class at this level (Eldritch Adept: an invocation with a prerequisite, warlocks only) */
+  requires: z.object({ classSlug: z.string(), level: z.number(), text: z.string() }).optional(),
 })
 export type FeatOption = z.infer<typeof FeatOptionSchema>
 
+/** Proficiencies a feat gives. Counts are chosen on the feat's card (featProficiencySlots); the
+ *  `…Fixed` ones come with it. None are stored on the character: featProficiencies() works them out. */
 const FeatGrantsProficienciesSchema = z.object({
   skills: z.number().optional(),
+  skillsFrom: z.array(z.string()).optional(),   // the skills may only come from these (Squat Nimbleness)
+  skillsOrTools: z.number().optional(),         // any mix of skills and tools (Skilled)
   tools: z.number().optional(),
+  toolKind: z.literal('artisan').optional(),    // artisan's tools only (Artificer Initiate)
+  toolsFixed: z.array(z.string()).optional(),   // Chef's cook's utensils
+  languagesFixed: z.array(z.string()).optional(),
+  weapons: z.number().optional(),               // simple or martial weapons of the player's choice (Weapon Master)
+  weaponsFixed: z.array(z.string()).optional(), // Gunner: Firearms
   armor: z.array(z.enum(['light', 'medium', 'heavy', 'shield'])).optional(),
   saves: z.object({ count: z.number() }).optional(),
   languages: z.number().optional(),
@@ -244,6 +256,7 @@ export const WeaponStatsSchema = z.object({
   ammunition: z.boolean().optional(),
   reload: z.number().optional(),       // shots before it must be reloaded (a modern or futuristic firearm)
   burstFire: z.boolean().optional(),   // can spray a 10-foot cube instead (DC 15 DEX, ten shots)
+  firearm: z.boolean().optional(),     // a DMG firearm: Firearms proficiency (Gunner, the giff) covers it
   label: z.string().optional(),
   weight: z.number().optional(),
 })

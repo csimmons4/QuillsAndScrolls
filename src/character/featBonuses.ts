@@ -47,7 +47,7 @@ export function featPickCount(feat: FeatDef, char: Character): number {
 }
 
 /** A feat as it applies to this character: with the option they picked, if it has one, and the
- *  spells of the options picked from its `picks` */
+ *  spells and uses of the options picked from its `picks` */
 export function featWithChoice(feat: FeatDef, choices: Record<string, string>, picks: Record<string, string[]> = {}): FeatDef {
   const chosen = feat.choice && choices[feat.slug] ? withFeatClassChoice(feat, choices[feat.slug]) : feat
   const picked = feat.picks?.options.filter(o => picks[feat.slug]?.includes(o.key)) ?? []
@@ -56,6 +56,7 @@ export function featWithChoice(feat: FeatDef, choices: Record<string, string>, p
     ...chosen,
     grantedCantrips: [...(chosen.grantedCantrips ?? []), ...picked.flatMap(o => o.grantedCantrips ?? [])],
     grantedSpells: [...(chosen.grantedSpells ?? []), ...picked.flatMap(o => o.grantedSpells ?? [])],
+    uses: [...(chosen.uses ?? []), ...picked.flatMap(o => o.uses ?? [])],
   }
 }
 
@@ -83,12 +84,13 @@ export function featSpellAbility(feat: FeatDef, char: Pick<Character, 'featuresC
 /** The limited uses a character's feats give, tracked like class resources (classSlug `feat`) */
 export function featResources(char: Character, featSlugs: string[], feats: FeatDef[]): ClassResource[] {
   const choices = featChoicesOf(char)
+  const picks = featPicksOf(char)
   const pb = profBonus(char)
   const out: ClassResource[] = []
   for (const slug of new Set(featSlugs)) {
     const f = feats.find(x => x.slug === slug)
     if (!f) continue
-    for (const u of featWithChoice(f, choices).uses ?? []) {
+    for (const u of featWithChoice(f, choices, picks).uses ?? []) {
       const max = u.max === 'pb' ? pb : u.max
       out.push({ key: `feat:${u.key}`, name: u.name, current: Math.min(max, char.classResources?.[`feat:${u.key}`] ?? max), max, recharge: u.recharge, classSlug: 'feat' })
     }

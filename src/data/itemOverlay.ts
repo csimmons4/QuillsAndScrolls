@@ -534,7 +534,7 @@ function firearm(name: string, damage: string, damageType: string, weight: numbe
     more.twoHanded && 'two-handed'].filter(Boolean).join(', ')
   return {
     name, type: 'Weapon', rarity: '', attunement: false,
-    weaponStats: { damage, damageType, label: name, weight, ranged: true, ammunition: true, range, ...more },
+    weaponStats: { damage, damageType, label: name, weight, ranged: true, ammunition: true, range, firearm: true, ...more },
     description: `${props}. Proficiency with firearms is up to the DM.`,
     source: { site: "Dungeon Master's Guide", license: '', url: '', book: "Dungeon Master's Guide" },
   }

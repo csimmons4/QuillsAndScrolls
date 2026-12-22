@@ -786,7 +786,8 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     abilityBonuses: {},
     chooseAbilityBonuses: 3,
     grantedLanguages: ['Common', 'Giff'],
-    traits: ['Hippo Build (Powerful Build)', 'Firearms Mastery (no disadv on firearms in melee; martial weapon proficiency with all firearms)', 'Headfirst Charge (Dash + bonus action melee attack after moving 20ft straight)'],
+    grantedWeapons: ['Firearms'],
+    traits: ['Hippo Build (Powerful Build)', 'Firearms Mastery (proficiency with all firearms; ignore their loading property; no disadvantage attacking at long range with one)', 'Headfirst Charge (Dash + bonus action melee attack after moving 20ft straight)'],
     uses: [{ key: 'astral-spark', name: "Astral Spark", max: 'pb', recharge: 'long' }],
   },
   hadozee: {

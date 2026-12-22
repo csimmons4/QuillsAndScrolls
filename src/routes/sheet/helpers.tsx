@@ -8,6 +8,7 @@ import { languageChoicePlaceholder, splitRaceLanguages } from '../../data/raceDa
 import { sumFeatBonuses } from '../../character/featBonuses'
 import { itemIsActive } from '../../character/itemBonuses'
 import { armorKindsOf, type ArmorKind } from '../../character/proficiencies'
+import { featProficiencies } from '../../character/featProficiencies'
 import { characterRace } from '../../character/race'
 import { characterBackground } from '../../character/background'
 import { cantripDiceAtLevel } from '../../data/spellMeta'
@@ -193,10 +194,12 @@ export function missingProficiencies(char: Character, content: ReturnType<typeof
 }
 
 // Fighting styles: picked in the Creator ('fighting-style') or at level-up ('fighting-style-<class>')
-export function fightingStyles(char: Character): Set<string> {
+export function fightingStyles(char: Pick<Character, 'featuresChosen'>): Set<string> {
   return new Set(char.featuresChosen
-    .filter(fc => fc.key === 'fighting-style' || fc.key.startsWith('fighting-style-'))
-    .map(fc => typeof fc.value === 'string' ? fc.value : fc.value[0]))
+    // the class's (and the Champion's second), and the one the Fighting Initiate feat taught
+    .filter(fc => fc.key === 'fighting-style' || fc.key.startsWith('fighting-style-') || fc.key === 'featpicks-fighting-initiate')
+    .map(fc => typeof fc.value === 'string' ? fc.value : fc.value[0])
+    .filter(Boolean))
 }
 
 /** Martial Arts (Monk): shortswords and simple melee weapons that aren't two-handed can use DEX */
@@ -480,9 +483,15 @@ export function isWeaponProficient(char: Character, item: { itemSlug: string; na
   const base = baseWeaponOf(item, items)
   const slugs = [item.itemSlug, slugify(item.name), ...(base ? [base.slug] : [])]
   const isA = (base: string) => slugs.some(s => hasSlugWords(s, base))
+  const firearm = !!(base?.weaponStats?.firearm || items.find(i => i.slug === item.itemSlug)?.weaponStats?.firearm)
   for (const raw of char.weaponProficiencies) {
     const p = raw.toLowerCase().replace(/\s+weapons?$/, '').trim()
     if (p === 'martial') return true
+    // Firearms proficiency (Gunner, the giff's Firearms Mastery) covers every DMG firearm
+    if (p === 'firearms' || p === 'firearm') {
+      if (firearm) return true
+      continue
+    }
     if (p === 'simple') {
       if ([...SIMPLE_WEAPON_SLUGS].some(isA)) return true
       continue
@@ -569,6 +578,10 @@ export function deriveSkillSources(
     if (!feat) continue
     feat.grantedSkillProficiencies?.forEach(s => { addProf(s, { label: feat.name, kind: 'feat' }); autoProfs.add(toSlug(s)) })
     feat.grantedSkillExpertise?.forEach(s => { addExpert(s, { label: feat.name, kind: 'feat' }); autoExpert.add(toSlug(s)) })
+  }
+  // Skills chosen on a feat's card (Skilled, Skill Expert, Prodigy)
+  for (const s of featProficiencies(char, content.feats, featSlugs).skills) {
+    addProf(s.name, { label: s.feat, kind: 'feat' }); autoProfs.add(toSlug(s.name))
   }
 
   // Equipped items

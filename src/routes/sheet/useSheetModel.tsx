@@ -11,6 +11,7 @@ import { touchUpdated } from '../../character/create'
 import { CLASS_OPTIONS, LAND_CIRCLE_SPELLS, OPTIONAL_CLASS_FEATURES, isMulticlassSpellcaster, multiclassSpellSlotsMax, optionalFeaturesTaken } from '../../data/classData'
 import { featChoicesOf, featPicksOf, featResources, featSpellAbility, featWithChoice, sumFeatBonuses } from '../../character/featBonuses'
 import { featSlugsOf, itemBonusesOf, effectiveCharOf, skillCharOf } from '../../character/vitals'
+import { featProficiencies, withFeatProficiencies } from '../../character/featProficiencies'
 import { characterRace, chosenRaceVariants, fizbanBreath, raceResources, raceSpellAbility, raceVariantPicks } from '../../character/race'
 import type { Coin } from '../../character/currency'
 import { useRecentCharacter } from '../../storage/recentCharacter'
@@ -431,6 +432,10 @@ export function useSheetModel() {
 
   // Collect all feat slugs and derive passive bonuses
   const featSlugs = featSlugsOf(char)
+  // The character with its feats' tools, languages and weapons (Chef, Linguist, Gunner's firearms),
+  // which count without being stored: for proficiency checks and the lists of proficiencies
+  const featProfs = featProficiencies(char, content.feats, featSlugs)
+  const profChar = withFeatProficiencies(char, content.feats, featSlugs)
   const featBonuses = sumFeatBonuses(featSlugs, content.feats, featChoicesOf(char), featPicksOf(char))
   // Armor proficiency from feats (Heavily Armored, …): counted without being stored
   const featArmor = featArmorKinds(featSlugs, content)
@@ -543,7 +548,7 @@ export function useSheetModel() {
     const e = featWithChoice(def, featChoicesOf(char), featPicksOf(char))
     const featName = e.name
     for (const s of [...(e.grantedCantrips ?? []), ...(e.grantedSpells ?? [])]) {
-      freeSpells.push({ key: `feat:${slug}:${s.slug}`, slug: s.slug, name: s.name, level: s.level, source: featName, usesPerLongRest: s.usesPerLongRest, ability: featSpellAbility(def, char, content.feats) })
+      freeSpells.push({ key: `feat:${slug}:${s.slug}`, slug: s.slug, name: s.name, level: s.level, source: featName, usesPerLongRest: s.usesPerLongRest, castLevel: s.castLevel, shortRest: s.shortRest, ability: featSpellAbility(def, char, content.feats) })
     }
   }
   const subraceOpts = raceDef?.subraces?.find(s => s.slug === char.subraceSlug)
@@ -1144,7 +1149,7 @@ export function useSheetModel() {
       const dueling = styles.has('dueling') && !ws.ranged && !ws.twoHanded && item.slot !== 'both' && item.slot !== 'dual' && equippedWeaponCount === 1
       const pw = potionWeaponMods(item.name)
       // A magic weapon: a bonus, an infusion, or a magic item's own entry (Battle Ready)
-      const use = weaponUseOf(char, item, content.items, bonus)
+      const use = weaponUseOf(profChar, item, content.items, bonus)
       const proficient = use.proficient
       const ability = weaponAbility(effectiveChar, ws, bonus, use)
       // Rage adds to melee attacks made with Strength
@@ -1558,6 +1563,8 @@ export function useSheetModel() {
     checkMarks,
     attackMark,
     speedSource,
+    featProfs,
+    profChar,
     maxHpAt,
   }
 }

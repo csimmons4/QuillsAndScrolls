@@ -11,6 +11,9 @@ import { WILD_SHAPE_BEASTS, ELEMENTAL_FORMS, canElementalWildShape, wildShapeLim
 import { NumberInput } from '../../components/NumberInput'
 import { RollMarkChip, AttackRollNote } from '../../components/RollMarkChip'
 
+// Weapon proficiency categories: Firearms (Gunner, the giff) covers the DMG's firearms
+const WEAPON_CATEGORIES = ['simple', 'martial', 'firearms'] as const
+
 /** The Stats tab: attacks, ability scores, saves, skills, status and proficiencies */
 export function StatsTab() {
   const {
@@ -26,6 +29,8 @@ export function StatsTab() {
     save,
     offerUndo,
     patch,
+    featProfs,
+    profChar,
     saveMarks,
     checkMarks,
     attackMark,
@@ -769,10 +774,13 @@ export function StatsTab() {
         const addWeapon = (name: string) => {
           if (!weaponKeys.has(profKey(name))) patch({ weaponProficiencies: [...char.weaponProficiencies, name] })
         }
-        const toggleCategory = (cat: 'simple' | 'martial') => weaponKeys.has(cat)
+        const toggleCategory = (cat: typeof WEAPON_CATEGORIES[number]) => weaponKeys.has(cat)
           ? patch({ weaponProficiencies: char.weaponProficiencies.filter(w => profKey(w) !== cat) })
           : addWeapon(cat)
-        const namedWeapons = char.weaponProficiencies.filter(w => !['simple', 'martial'].includes(profKey(w)))
+        const namedWeapons = char.weaponProficiencies.filter(w => !(WEAPON_CATEGORIES as readonly string[]).includes(profKey(w)))
+        // A feat's tools, languages and weapons count without being stored (remove the feat to lose them)
+        const fromFeat = (list: { name: string; feat: string }[], stored: Set<string>) => list.filter(p => !stored.has(profKey(p.name)))
+        const featWeapons = fromFeat(featProfs.weapons, weaponKeys)
         const weaponOptions = [...new Map(content.items
           .filter(i => i.weaponStats && i.weaponStats.damage !== '—' && (!i.rarity || i.rarity.toLowerCase() === 'common'))
           .map(i => [profKey(i.weaponStats!.label ?? i.name ?? i.slug), { name: i.weaponStats!.label ?? i.name ?? i.slug, simple: SIMPLE_WEAPON_SLUGS.has(i.slug) }])).values()]
@@ -783,17 +791,19 @@ export function StatsTab() {
         const addTool = (name: string) => { if (name && !toolKeys.has(profKey(name))) patch({ toolProficiencies: [...char.toolProficiencies, name] }) }
         const langKeys = new Set(char.languages.map(profKey))
         const addLanguage = (name: string) => { if (name && !langKeys.has(profKey(name))) patch({ languages: [...char.languages, name] }) }
+        const featTools = fromFeat(featProfs.tools, toolKeys)
+        const featLanguages = fromFeat(featProfs.languages, langKeys)
 
         // Your gear: is the character proficient with what it carries?
         const gearWeapons = char.equipment.flatMap(e => {
           const ws = resolveWeapon(e, content.items)
-          return ws ? [{ e, base: baseWeaponOf(e, content.items)?.weaponStats?.label ?? ws.label ?? e.name, ok: isWeaponProficient(char, e, content.items) }] : []
+          return ws ? [{ e, base: baseWeaponOf(e, content.items)?.weaponStats?.label ?? ws.label ?? e.name, ok: isWeaponProficient(profChar, e, content.items) }] : []
         })
         const gearArmor = char.equipment.flatMap(e => {
           const as_ = resolveArmor(e, content.items)
           return as_ ? [{ e, kind: (as_.type === 'shield' ? 'shields' : as_.type) as ArmorKind, ok: isArmorProficient(char, as_, featArmor) }] : []
         })
-        const gearTools = char.equipment.filter(e => isToolItem(e.name)).map(e => ({ e, ok: toolKeys.has(profKey(e.name)) }))
+        const gearTools = char.equipment.filter(e => isToolItem(e.name)).map(e => ({ e, ok: toolKeys.has(profKey(e.name)) || featTools.some(t => profKey(t.name) === profKey(e.name)) }))
         const gear = [
           ...gearWeapons.map(g => ({ key: `w${g.e.name}`, name: g.e.name, ok: g.ok, add: () => addWeapon(g.base), what: `${g.base} proficiency` })),
           ...gearArmor.map(g => ({ key: `a${g.e.name}`, name: g.e.name, ok: g.ok, add: () => toggleArmor(g.kind), what: `${g.kind === 'shields' ? 'shield' : g.kind + ' armor'} proficiency` })),
@@ -832,15 +842,16 @@ export function StatsTab() {
                 <div className="font-semibold text-parchment-700 mb-1">Weapons</div>
                 <div className="flex flex-wrap gap-1">
                   {profEditing
-                    ? (['simple', 'martial'] as const).map(cat => (
+                    ? WEAPON_CATEGORIES.map(cat => (
                         <button key={cat} type="button" aria-pressed={weaponKeys.has(cat)} onClick={() => toggleCategory(cat)} title={fromText(sources.weapons.get(cat))}
                           className={`rounded px-2 py-0.5 text-xs border capitalize transition-colors ${weaponKeys.has(cat) ? 'bg-green-100 text-green-700 border-green-200 font-semibold' : 'border-dashed border-parchment-300 text-parchment-400 hover:border-green-300 hover:text-green-700'}`}
                         >{cat}</button>
                       ))
-                    : (['simple', 'martial'] as const).filter(cat => weaponKeys.has(cat)).map(cat => chip(cat, fromText(sources.weapons.get(cat)), 'bg-green-100 text-green-700'))}
+                    : WEAPON_CATEGORIES.filter(cat => weaponKeys.has(cat)).map(cat => chip(cat, fromText(sources.weapons.get(cat)), 'bg-green-100 text-green-700'))}
                   {namedWeapons.map(w => chip(w, fromText(sources.weapons.get(profKey(w))), 'bg-green-100 text-green-700',
                     () => patch({ weaponProficiencies: char.weaponProficiencies.filter(x => x !== w) })))}
-                  {!profEditing && char.weaponProficiencies.length === 0 && <span className="text-parchment-400 text-xs">None</span>}
+                  {featWeapons.map(w => chip(w.name, `From ${w.feat}`, 'bg-green-100 text-green-700'))}
+                  {!profEditing && char.weaponProficiencies.length === 0 && featWeapons.length === 0 && <span className="text-parchment-400 text-xs">None</span>}
                 </div>
                 {profEditing && (
                   <select className="input text-xs py-1 mt-1.5" value="" aria-label="Add a weapon proficiency"
@@ -856,7 +867,8 @@ export function StatsTab() {
                 <div className="flex flex-wrap gap-1">
                   {char.toolProficiencies.map(t => chip(t, fromText(sources.tools.get(profKey(t))), 'bg-parchment-100 text-parchment-700',
                     () => patch({ toolProficiencies: char.toolProficiencies.filter(x => x !== t) })))}
-                  {!profEditing && char.toolProficiencies.length === 0 && <span className="text-parchment-400 text-xs">None recorded</span>}
+                  {featTools.map(t => chip(t.name, `From ${t.feat}`, 'bg-parchment-100 text-parchment-700'))}
+                  {!profEditing && char.toolProficiencies.length === 0 && featTools.length === 0 && <span className="text-parchment-400 text-xs">None recorded</span>}
                 </div>
                 {profEditing && (
                   <div className="mt-1.5 space-y-1">
@@ -876,8 +888,8 @@ export function StatsTab() {
               </div>
               <div>
                 <div className="font-semibold text-parchment-700 mb-1">Languages</div>
-                {char.languages.length > 0
-                  ? <div className="flex flex-wrap gap-1">{char.languages.map(l => {
+                {char.languages.length + featLanguages.length > 0
+                  ? <div className="flex flex-wrap gap-1">{featLanguages.map(l => chip(l.name, `From ${l.feat}`, 'bg-parchment-100 text-parchment-700'))}{char.languages.map(l => {
                   const picks = languageChoiceCount(l)
                   if (!picks) return chip(l, fromText(sources.languages.get(profKey(l))), 'bg-parchment-100 text-parchment-700',
                     () => patch({ languages: char.languages.filter(x => x !== l) }))
