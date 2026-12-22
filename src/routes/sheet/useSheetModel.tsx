@@ -448,7 +448,8 @@ export function useSheetModel() {
         : ['bludgeoning', 'piercing', 'slashing']
       for (const r of resist) if (!fx.resistances.includes(r)) fx.resistances.push(r)
     }
-    if (blessed && !fx.rollBonusDice.includes('1d4')) fx.rollBonusDice.push('1d4')
+    // Bless cast on you while a Potion of Heroism (Bless) runs is the same spell: it doesn't add twice
+    if (blessed && !fx.spells.has('bless')) fx.rollBonusDice.push('+1d4')
     if (spellsOnYou.has('haste')) {
       fx.speedMultiplier = Math.max(fx.speedMultiplier, 2)
       fx.saveAdvantage.add('dex')
@@ -587,7 +588,9 @@ export function useSheetModel() {
   const mediumDexCap = featSlugs.includes('medium-armor-master') ? 3 : 2
   // Wild Shape: the beast form (kept as a summon) brings its own AC and speed, and takes damage and healing first
   const { ac: armorAc, source: armorAcSource, stealthDisadv: armorStealthDisadv } = computeFullAC(effectiveChar, featBonuses.naturalArmorBase, content.items, raceDef, itemBonuses.acBonus, mediumDexCap, spellsOnYou.has('mage-armor'))
-  const spellAc = (spellsOnYou.has('shield') ? 5 : 0) + (spellsOnYou.has('shield-of-faith') ? 2 : 0) + (spellsOnYou.has('haste') ? 2 : 0)
+  // Haste cast on you while a Potion of Speed (Haste) runs is the same spell: its +2 counts once
+  const hasteAc = spellsOnYou.has('haste') && !potionFx.spells.has('haste')
+  const spellAc = (spellsOnYou.has('shield') ? 5 : 0) + (spellsOnYou.has('shield-of-faith') ? 2 : 0) + (hasteAc ? 2 : 0)
   const acBeforeBarkskin = (wildShapeForm ? wildShapeForm.ac : armorAc) + potionFx.acBonus + spellAc  // potion of Speed (Haste) +2
   // Barkskin: AC can't be less than 16
   const ac = spellsOnYou.has('barkskin') ? Math.max(16, acBeforeBarkskin) : acBeforeBarkskin
@@ -596,7 +599,7 @@ export function useSheetModel() {
     + (potionFx.acBonus ? ` +${potionFx.acBonus} potion` : '')
     + (spellsOnYou.has('shield') ? ' + Shield spell' : '')
     + (spellsOnYou.has('shield-of-faith') ? ' + Shield of Faith' : '')
-    + (spellsOnYou.has('haste') ? ' + Haste' : '')
+    + (hasteAc ? ' + Haste' : '')
     + (spellsOnYou.has('barkskin') && acBeforeBarkskin < 16 ? ' (Barkskin: 16)' : '')
   // Hare-Trigger (harengon): the proficiency bonus is added to initiative
   const initiative = initiativeBonus(effectiveChar) + featBonuses.initiativeBonus + itemBonuses.abilityCheckBonus + (raceDef?.initiativePb ? pb : 0)

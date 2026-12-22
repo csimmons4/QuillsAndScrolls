@@ -24,6 +24,7 @@ export interface PotionEffects {
   resistances: string[]
   conditionImmunities: string[]
   advantages: string[]
+  spells: Set<string>            // spells the potions are (Heroism is Bless, Speed is Haste)
 }
 
 export function runningPotions(char: Character, items: ItemDef[]): RunningPotion[] {
@@ -37,7 +38,7 @@ export function sumPotionEffects(running: RunningPotion[]): PotionEffects {
     abilityOverrides: {}, hpMultiplier: 1, acBonus: 0, speedMultiplier: 1, extraSpeeds: [],
     saveAdvantage: new Set(), saveDisadvantage: new Set(), checkAdvantage: new Set(), checkDisadvantage: new Set(),
     rollBonusDice: [], weaponDamageDice: [], weaponBonus: new Map(),
-    resistances: [], conditionImmunities: [], advantages: [],
+    resistances: [], conditionImmunities: [], advantages: [], spells: new Set(),
   }
   for (const { active, def } of running) {
     if (!def) continue
@@ -57,6 +58,7 @@ export function sumPotionEffects(running: RunningPotion[]): PotionEffects {
     if (def.choice?.kind === 'damageType' && active.choice) fx.resistances.push(active.choice)
     fx.conditionImmunities.push(...(def.conditionImmunities ?? []))
     fx.advantages.push(...(def.advantages ?? []))
+    if (def.asSpell) fx.spells.add(def.asSpell)
   }
   // Bless-style dice don't stack with themselves
   fx.rollBonusDice = [...new Set(fx.rollBonusDice)]

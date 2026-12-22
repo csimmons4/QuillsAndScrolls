@@ -388,3 +388,47 @@ describe('race armor class and speeds', () => {
     expect(raceOf(char('duergar', undefined, { version: 'motm' })).speed).toBe(30)
   })
 })
+
+describe('race skills and defences as the books give them', () => {
+  const race = (slug: string, subrace?: string, picks: Record<string, string> = {}) => raceOf(char(slug, subrace, picks))
+  it('a skill picked from the trait’s list, not one fixed for everyone', () => {
+    expect(race('leonin').grantedSkills ?? []).toEqual([])
+    expect(race('leonin').skillChoices).toEqual({ count: 1, from: ['athletics', 'intimidation', 'perception', 'survival'] })   // MOoT
+    expect(race('centaur').skillChoices?.from).toEqual(['animalHandling', 'medicine', 'nature', 'survival'])                   // GGtR
+    expect(race('kender').skillChoices?.from).toEqual(['insight', 'investigation', 'sleightOfHand', 'stealth', 'survival'])    // DSotDQ
+    expect(race('vedalken').skillChoices?.from).toEqual(['arcana', 'history', 'investigation', 'medicine', 'performance', 'sleightOfHand'])
+    for (const slug of ['dhampir', 'hexblood', 'reborn']) expect(race(slug).skillChoices, slug).toMatchObject({ count: 2 })   // Ancestral Legacy
+    expect(race('dhampir').skillChoices?.from).toHaveLength(18)
+  })
+  it('skills a trait gives outright', () => {
+    expect(race('verdan').grantedSkills).toEqual(['persuasion'])
+    expect(race('locathah').grantedSkills).toEqual(['athletics', 'perception'])
+    expect(race('owlin').grantedSkills).toEqual(['stealth'])
+  })
+  it('no immunity a race doesn’t have', () => {
+    expect(race('kalashtar').conditionImmunities).not.toContain('magical sleep')   // Severed from Dreams: not the Sleep spell
+    expect(race('thri-kreen').conditionImmunities ?? []).not.toContain('magical sleep')
+    expect(race('autognome').conditionImmunities ?? []).not.toContain('magical sleep')
+    expect(race('reborn').conditionImmunities).toContain('magical sleep')         // Deathless Nature: magic can't put you to sleep
+    expect(race('kender').conditionImmunities ?? []).not.toContain('frightened')
+    expect(race('kender').advantages).toContain('Saving throws vs frightened')
+    expect(race('plasmoid')).toMatchObject({ resistances: ['acid', 'poison'] })
+    expect(race('plasmoid').immunities ?? []).toEqual([])
+    expect(race('verdan').resistances ?? []).toEqual([])
+  })
+  it('the defences their traits give', () => {
+    expect(race('autognome')).toMatchObject({ resistances: ['poison'], immunities: ['disease'] })
+    expect(race('autognome').advantages).toEqual(['Saving throws vs paralyzed', 'Saving throws vs poisoned'])
+    expect(race('gnome', 'rock-gnome').advantages).toEqual(['INT/WIS/CHA saving throws vs magic'])
+    expect(race('halfling', 'lightfoot').advantages).toEqual(['Saving throws vs frightened'])
+    expect(race('locathah').advantages).toContain('Saving throws vs being put to sleep')
+    expect(race('satyr').advantages).toEqual(['Saving throws vs spells and other magical effects'])   // MOoT
+    expect(race('satyr', undefined, { version: 'motm' }).advantages).toEqual(['Saving throws vs spells'])
+  })
+  it('a subrace’s defences join the race’s: Stout Resilience, Duergar Resilience', () => {
+    expect(race('halfling', 'stout')).toMatchObject({ resistances: ['poison'], advantages: ['Saving throws vs frightened', 'Saving throws vs poison'] })
+    expect(race('halfling', 'lightfoot').resistances ?? []).toEqual([])
+    expect(race('dwarf', 'duergar').advantages).toEqual(expect.arrayContaining(['Saving throws vs poison', 'Saving throws vs illusions', 'Saving throws vs charmed', 'Saving throws vs paralyzed']))
+    expect(race('dwarf', 'hill-dwarf').advantages).not.toContain('Saving throws vs illusions')
+  })
+})

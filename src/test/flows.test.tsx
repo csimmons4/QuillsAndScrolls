@@ -431,6 +431,30 @@ describe('Sheet numbers', () => {
     expect(plainRow.textContent).toContain('No +3 to damage')
   }, SLOW.timeout)
 
+  it('Bless on you during a Potion of Heroism, or Haste during a Potion of Speed, adds once', async () => {
+    const char = makeChar([{ classSlug: 'fighter', level: 1 }], { str: 16, dex: 14 }, {
+      name: 'Test Hero',
+      equipment: [equipped('longsword', 'Longsword', { slot: 'main' })],
+      activePotions: [
+        { id: 'p1', itemSlug: 'potion-of-heroism', name: 'Potion of Heroism', effect: 'Bless', duration: '1 hour', minutes: 60 },
+        { id: 'p2', itemSlug: 'potion-of-speed', name: 'Potion of Speed', effect: 'Haste', duration: '1 minute', minutes: 1, roundsLeft: 10 },
+      ],
+    })
+    fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    const row = () => screen.getAllByText('Longsword').map(el => el.closest('tr')).find(Boolean)!
+    const ac = () => document.querySelector('.stat-box')!.textContent
+    await screen.findByLabelText('Character name', undefined, find)
+    expect(row().textContent).toContain('+5 +1d4')
+    expect(ac()).toMatch(/^AC\s*14/)   // 12 (DEX) + 2 (Speed)
+    await user.click(screen.getByRole('button', { name: 'Blessed' }))
+    await user.click(screen.getByRole('button', { name: 'Haste' }))
+    expect(row().textContent).toContain('+5 +1d4')
+    expect(row().textContent).not.toMatch(/1d4.*1d4/)
+    expect(ac()).toMatch(/^AC\s*14/)
+  }, SLOW.timeout)
+
   it('a short rest ends concentration on a spell of an hour or less', async () => {
     const char = makeChar([{ classSlug: 'warlock', level: 3 }], { cha: 16 }, { name: 'Test Warlock', concentratingOn: 'hex', hp: { current: 10, temp: 0 } })
     const server = fakeServer([char])
@@ -1076,6 +1100,9 @@ describe('Dragonmarks, Fizban’s dragonborn and race choices', () => {
     await user.click(screen.getByRole('button', { name: /^Small$/ }))
     await user.click(screen.getAllByRole('button', { name: /^Dexterity/ })[0])
     await user.click(screen.getAllByRole('button', { name: /^Constitution/ })[1])
+    // Ancestral Legacy: two skills of your choice when the lineage is taken at creation
+    await user.click(screen.getByRole('checkbox', { name: 'Stealth' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Perception' }))
     await next()
 
     await user.click((await screen.findAllByRole('button', { name: /^Barbarian\b/ }))[0])
@@ -1097,7 +1124,9 @@ describe('Dragonmarks, Fizban’s dragonborn and race choices', () => {
     expect(screen.getByText(/Dhampir · Small · Level 1/)).toBeTruthy()
     await user.click(await screen.findByRole('button', { name: 'Create Character' }))
     await waitFor(() => expect(server.characters.size).toBe(1), { timeout: 4000 })
-    expect([...server.characters.values()][0].featuresChosen).toEqual(expect.arrayContaining([{ key: 'race-size', value: 'Small' }]))
+    const made = [...server.characters.values()][0]
+    expect(made.featuresChosen).toEqual(expect.arrayContaining([{ key: 'race-size', value: 'Small' }]))
+    expect(made.skillProficiencies).toEqual(expect.arrayContaining(['stealth', 'perception', 'athletics', 'intimidation']))
   }, 30000)
 
   it("a tiefling wizard's Hellish Rebuke uses CHA for its DC, not the wizard's INT", async () => {

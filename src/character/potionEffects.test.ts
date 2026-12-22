@@ -28,6 +28,10 @@ describe('what running potions change (DMG pp.187–188)', () => {
   it('Heroism’s Bless die doesn’t stack with itself', () => {
     expect(fxOf(potion('potion-of-heroism'), potion('potion-of-heroism', { id: 'second' })).rollBonusDice).toEqual(['+1d4'])
   })
+  it('Heroism is Bless and Speed is Haste, so the same spell cast on you doesn’t add twice', () => {
+    expect([...fxOf(potion('potion-of-heroism')).spells]).toEqual(['bless'])
+    expect([...fxOf(potion('potion-of-speed', { minutes: 1, roundsLeft: 10 })).spells]).toEqual(['haste'])
+  })
   it('Resistance resists the type chosen when drunk; Invulnerability all damage', () => {
     expect(fxOf(potion('potion-of-resistance', { choice: 'fire' })).resistances).toEqual(['fire'])
     expect(fxOf(potion('potion-of-invulnerability', { minutes: 1, roundsLeft: 10 })).resistances).toEqual(['all damage'])

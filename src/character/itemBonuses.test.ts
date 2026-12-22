@@ -30,6 +30,11 @@ describe('the bonuses equipped items add', () => {
     expect(bonuses(bracers, equipped('chain-mail', 'Chain Mail')).acBonus).toBe(0)
     expect(bonuses(bracers, equipped('shield', 'Shield', { equipped: false })).acBonus).toBe(2)   // carried, not held
   })
+  it('Bracers of Defense do nothing under armor of no one kind, picked or not (Mithral)', () => {
+    const bracers = equipped('bracers-of-defense', 'Bracers', { attuned: true })
+    expect(bonuses(bracers, equipped('mithral-armor', 'Mithral Armor', { baseArmor: 'chain-mail' })).acBonus).toBe(0)
+    expect(bonuses(bracers, equipped('mithral-armor', 'Mithral Armor')).acBonus).toBe(0)
+  })
   it('Staff of Power: +2 to AC, saves and spell attacks, not to spell DC (DMG p.202)', () => {
     expect(bonuses(equipped('staff-of-power', 'Staff', { attuned: true }))).toMatchObject({ acBonus: 2, savingThrowBonus: 2, spellAttackBonus: 2, spellDCBonus: 0 })
   })

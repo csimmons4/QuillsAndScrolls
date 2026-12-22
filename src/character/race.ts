@@ -221,11 +221,24 @@ export function fizbanBreath(char: Pick<Character, 'raceSlug' | 'subraceSlug' | 
 }
 
 /** The race as it applies to this character: their variant traits, and a dragonborn's resistance from their ancestry */
+/** The race with its chosen subrace's resistances and advantages added (Stout Resilience, Duergar
+ *  Resilience). Done before the variants, so a whole other version of the race (`replacesRace`)
+ *  starts without them, as it does without the subrace. */
+function withSubraceDefences(race: RaceDef, subraceSlug: string | undefined): RaceDef {
+  const sub = subraceSlug ? race.subraces?.find(s => s.slug === subraceSlug) : undefined
+  if (!sub?.resistances?.length && !sub?.advantages?.length) return race
+  return {
+    ...race,
+    resistances: [...new Set([...(race.resistances ?? []), ...(sub.resistances ?? [])])],
+    advantages: [...new Set([...(race.advantages ?? []), ...(sub.advantages ?? [])])],
+  }
+}
+
 export function characterRace(races: RaceDef[], char: Pick<Character, 'raceSlug' | 'subraceSlug' | 'featuresChosen'>): RaceDef | undefined {
   const race = races.find(r => r.slug === char.raceSlug)
   if (!race) return undefined
   const options = chosenRaceVariants(race.slug, char.subraceSlug, raceVariantPicks(char))
-  const varied = applyOriginSwaps(applyRaceVariants(race, char.subraceSlug, options), char.subraceSlug, originSwaps(char))
+  const varied = applyOriginSwaps(applyRaceVariants(withSubraceDefences(race, char.subraceSlug), char.subraceSlug, options), char.subraceSlug, originSwaps(char))
   const size = raceSizePick(char)
   const applied = size && raceSizeChoices(varied.size).includes(size) ? { ...varied, size } : varied
   if (!race.hasDraconicAncestry || options.some(o => o.dropResistances)) return applied

@@ -7,7 +7,7 @@ REM and then it starts the app and opens your browser. Nothing to download by ha
 setlocal
 cd /d "%~dp0"
 
-set "NODE_VERSION=v24.22.3"
+set "NODE_VERSION=v24.24.0"
 
 REM -- 1. Make sure a recent enough Node.js is available (22.12 or newer) ------
 REM (Written with goto labels: cmd mis-reads brackets inside if-blocks.)

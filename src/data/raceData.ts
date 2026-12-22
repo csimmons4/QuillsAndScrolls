@@ -18,6 +18,8 @@ export interface SubraceDef {
   extraLanguages?: number  // languages of the player's choice (High Elf's Extra Language)
   expandedSpells?: string[]  // a dragonmark's Spells of the Mark, added to a spellcaster's class list
   uses?: FeatUse[]           // limited uses the subrace gives (an aasimar's transformation)
+  resistances?: string[]     // added to the race's (Stout Resilience)
+  advantages?: string[]      // added to the race's (Duergar Resilience)
 }
 
 export type RaceCategory = 'Common' | 'Uncommon' | 'Exotic'
@@ -199,6 +201,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
         slug: 'duergar',
         name: 'Duergar (Gray Dwarf)',
         abilityBonuses: { str: 1 },
+        advantages: ['Saving throws vs illusions', 'Saving throws vs charmed', 'Saving throws vs paralyzed'],
         traits: ['Superior Darkvision 120ft', 'Duergar Resilience (adv vs illusions, charm, paralysis)', 'Duergar Magic (Enlarge self (L3) → Invisibility self (L5), each 1/LR, INT-based, not in direct sunlight)', 'Sunlight Sensitivity'],
         grantedSpells: [
           { slug: 'enlarge-reduce', name: 'Enlarge/Reduce', level: 2, usesPerLongRest: 1, minLevel: 3, ability: 'int' },
@@ -212,6 +215,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     category: 'Common',
     grantedLanguages: ['Common', 'Gnomish'],
     abilityBonuses: { int: 2 },
+    advantages: ['INT/WIS/CHA saving throws vs magic'],
     traits: ['Darkvision 60ft', 'Gnome Cunning (adv on INT/WIS/CHA saving throws vs magic)'],
     subraces: [
       {
@@ -243,6 +247,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     category: 'Common',
     grantedLanguages: ['Common', 'Halfling'],
     abilityBonuses: { dex: 2 },
+    advantages: ['Saving throws vs frightened'],
     traits: ['Lucky (reroll 1s on attack rolls, ability checks, saves)', 'Brave (adv vs frightened)', 'Halfling Nimbleness (move through space of larger creatures)'],
     subraces: [
       {
@@ -256,6 +261,8 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
         name: 'Stout Halfling',
         abilityBonuses: { con: 1 },
         traits: ['Stout Resilience (poison resistance & adv on poison saves)'],
+        resistances: ['poison'],
+        advantages: ['Saving throws vs poison'],
       },
       {
         slug: 'ghostwise',
@@ -409,7 +416,8 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
   centaur: {
     category: 'Exotic',
     abilityBonuses: { str: 2, wis: 1 },
-    traits: ['Charge (after 30ft move, bonus action gore attack 1d8+STR, DC 14 STR or knocked prone)', 'Hooves (unarmed 1d4 bludgeoning)', 'Equine Build (Large carry capacity, climb penalty)', 'Survivor (Nature proficiency)', 'Speed 40ft'],
+    traits: ['Charge (after 30ft move, bonus action gore attack 1d8+STR, DC 14 STR or knocked prone)', 'Hooves (unarmed 1d4 bludgeoning)', 'Equine Build (Large carry capacity, climb penalty)', 'Survivor (one of Animal Handling, Medicine, Nature or Survival)', 'Speed 40ft'],
+    skillChoices: { count: 1, from: ['animalHandling', 'medicine', 'nature', 'survival'] },
     naturalWeapons: [{ name: 'Hooves', damage: '1d4', damageType: 'bludgeoning' }],
   },
   changeling: {
@@ -543,9 +551,9 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     grantedLanguages: ['Common', 'Quori', 'one language of your choice'],
     abilityBonuses: { wis: 2, cha: 1 },
     resistances: ['psychic'],
-    conditionImmunities: ['dream spells', 'magical sleep'],
+    conditionImmunities: ['spells and effects that need you to dream'],
     advantages: ['WIS saving throws'],
-    traits: ['Dual Mind (adv on WIS saving throws)', 'Mental Discipline (psychic damage resistance)', 'Mind Link (telepathy up to 60ft to creatures you know)', 'Severed from Dreams (immune to dream magic & spells that require sleep)', 'Extra Language'],
+    traits: ['Dual Mind (adv on WIS saving throws)', 'Mental Discipline (psychic damage resistance)', 'Mind Link (telepathy up to 60ft to creatures you know)', 'Severed from Dreams (immune to spells and effects that need you to dream, like Dream; not to magical sleep)', 'Extra Language'],
   },
   kenku: {
     size: 'Medium',   // the older book's (the page's Monsters of the Multiverse version chooses)
@@ -576,7 +584,9 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     naturalArmor: { base: 12, addDex: true }, extraSpeeds: [{ mode: 'swim', feet: 30 }],
     category: 'Exotic',
     abilityBonuses: { str: 2, con: 1 },
-    traits: ['Natural Armor (AC 12+DEX when unarmored)', 'Leviathan Will (adv vs charmed/frightened/paralyzed/poisoned/stunned/unconscious)', 'Limited Amphibiousness (breathe water; survive 1 hour out of water)', 'Swim 30ft'],
+    grantedSkills: ['athletics', 'perception'],
+    advantages: ['Saving throws vs charmed', 'Saving throws vs frightened', 'Saving throws vs paralyzed', 'Saving throws vs poisoned', 'Saving throws vs stunned', 'Saving throws vs being put to sleep'],
+    traits: ['Natural Armor (AC 12+DEX when unarmored)', 'Observant and Athletic (Athletics and Perception)', 'Leviathan Will (adv on saves vs charmed, frightened, paralyzed, poisoned, stunned or put to sleep)', 'Limited Amphibiousness (breathe water; survive 1 hour out of water)', 'Swim 30ft'],
   },
   minotaur: {
     category: 'Exotic',
@@ -597,12 +607,14 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     abilityBonuses: { wis: 2 },
     chooseAbilityBonuses: 1,
     traits: ['Darkvision 120ft', 'Flight (fly speed equal to walking, not in medium or heavy armor)', 'Silent Feathers (Stealth proficiency)', 'Languages: Common + one other'],
+    grantedSkills: ['stealth'],
   },
   satyr: {
     category: 'Exotic',
     abilityBonuses: { cha: 2, dex: 1 },
     grantedSkills: ['performance', 'persuasion'],
-    traits: ['Fey (creature type — magic resistance vs spells)', 'Ram (1d4 bludgeoning unarmed)', 'Magic Resistance (adv on saves vs spells & magical effects)', 'Mirthful Leaps (roll 1d8 on jump & add to jump distance)', 'Reveler (Performance & Persuasion proficiency)'],
+    advantages: ['Saving throws vs spells and other magical effects'],
+    traits: ['Fey (creature type)', 'Ram (1d4 bludgeoning unarmed)', 'Magic Resistance (adv on saves vs spells & magical effects)', 'Mirthful Leaps (roll 1d8 on jump & add to jump distance)', 'Reveler (Performance & Persuasion proficiency)'],
     naturalWeapons: [{ name: 'Ram', damage: '1d4', damageType: 'bludgeoning' }],
   },
   // Monsters of the Multiverse; the Shifting option is a choice in raceVariants.ts
@@ -648,9 +660,9 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
   verdan: {
     category: 'Exotic',
     abilityBonuses: { con: 1, cha: 2 },
-    resistances: ['psychic'],
     advantages: ['WIS saving throws', 'CHA saving throws'],
-    traits: ['Darkvision 60ft', 'Psychic Resilience (psychic resistance)', 'Telepathic Insight (adv on WIS & CHA saves)', 'Telepathy (read surface thoughts of willing creature, share language)'],
+    grantedSkills: ['persuasion'],
+    traits: ['Black Blood Healing (reroll a 1 or 2 on a Hit Die spent in a short rest)', 'Limited Telepathy (speak simple ideas telepathically to a creature you can see within 30 ft)', 'Persuasive (Persuasion)', 'Telepathic Insight (adv on WIS & CHA saves)'],
   },
   warforged: {
     acBonus: 1,
@@ -688,15 +700,17 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     category: 'Uncommon',
     chooseAbilityBonuses: 3,
     grantedLanguages: ['Common', 'one language of your choice'],
-    traits: ['Darkvision 60ft', 'Ancestral Legacy (replace 2 skill proficiencies from background)', 'Vampiric Bite (1d4 + CON piercing, a simple melee weapon; advantage at half HP or fewer; on a hit, empower yourself: temp HP or a bonus to a check or attack equal to the damage, PB times per long rest)', 'Spider Climb (climb speed equal to walking; walls and ceilings with your hands free from 3rd level)'],
+    traits: ['Darkvision 60ft', 'Ancestral Legacy (two skills of your choice)', 'Vampiric Bite (1d4 + CON piercing, a simple melee weapon; advantage at half HP or fewer; on a hit, empower yourself: temp HP or a bonus to a check or attack equal to the damage, PB times per long rest)', 'Spider Climb (climb speed equal to walking; walls and ceilings with your hands free from 3rd level)'],
     uses: [{ key: 'vampiric-bite', name: "Vampiric Bite (empower)", max: 'pb', recharge: 'long' }],
+    skillChoices: { count: 2, from: ['acrobatics','animalHandling','arcana','athletics','deception','history','insight','intimidation','investigation','medicine','nature','perception','performance','persuasion','religion','sleightOfHand','stealth','survival'] },
     naturalWeapons: [{ name: 'Vampiric Bite', damage: '1d4', damageType: 'piercing', ability: 'con' }],
   },
   hexblood: {
     category: 'Uncommon',
     chooseAbilityBonuses: 3,
     grantedLanguages: ['Common', 'one language of your choice'],
-    traits: ['Darkvision 60ft', 'Ancestral Legacy', 'Eerie Token (1/LR: create a token that sends a message from up to 10 miles)', 'Hex Magic (Disguise Self & Hex 1/LR, WIS/INT-based)'],
+    skillChoices: { count: 2, from: ['acrobatics','animalHandling','arcana','athletics','deception','history','insight','intimidation','investigation','medicine','nature','perception','performance','persuasion','religion','sleightOfHand','stealth','survival'] },
+    traits: ['Darkvision 60ft', 'Ancestral Legacy (two skills of your choice)', 'Eerie Token (1/LR: create a token that sends a message from up to 10 miles)', 'Hex Magic (Disguise Self & Hex 1/LR, WIS/INT-based)'],
     uses: [{ key: 'eerie-token', name: "Eerie Token", max: 1, recharge: 'long' }],
     grantedSpells: [
       { slug: 'disguise-self', name: 'Disguise Self', level: 1, usesPerLongRest: 1, ability: 'any' },
@@ -707,7 +721,9 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     category: 'Uncommon',
     chooseAbilityBonuses: 3,
     grantedLanguages: ['Common', 'two languages of your choice'],
-    traits: ['Darkvision 60ft', 'Ancestral Legacy', 'Deathless Nature (no breathe, adv vs disease/poison, no eat/drink, immune to magical sleep)', 'Knowledge from a Past Life (add 1d6 to ability checks 1/LR)'],
+    skillChoices: { count: 2, from: ['acrobatics','animalHandling','arcana','athletics','deception','history','insight','intimidation','investigation','medicine','nature','perception','performance','persuasion','religion','sleightOfHand','stealth','survival'] },
+    advantages: ['Saving throws vs disease', 'Saving throws vs poisoned', 'Death saving throws'],
+    traits: ['Darkvision 60ft', 'Ancestral Legacy (two skills of your choice)', 'Deathless Nature (poison resistance; adv on saves vs disease and poisoned, and on death saves; no need to eat, drink, breathe or sleep, and magic can\'t put you to sleep)', 'Knowledge from a Past Life (add 1d6 to a skill check, PB times per long rest)'],
     uses: [{ key: 'knowledge-from-a-past-life', name: "Knowledge from a Past Life", max: 'pb', recharge: 'long' }],
     resistances: ['poison'],
     conditionImmunities: ['magical sleep'],
@@ -734,8 +750,9 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     abilityBonuses: { int: 2, wis: 1 },
     grantedLanguages: ['Common', 'Vedalken', 'two languages of your choice'],
     advantages: ['INT saving throws', 'WIS saving throws', 'CHA saving throws'],
-    traits: ['Vedalken Dispassion (adv on all INT/WIS/CHA saves)', 'Tireless Precision (proficiency in one skill or tool; roll 1d4 on those checks)', 'Partially Amphibious (hold breath 1 hour)', 'Extra Languages (total 4)'],
+    traits: ['Vedalken Dispassion (adv on all INT/WIS/CHA saves)', 'Tireless Precision (one of Arcana, History, Investigation, Medicine, Performance or Sleight of Hand, and one tool; add 1d4 to checks with them)', 'Partially Amphibious (hold breath 1 hour)', 'Extra Languages (total 4)'],
     uses: [{ key: 'partially-amphibious', name: "Partially Amphibious", max: 1, recharge: 'long' }],
+    skillChoices: { count: 1, from: ['arcana', 'history', 'investigation', 'medicine', 'performance', 'sleightOfHand'] },
   },
 
   // ── Spelljammer: Adventures in Space ───────────────────────────────────────
@@ -744,8 +761,10 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     category: 'Uncommon',
     chooseAbilityBonuses: 3,
     grantedLanguages: ['Common', 'Gnomish'],
-    conditionImmunities: ['magical sleep'],
-    traits: ['Built for Success (add 1d4 to one attack/ability check/save 1/LR)', 'Mechanical Nature (no breathe/eat/drink, immune to disease, immune to magic sleep)', "Sentry's Rest (6hr inactive = long rest)", 'Specialized Design (1 skill + 1 tool proficiency)', 'Armored Casing (AC 13 + DEX when unarmored)'],
+    resistances: ['poison'],
+    immunities: ['disease'],
+    advantages: ['Saving throws vs paralyzed', 'Saving throws vs poisoned'],
+    traits: ['Built for Success (add 1d4 to an attack roll, check or save after seeing the d20, PB times per long rest)', 'Mechanical Nature (poison resistance, immune to disease, adv on saves vs paralyzed and poisoned; no need to eat, drink or breathe)', "Sentry's Rest (6hr inactive = long rest)", 'Specialized Design (two tools of your choice)', 'Armored Casing (AC 13 + DEX when unarmored)'],
     uses: [{ key: 'built-for-success', name: "Built for Success", max: 'pb', recharge: 'long' }],
   },
   giff: {
@@ -769,17 +788,16 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     category: 'Exotic',
     chooseAbilityBonuses: 3,
     grantedLanguages: ['Common'],
-    immunities: ['poison'],
-    conditionImmunities: ['poisoned', 'grappled', 'restrained'],
-    traits: ['Amorphous (squeeze through 1-inch gaps)', 'Pseudopod (10ft reach unarmed strike)', 'Ooze Nature (no breathe/eat/drink, immune to poison damage & poisoned, no sleep needed)', 'Shape Self (alter color and shape; advantage on Deception vs creatures seeing your true form)'],
+    resistances: ['acid', 'poison'],
+    advantages: ['Saving throws vs poisoned', 'Checks to start or escape a grapple'],
+    traits: ['Amorphous (squeeze through 1-inch gaps; advantage on checks to start or escape a grapple)', 'Hold Breath (1 hour)', 'Natural Resilience (acid and poison resistance; adv on saves vs poisoned)', 'Shape Self (alter color and shape; advantage on Deception vs creatures seeing your true form)'],
   },
   'thri-kreen': {
     category: 'Exotic',
     chooseAbilityBonuses: 3,
     grantedLanguages: ['Thri-kreen (telepathic; can understand Common but cannot speak it)'],
     naturalArmor: { base: 13, addDex: true },
-    traits: ['Darkvision 60ft', 'Secondary Arms (2 extra arms; hold/use light weapons & hand crossbows)', 'Sleepless (no magical sleep; no need to sleep)', 'Carapace (natural AC 13+DEX)', 'Telepathy (60ft; no shared language required)'],
-    conditionImmunities: ['magical sleep'],
+    traits: ['Darkvision 60ft', 'Secondary Arms (2 extra arms; hold/use light weapons & hand crossbows)', 'Sleepless (no need to sleep; can stay conscious during a long rest)', 'Carapace (natural AC 13+DEX)', 'Telepathy (60ft; no shared language required)'],
   },
 
   // Spelljammer: Astral Adventurer's Guide; the Astral Fire cantrip is a choice in raceVariants.ts
@@ -821,8 +839,8 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     category: 'Uncommon',
     abilityBonuses: { con: 2, str: 1 },
     grantedLanguages: ['Common', 'Leonin'],
-    grantedSkills: ['intimidation'],
-    traits: ['Darkvision 60ft', 'Claws (1d4 slashing unarmed; bonus action two-claw flurry 1/SR)', "Hunter's Instincts (Intimidation, Perception, or Survival proficiency)", 'Daunting Roar (bonus action: frighten enemies in 10ft until end of next turn, WIS save DC 8+PB+CON, 1/SR)', 'Speed 35ft'],
+    skillChoices: { count: 1, from: ['athletics', 'intimidation', 'perception', 'survival'] },
+    traits: ['Darkvision 60ft', 'Claws (unarmed strikes deal 1d4 + STR slashing)', "Hunter's Instincts (one of Athletics, Intimidation, Perception or Survival)", 'Daunting Roar (bonus action: frighten enemies in 10ft until end of next turn, WIS save DC 8+PB+CON, 1/SR)', 'Speed 35ft'],
     uses: [{ key: 'daunting-roar', name: "Daunting Roar", max: 1, recharge: 'short' }],
     naturalWeapons: [{ name: 'Claws', damage: '1d4', damageType: 'slashing' }],
   },
@@ -832,9 +850,10 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     category: 'Uncommon',
     abilityBonuses: { dex: 2, cha: 1 },
     grantedLanguages: ['Common', 'one language of your choice'],
-    traits: ['Fearless (immune to the frightened condition)', 'Kender Aptitude (proficiency in one of: Insight/Investigation/Sleight of Hand/Stealth/Thieves\' Tools; roll min 10 on those checks 1/LR)', 'Taunt (bonus action: impose disadv on one enemy\'s attacks vs others, WIS save DC 8+PB+CHA, 1/SR)'],
+    traits: ['Fearless (advantage on saves to avoid or end being frightened; once per long rest, a failed one can succeed instead)', 'Kender Aptitude (one of Insight, Investigation, Sleight of Hand, Stealth or Survival)', 'Taunt (bonus action, 60 ft: on a failed WIS save (DC 8 + PB + INT, WIS or CHA) the target has disadvantage on attacks against anyone but you until your next turn; PB times per long rest)'],
     uses: [{ key: 'fearless', name: "Fearless", max: 1, recharge: 'long' }, { key: 'taunt', name: "Taunt", max: 'pb', recharge: 'long' }],
-    conditionImmunities: ['frightened'],
+    skillChoices: { count: 1, from: ['insight', 'investigation', 'sleightOfHand', 'stealth', 'survival'] },
+    advantages: ['Saving throws vs frightened'],
   },
 }
 

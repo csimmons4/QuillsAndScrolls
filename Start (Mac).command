@@ -6,7 +6,7 @@
 
 cd "$(dirname "$0")" || exit 1
 
-NODE_VERSION="v24.22.3"
+NODE_VERSION="v24.24.0"
 # Node 24 needs macOS 13.5 or newer. Node 22, which the app runs on too, needs macOS 11.
 NODE_VERSION_OLDER_MAC="v22.24.0"
 MAC_VERSION="$(sw_vers -productVersion)"

@@ -34,7 +34,13 @@ export function sumItemBonuses(equipment: EquipmentItem[], items: ItemDef[]): It
     skillProficiencies: [], skillExpertise: [],
   }
   const bySlug = new Map(items.map(i => [i.slug, i]))
-  const wearingArmorOrShield = equipment.some(e => e.equipped && !!bySlug.get(e.itemSlug)?.armorStats)
+  // Armor of no one kind (Mithral, "medium or heavy") has no stats of its own: it's still armor,
+  // whether or not its kind has been picked on its card
+  const wearingArmorOrShield = equipment.some(e => {
+    if (!e.equipped) return false
+    const def = bySlug.get(e.itemSlug)
+    return !!def?.armorStats || !!e.baseArmor || def?.type === 'Armor'
+  })
   for (const slot of equipment) {
     const def = bySlug.get(slot.itemSlug)
     if (!def || !itemIsActive(slot, def)) continue

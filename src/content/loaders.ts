@@ -372,6 +372,7 @@ export const ItemSchema = z.object({
     checkAdvantage: z.array(z.enum(ABILITY_VALUES)).optional(),     // ability checks (skills) using these
     checkDisadvantage: z.array(z.enum(ABILITY_VALUES)).optional(),
     rollBonusDice: z.string().optional(),                 // Bless: added to attack rolls and saves
+    asSpell: z.enum(['bless', 'haste']).optional(),       // the spell it is (Heroism, Speed): the same spell on you doesn't add twice
     weaponDamageDice: z.string().optional(),              // Enlarge '+1d4' / Reduce '−1d4'
     resistances: z.array(z.string()).optional(),
     conditionImmunities: z.array(z.string()).optional(),
@@ -413,6 +414,8 @@ const SubraceSchema = z.object({
   extraLanguages: z.number().optional(),   // languages of the player's choice
   expandedSpells: z.array(z.string()).optional(),  // a dragonmark's Spells of the Mark (slugs)
   uses: z.array(FeatUseSchema).optional(),           // limited uses (an aasimar's Radiant Soul)
+  resistances: z.array(z.string()).optional(),       // added to the race's (Stout Resilience)
+  advantages: z.array(z.string()).optional(),        // added to the race's (Duergar Resilience)
 })
 
 export const RaceSchema = z.object({
