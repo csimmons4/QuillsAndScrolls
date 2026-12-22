@@ -515,6 +515,96 @@ describe('Sheet numbers', () => {
   }, SLOW.timeout)
 })
 
+describe('Damage and conditions', () => {
+  const fighter = (extra: Parameters<typeof makeChar>[2] = {}) => makeChar(
+    [{ classSlug: 'fighter', level: 1, hitDieRolls: [10] }], { con: 14 },   // 12 max HP
+    { name: 'Test Fighter', hp: { current: 12, temp: 0 }, ...extra },
+  )
+
+  it('a damage type halves the hit on a resistance, and Undo puts it back', async () => {
+    const char = fighter({ name: 'Test Tiefling', raceSlug: 'tiefling', subraceSlug: 'asmodeus' })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await user.type(await screen.findByLabelText(/Amount to damage/, undefined, find), '9')
+    // with no type it comes off as typed
+    expect(screen.getByRole('button', { name: /^Damage/ }).textContent).toMatch(/→ 3/)
+    await user.selectOptions(screen.getByLabelText('Damage type'), 'fire')
+    expect(screen.getByText('Resisted: you take 4 of 9')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: /^Damage/ }))
+    await saved(server, char.id, c => c.hp.current === 8)
+    await user.click(await screen.findByRole('button', { name: 'Undo' }))
+    await saved(server, char.id, c => c.hp.current === 12)
+  }, SLOW.timeout)
+
+  it('Relentless Endurance asks before a hit drops a half-orc to 0', async () => {
+    const char = fighter({ name: 'Test Half-Orc', raceSlug: 'half-orc' })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await user.type(await screen.findByLabelText(/Amount to damage/, undefined, find), '15')
+    await user.click(screen.getByRole('button', { name: /^Damage/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Relentless Endurance' })
+    await user.click(within(dialog).getByRole('button', { name: 'Drop to 1 hit point' }))
+    const after = await saved(server, char.id, c => c.hp.current === 1)
+    expect(after.classResources['race:relentless-endurance']).toBe(0)
+    // used up, the next hit drops them without asking
+    await user.type(screen.getByLabelText(/Amount to damage/), '3')
+    await user.click(screen.getByRole('button', { name: /^Damage/ }))
+    await saved(server, char.id, c => c.hp.current === 0)
+    expect(screen.queryByRole('dialog', { name: 'Relentless Endurance' })).toBeNull()
+  }, SLOW.timeout)
+
+  it('exhaustion 4 halves max HP, 6 is death after asking', async () => {
+    const char = fighter()
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await user.click(await screen.findByRole('button', { name: 'Exhaustion 4' }, find))
+    await saved(server, char.id, c => c.exhaustionLevel === 4 && c.hp.current === 6)
+    expect(screen.getByTitle('Hit point maximum, halved by exhaustion 4').textContent).toBe('6')
+    // exhaustion 2 (and 4) halve the speed: 30 → 15
+    expect(screen.getByText('15ft')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Exhaustion 6' }))
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Exhaustion 6' }))
+    const after = await saved(server, char.id, c => c.exhaustionLevel === 6)
+    expect(after.hp.current).toBe(0)
+    expect(after.deathSaves.failures).toBe(3)
+    expect(await screen.findByText('YOU HAVE DIED')).toBeTruthy()
+  }, SLOW.timeout)
+
+  it('conditions: speed 0, marks on saves and attacks, concentration ends, and an immunity is named', async () => {
+    const char = wizard(3, { concentratingOn: 'blur', raceSlug: 'dwarf', subraceSlug: 'hill' })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    const add = await screen.findByLabelText('Add a condition', undefined, find)
+    await user.selectOptions(add, 'Restrained')
+    await saved(server, char.id, c => c.conditions.includes('Restrained'))
+    expect(screen.getByText('0ft')).toBeTruthy()
+    expect(screen.getByText(/Disadvantage on attack rolls: Restrained/)).toBeTruthy()
+    // a paralyzed wizard drops concentration, and fails STR and DEX saves
+    await user.selectOptions(screen.getByLabelText('Add a condition'), 'Paralyzed')
+    const after = await saved(server, char.id, c => c.conditions.includes('Paralyzed'))
+    expect(after.concentratingOn).toBeUndefined()
+    expect(screen.getAllByTitle(/^Fails automatically: Paralyzed/).length).toBe(2)
+  }, SLOW.timeout)
+
+  it('a condition the character is immune to says so and changes nothing', async () => {
+    const char = wizard(3, { name: 'Test Yuan-ti', raceSlug: 'yuan-ti' })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    const add = await screen.findByLabelText('Add a condition', undefined, find)
+    expect(within(add).getByRole('option', { name: 'Poisoned (you’re immune)' })).toBeTruthy()
+    await user.selectOptions(add, 'Poisoned')
+    await saved(server, char.id, c => c.conditions.includes('Poisoned'))
+    expect(screen.getByText('You’re immune: it has no effect on you.')).toBeTruthy()
+    expect(screen.queryByText(/Disadvantage on attack rolls/)).toBeNull()
+    expect(screen.queryAllByTitle(/^Disadvantage: Poisoned/)).toEqual([])
+  }, SLOW.timeout)
+})
+
 describe('Notes: campaign board', () => {
   it('saves a note’s new colour, and deletes a note cleanly', async () => {
     const char = wizard(1)

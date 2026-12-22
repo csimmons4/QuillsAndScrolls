@@ -10,6 +10,7 @@ import { HourglassIcon, MoonIcon, LevelUpIcon, SaveIcon, CheckIcon, ExportIcon, 
 import { PortraitPicker } from '../components/PortraitPicker'
 import { FeatAbilityPicker } from '../components/FeatAbilityPicker'
 import { Tab, spellDurationMinutes } from './sheet/helpers'
+import { DAMAGE_TYPES } from '../character/conditionEffects'
 import { useSheetModel } from './sheet/useSheetModel'
 import { HistoryButton } from '../components/HistoryDialog'
 import { takeSnapshot } from '../storage/charApi'
@@ -153,6 +154,20 @@ export default function Sheet() {
     quickAfterDamage,
     quickAfterHeal,
     applyDamage,
+    damageType,
+    setDamageType,
+    damageMagical,
+    setDamageMagical,
+    enduranceOffer,
+    setEnduranceOffer,
+    takeQuickDamage,
+    healBy,
+    gainTempHp,
+    quickHit,
+    speedSource,
+    checkMarks,
+    conditionFx,
+    maxHpAt,
     raging,
     setRaging,
     blessed,
@@ -268,7 +283,7 @@ export default function Sheet() {
                 onValue={n => patch({ hp: { ...char.hp, current: n } })}
               />
               <span className="text-base text-parchment-300 select-none">/</span>
-              <span className="text-base font-medium text-parchment-400" title="Hit point maximum">{maxHp}</span>
+              <span className={`text-base font-medium ${conditionFx.maxHpHalved ? 'text-red-500' : 'text-parchment-400'}`} title={conditionFx.maxHpHalved ? 'Hit point maximum, halved by exhaustion 4' : 'Hit point maximum'}>{maxHp}</span>
               {featBonuses.hpBonusPerLevel > 0 && (
                 <span className="text-xs text-amber-500 ml-1">+{featBonuses.hpBonusPerLevel * level} Tough</span>
               )}
@@ -317,7 +332,7 @@ export default function Sheet() {
                 placeholder="0"
                 value={damageInput}
                 onChange={e => setDamageInput(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter' && quickValid) { applyDamage(quickN); setDamageInput('') } }}
+                onKeyDown={e => { if (e.key === 'Enter' && quickValid) takeQuickDamage() }}
               />
               <button
                 type="button"
@@ -331,7 +346,7 @@ export default function Sheet() {
                 type="button"
                 disabled={!quickValid}
                 className="flex-1 min-w-0 py-1.5 px-1 rounded text-sm font-medium transition-colors bg-red-100 text-red-700 border border-red-200 hover:bg-red-200 disabled:opacity-40 disabled:cursor-not-allowed"
-                onClick={() => { applyDamage(quickN); setDamageInput('') }}
+                onClick={takeQuickDamage}
               >
                 <div>Damage</div>
                 {quickAfterDamage !== null && <div className="text-xs opacity-70">→ {quickAfterDamage}</div>}
@@ -340,7 +355,7 @@ export default function Sheet() {
                 type="button"
                 disabled={!quickValid}
                 className="flex-1 min-w-0 py-1.5 px-1 rounded text-sm font-medium transition-colors bg-green-100 text-green-700 border border-green-200 hover:bg-green-200 disabled:opacity-40 disabled:cursor-not-allowed"
-                onClick={() => { applyHealing(quickN); setDamageInput('') }}
+                onClick={() => { healBy(quickN); setDamageInput(''); setDamageType('') }}
               >
                 <div>Heal</div>
                 {quickAfterHeal !== null && <div className="text-xs opacity-70">→ {quickAfterHeal}</div>}
@@ -350,12 +365,31 @@ export default function Sheet() {
                 disabled={!quickValid}
                 className="flex-1 min-w-0 py-1.5 px-1 rounded text-sm font-medium transition-colors bg-blue-100 text-blue-700 border border-blue-200 hover:bg-blue-200 disabled:opacity-40 disabled:cursor-not-allowed"
                 title="Temporary hit points don't add together — you keep the larger amount"
-                onClick={() => { patch({ hp: { ...char.hp, temp: Math.max(char.hp.temp, quickN) } }); setDamageInput('') }}
+                onClick={() => { gainTempHp(quickN); setDamageInput(''); setDamageType('') }}
               >
                 <div>Temp</div>
                 {quickValid && <div className="text-xs opacity-70">→ {Math.max(char.hp.temp, quickN)}</div>}
               </button>
             </div>
+          </div>
+          {/* The damage's type: resistance halves it, immunity takes none (PHB p.197) */}
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1.5 text-xs">
+            <select className="input text-xs py-0.5 w-auto" aria-label="Damage type" value={damageType}
+              onChange={e => { setDamageType(e.target.value as typeof damageType); setDamageMagical(false) }}>
+              <option value="">No damage type</option>
+              {DAMAGE_TYPES.map(t => <option key={t} value={t}>{t[0].toUpperCase() + t.slice(1)}</option>)}
+            </select>
+            {quickHit?.askMagical && (
+              <label className="flex items-center gap-1.5 text-parchment-600">
+                <input type="checkbox" checked={damageMagical} onChange={e => setDamageMagical(e.target.checked)} />
+                From a magical attack
+              </label>
+            )}
+            {quickHit?.how && (
+              <span className={quickHit.how === 'immune' ? 'text-green-700 font-semibold' : 'text-amber-700 font-semibold'}>
+                {quickHit.how === 'immune' ? `Immune: you take no ${damageType} damage` : `Resisted: you take ${quickHit.taken} of ${quickN}`}
+              </span>
+            )}
           </div>
         </div>
 
@@ -365,8 +399,9 @@ export default function Sheet() {
         <div className="flex-1 grid grid-cols-4 sm:grid-cols-5 gap-1.5 sm:gap-2">
           {[
             { label: 'AC', value: ac, note: acSource + (stealthDisadv ? ' ⚠ Stealth disadv.' : '') },
-            { label: 'Initiative', value: formatMod(initiative), note: [featBonuses.initiativeBonus ? `+${featBonuses.initiativeBonus} Alert` : '', raceDef?.initiativePb ? `+${pb} Hare-Trigger` : '', ...initiativeFeatures(effectiveChar).filter(f => f.bonus > 0).map(f => `+${f.bonus} ${f.name}`)].filter(Boolean).join(' · ') || undefined },
+            { label: 'Initiative', value: formatMod(initiative), note: [featBonuses.initiativeBonus ? `+${featBonuses.initiativeBonus} Alert` : '', raceDef?.initiativePb ? `+${pb} Hare-Trigger` : '', ...initiativeFeatures(effectiveChar).filter(f => f.bonus > 0).map(f => `+${f.bonus} ${f.name}`), checkMarks.dex.dis.length && !checkMarks.dex.adv.length ? `Disadvantage: ${checkMarks.dex.dis.join(', ')}` : '', checkMarks.dex.adv.length && !checkMarks.dex.dis.length ? `Advantage: ${checkMarks.dex.adv.join(', ')}` : ''].filter(Boolean).join(' · ') || undefined },
             { label: 'Speed', value: `${speed}ft`, note: [
+              speedSource ? `Speed ${speedSource}` : '',
               wildShapeForm ? `${wildShapeForm.name}${wildShapeForm.notes ? `, ${wildShapeForm.notes.replace(/^Also /, '')}` : ''}` : '',
               potionFx.speedMultiplier > 1 ? `×${potionFx.speedMultiplier} ${spellsOnYou.has('haste') ? 'Haste' : 'potion'}`
                 : wildShapeForm ? ''
@@ -897,6 +932,26 @@ export default function Sheet() {
         </div>
       )}
 
+      {/* Relentless Endurance: a hit that would drop you to 0 */}
+      {enduranceOffer && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="card max-w-sm w-full p-5" role="dialog" aria-modal="true" aria-label="Relentless Endurance">
+            <h2 className="section-header">Relentless Endurance</h2>
+            <p className="text-sm text-parchment-600 mb-5">
+              That hit ({enduranceOffer.amount} damage) drops you to 0 hit points. You can drop to 1 hit point instead, once per long rest.
+            </p>
+            <div className="flex gap-2 justify-end">
+              <button type="button" className="btn-secondary" onClick={() => { const o = enduranceOffer; setEnduranceOffer(null); applyDamage(o.amount, { label: o.label, endurance: false }) }}>
+                Fall to 0
+              </button>
+              <button type="button" className="btn-primary" onClick={() => { const o = enduranceOffer; setEnduranceOffer(null); applyDamage(o.amount, { label: o.label, endurance: true }) }}>
+                Drop to 1 hit point
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Concentration save after taking damage */}
       {concCheck && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
@@ -935,7 +990,7 @@ export default function Sheet() {
             <h2 className="section-header">Long Rest</h2>
             <p className="text-sm text-parchment-600 mb-4">Taking a long rest will fully restore your HP, spell slots, class resources, and recover half your hit dice.</p>
             <ul className="text-xs text-parchment-500 space-y-1 mb-6">
-              <li>• HP restored to {maxHp}</li>
+              <li>• HP restored to {maxHpAt(Math.max(0, char.exhaustionLevel - 1))}</li>
               <li>• All spell slots restored</li>
               <li>• All class resources restored</li>
               {char.concentratingOn && <li>• Concentration on {concSpellName} ends</li>}
@@ -984,7 +1039,8 @@ export default function Sheet() {
                     toRecover -= recover
                   }
                   patch({
-                    hp: { ...char.hp, current: maxHp, temp: 0 },  // temporary HP don't last through a long rest
+                    // to the maximum once exhaustion is a level lower (exhaustion 4 halves it); temporary HP don't last
+                    hp: { ...char.hp, current: maxHpAt(Math.max(0, char.exhaustionLevel - 1)), temp: 0 },
                     concentratingOn: undefined,
                     summons: char.summons.filter(s => s.templateKey !== 'wild-shape'),  // Wild Shape has run out
                     classResources: { ...char.classResources, ...resets, 'breath-weapon-used': 0 },

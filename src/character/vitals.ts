@@ -9,6 +9,7 @@ import { hpMax, totalLevel, passivePerception, skillMod, spellSaveDC } from './d
 import { featChoicesOf, featPicksOf, sumFeatBonuses } from './featBonuses'
 import { sumItemBonuses, effectiveAbilityScores } from './itemBonuses'
 import { runningPotions, sumPotionEffects } from './potionEffects'
+import { conditionEffects } from './conditionEffects'
 import { infusionBonus } from '../data/classData'
 import { artificerLevelOf, computeFullAC, toSkillKey } from '../routes/sheet/helpers'
 import { characterRace } from './race'
@@ -91,7 +92,9 @@ export function restingVitals(char: Character, content: Content): RestingVitals 
   const armor = computeFullAC(effectiveChar, featBonuses.naturalArmorBase, content.items, raceDef, itemBonuses.acBonus, featSlugs.includes('medium-armor-master') ? 3 : 2)
   const dcs = char.classes.map(c => spellSaveDC(effectiveChar, c.classSlug, content)).filter(dc => dc > 0)
   return {
-    maxHp: (hpMax(effectiveChar, content) + featBonuses.hpBonusPerLevel * totalLevel(char)) * fx.hpMultiplier,
+    // exhaustion 4 halves it, as on the sheet
+    maxHp: Math.floor((hpMax(effectiveChar, content) + featBonuses.hpBonusPerLevel * totalLevel(char)) * fx.hpMultiplier
+      / (conditionEffects(char.conditions, char.exhaustionLevel, []).maxHpHalved ? 2 : 1)),
     ac: (form ? form.ac : armor.ac) + fx.acBonus,
     acSource: (form ? `${form.name} (Wild Shape)` : armor.source) + (fx.acBonus ? ` +${fx.acBonus} potion` : ''),
     passivePerception: passivePerception(skillChar) + featBonuses.passivePerceptionBonus + itemBonuses.abilityCheckBonus,

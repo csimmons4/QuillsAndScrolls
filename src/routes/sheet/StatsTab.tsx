@@ -9,6 +9,7 @@ import { ABILITY_FULL, ABILITY_LABELS, CONDITIONS, SIMPLE_WEAPON_SLUGS, SkillSou
 import { useSheet } from './SheetContext'
 import { WILD_SHAPE_BEASTS, ELEMENTAL_FORMS, canElementalWildShape, wildShapeLimits, wildShapeBlocked, formatCr } from '../../data/wildShapeBeasts'
 import { NumberInput } from '../../components/NumberInput'
+import { RollMarkChip, AttackRollNote } from '../../components/RollMarkChip'
 
 /** The Stats tab: attacks, ability scores, saves, skills, status and proficiencies */
 export function StatsTab() {
@@ -25,6 +26,13 @@ export function StatsTab() {
     save,
     offerUndo,
     patch,
+    saveMarks,
+    checkMarks,
+    attackMark,
+    conditionFx,
+    conditionImmunities,
+    addCondition,
+    setExhaustion,
     level,
     pb,
     featSlugs,
@@ -85,6 +93,7 @@ export function StatsTab() {
       {/* Attacks — full width, first: they're what you look at most in a fight */}
       <div className="card">
         <h2 className="section-header">Attacks</h2>
+        <AttackRollNote mark={attackMark} />
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
@@ -252,13 +261,8 @@ export function StatsTab() {
                   {a === 'con' && featBonuses.concentrationAdvantage && (
                     <span className="text-xs bg-amber-100 text-amber-700 rounded px-1.5 py-0.5">War Caster</span>
                   )}
-                  {/* Active potions: advantage/disadvantage (they cancel out) and Bless dice */}
-                  {potionFx.saveAdvantage.has(a) && !potionFx.saveDisadvantage.has(a) && (
-                    <span className="text-xs bg-teal-100 text-teal-700 rounded px-1.5 py-0.5" title="From an active potion">Adv</span>
-                  )}
-                  {potionFx.saveDisadvantage.has(a) && !potionFx.saveAdvantage.has(a) && (
-                    <span className="text-xs bg-red-100 text-red-700 rounded px-1.5 py-0.5" title="From an active potion">Disadv</span>
-                  )}
+                  {/* Advantage/disadvantage (they cancel out) or automatic failure, from potions, Rage, a race, conditions; and Bless dice */}
+                  <RollMarkChip mark={saveMarks[a]} />
                   {potionFx.rollBonusDice.map(d => (
                     <span key={d} className="text-xs bg-teal-100 text-teal-700 rounded px-1.5 py-0.5" title="From an active potion">{d}</span>
                   ))}
@@ -455,15 +459,8 @@ export function StatsTab() {
                     />
                     <span className="w-8 font-semibold tabular-nums text-right text-parchment-700 shrink-0">{formatMod(skillMod(effectiveCharSkills, skill) + itemBonuses.abilityCheckBonus)}</span>
                     <span className={`flex-1 min-w-0 ${effectiveExpert ? 'font-semibold' : ''}`}>{SKILL_LABELS[skill]}</span>
-                    {(() => {
-                      // Active potions giving advantage/disadvantage on this skill's ability checks
-                      const ab = SKILL_ABILITY[skill]
-                      const adv = potionFx.checkAdvantage.has(ab), dis = potionFx.checkDisadvantage.has(ab)
-                      if (adv === dis) return null
-                      return adv
-                        ? <span className="text-[10px] font-semibold rounded px-1.5 py-0.5 bg-teal-100 text-teal-700 shrink-0" title="From an active potion">Adv</span>
-                        : <span className="text-[10px] font-semibold rounded px-1.5 py-0.5 bg-red-100 text-red-700 shrink-0" title="From an active potion">Disadv</span>
-                    })()}
+                    {/* Advantage or disadvantage on this skill's ability checks (potions, Rage, conditions, exhaustion) */}
+                    <RollMarkChip mark={checkMarks[SKILL_ABILITY[skill]]} small />
                     {isModified && (
                       <button type="button" onClick={() => resetSkill(skill)}
                         title={`Changed by hand. Originally ${skillBaseProf.has(skill) ? (skillBaseExpert.has(skill) ? 'expertise' : 'proficient') : 'not proficient'}. Click to reset.`}
@@ -692,7 +689,8 @@ export function StatsTab() {
                 <button
                   key={lvl}
                   title={(['Disadv. on ability checks','Speed halved','Disadv. on attacks & saves','HP max halved','Speed = 0','Death'])[lvl-1]}
-                  onClick={() => patch({ exhaustionLevel: char.exhaustionLevel === lvl ? lvl - 1 : lvl })}
+                  onClick={() => setExhaustion(char.exhaustionLevel === lvl ? lvl - 1 : lvl)}
+                  aria-label={`Exhaustion ${lvl}`} aria-pressed={char.exhaustionLevel >= lvl}
                   className={`w-7 h-7 rounded text-xs font-bold border-2 transition-colors ${
                     char.exhaustionLevel >= lvl
                       ? lvl === 6 ? 'bg-red-700 border-red-700 text-white' : 'bg-red-500 border-red-500 text-white'
@@ -722,7 +720,9 @@ export function StatsTab() {
                         title={`Remove ${name}`} aria-label={`Remove ${name}`}
                         className="text-xs text-red-400 hover:text-red-700 transition-colors">✕</button>
                     </div>
-                    {CONDITIONS.find(c => c.name === name) && (
+                    {conditionFx.ignored.includes(name) ? (
+                      <p className="text-xs text-green-700 leading-snug mt-0.5">You’re immune: it has no effect on you.</p>
+                    ) : CONDITIONS.find(c => c.name === name) && (
                       <p className="text-xs text-parchment-600 leading-snug mt-0.5">{CONDITIONS.find(c => c.name === name)!.effect}</p>
                     )}
                   </li>
@@ -731,10 +731,10 @@ export function StatsTab() {
             )}
             {CONDITIONS.some(c => !char.conditions.includes(c.name)) && (
               <select className="input text-xs py-1" value="" aria-label="Add a condition"
-                onChange={e => { if (e.target.value) patch({ conditions: [...char.conditions, e.target.value] }) }}>
+                onChange={e => { if (e.target.value) addCondition(e.target.value) }}>
                 <option value="">+ Add a condition…</option>
                 {CONDITIONS.filter(c => !char.conditions.includes(c.name)).map(c => (
-                  <option key={c.name} value={c.name}>{c.name}</option>
+                  <option key={c.name} value={c.name}>{c.name}{conditionImmunities.some(i => i.toLowerCase() === c.name.toLowerCase()) ? ' (you’re immune)' : ''}</option>
                 ))}
               </select>
             )}

@@ -8,6 +8,7 @@ import type { SpellDef } from '../../content/loaders'
 import { ABILITY_FULL, DAMAGE_TYPE_STYLE, SPELL_ROLE_STYLE, spellRole, spellHealing, computeUpcastDamage, parseUpcastScaling, spellDamageParts, spellDamageText, type SpellDamagePart } from './helpers'
 import { SpellRoleIcon } from '../../components/SpellRoleIcon'
 import { useSheet } from './SheetContext'
+import { RollMarkChip } from '../../components/RollMarkChip'
 import { originExpandedSpells } from '../../character/race'
 import { Paragraphs } from '../../components/Paragraphs'
 
@@ -49,6 +50,7 @@ export function SpellsTab() {
     spellClassSlug,
     raceDef,
     withSpellDamageMod,
+    attackMark,
   } = useSheet()
 
   /** What gave a spell the class didn't teach: a feat, Strixhaven, or the race (High Elf, a half-elf's heritage) */
@@ -711,6 +713,8 @@ export function SpellsTab() {
                     <span className="text-2xl font-bold leading-none text-violet-800">{formatMod(totalSpellAtk(spellClassSlug))}</span>
                     <span className="text-[10px] font-bold uppercase tracking-widest text-violet-600">Attack</span>
                   </div>
+                  {/* Spell attacks are attack rolls: conditions and exhaustion give them advantage or disadvantage */}
+                  <RollMarkChip mark={attackMark} />
                 </div>
 
                 {(() => {

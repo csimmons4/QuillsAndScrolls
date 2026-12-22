@@ -17,6 +17,7 @@ import { useRecentCharacter } from '../../storage/recentCharacter'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { featArmorKinds } from '../../character/proficiencies'
 import { runningPotions, sumPotionEffects } from '../../character/potionEffects'
+import { DAMAGE_TYPES, INCAPACITATING, conditionEffects, damageAfterDefenses, noMark, type DamageType, type RollMark } from '../../character/conditionEffects'
 import type { ArmorStats } from '../../content/loaders'
 import { ABILITY_LABELS, Tab, artificerLevelOf, computeFullAC, weaponAbility, deriveResistances, deriveSkillSources, missingProficiencies, resolveArmor, resolveWeapon, magicBonus, isWeaponProficient, weaponUseOf, weaponExtraDamage, weaponMagicOf, fightingStyles, offHandWeapon, weaponAttackBonus, weaponDamageMod, isMonkWeapon } from './helpers'
 import { DRACONIC_ANCESTRIES } from '../../data/raceData'
@@ -75,6 +76,12 @@ export function useSheetModel() {
   const [openFeatures, setOpenFeatures] = useState<Set<string>>(new Set())
   const [allFeaturesOpen, setAllFeaturesOpen] = useState(false)
   const [damageInput, setDamageInput] = useState('')
+  // The Damage box's damage type ('' = taken as typed) and whether the attack was magical (for a
+  // resistance to nonmagical attacks only)
+  const [damageType, setDamageType] = useState<DamageType | ''>('')
+  const [damageMagical, setDamageMagical] = useState(false)
+  // A hit that would drop you to 0 with Relentless Endurance left: asks whether to use it
+  const [enduranceOffer, setEnduranceOffer] = useState<{ amount: number; label: string } | null>(null)
   const [txAmount, setTxAmount] = useState('')
   const [txCoin, setTxCoin] = useState<Coin>('gp')
   const [txNote, setTxNote] = useState('')
@@ -486,6 +493,38 @@ export function useSheetModel() {
 
   // The race with the character's variant traits applied (Drow Magic in place of Skill Versatility…)
   const raceDef = characterRace(content.races, char)
+
+  // Conditions and exhaustion (PHB appendix A): what they change, unless you're immune. A beast
+  // form's immunities count too (an elemental can't be grappled or poisoned).
+  const baseDefenses = deriveResistances(raceDef, featBonuses, itemBonuses, potionFx)
+  const formImmunities = wildShapeForm?.immunities ?? []
+  const conditionImmunities = [...baseDefenses.conditionImmunities, ...formImmunities.filter(i => !(DAMAGE_TYPES as readonly string[]).includes(i.toLowerCase()))]
+  const conditionFx = conditionEffects(char.conditions, char.exhaustionLevel, conditionImmunities)
+
+  // Advantage, disadvantage and automatic failure on each save, each ability's checks and attack
+  // rolls, with what causes each: potions, Rage, Haste, a race's always-on advantage, conditions
+  const saveMarks = Object.fromEntries(ABILITIES.map(a => [a, noMark()])) as Record<Ability, RollMark>
+  const checkMarks = Object.fromEntries(ABILITIES.map(a => [a, noMark()])) as Record<Ability, RollMark>
+  const attackMark: RollMark = { adv: [...conditionFx.attackAdvantage], dis: [...conditionFx.attackDisadvantage], autoFail: [] }
+  for (const { active, def } of running) {
+    if (!def) continue
+    def.saveAdvantage?.forEach(a => saveMarks[a].adv.push(active.name))
+    def.saveDisadvantage?.forEach(a => saveMarks[a].dis.push(active.name))
+    def.checkAdvantage?.forEach(a => checkMarks[a].adv.push(active.name))
+    def.checkDisadvantage?.forEach(a => checkMarks[a].dis.push(active.name))
+  }
+  if (raging && barbarianLevel > 0) { saveMarks.str.adv.push('Rage'); checkMarks.str.adv.push('Rage') }
+  if (spellsOnYou.has('haste')) saveMarks.dex.adv.push('Haste')
+  for (const adv of raceDef?.advantages ?? []) {
+    const m = adv.match(/^(STR|DEX|CON|INT|WIS|CHA) saving throws$/)
+    if (m) saveMarks[m[1].toLowerCase() as Ability].adv.push(raceDef?.name ?? 'Race')
+  }
+  for (const a of ABILITIES) {
+    checkMarks[a].dis.push(...conditionFx.checkDisadvantage)
+    saveMarks[a].dis.push(...(conditionFx.saveDisadvantage[a] ?? []))
+    saveMarks[a].autoFail.push(...(conditionFx.saveAutoFail[a] ?? []))
+  }
+
   // A Fizban's dragonborn's breath weapon comes back on a long rest only
   const breath = fizbanBreath(char)
   const breathRecharge: 'short' | 'long' = breath ? 'long' : 'short'
@@ -558,7 +597,13 @@ export function useSheetModel() {
   }
 
   const baseMaxHp = hpMax(ownChar, content) + featBonuses.hpBonusPerLevel * level
-  const maxHp = baseMaxHp * potionFx.hpMultiplier  // Giant Size doubles it
+  // Giant Size doubles it; exhaustion 4 halves it (at a given level: maxHpAt). The druid's own
+  // immunities only: an elemental form ignoring exhaustion doesn't keep the druid's maximum whole.
+  const maxHpAt = (exhaustionLevel: number) => {
+    const full = baseMaxHp * potionFx.hpMultiplier
+    return conditionEffects(char.conditions, exhaustionLevel, baseDefenses.conditionImmunities).maxHpHalved ? Math.floor(full / 2) : full
+  }
+  const maxHp = maxHpAt(char.exhaustionLevel)
 
   // Conditions a potion added come off when it ends (unless something else still gives them)
   const conditionsWithout = (ending: typeof char.activePotions) => {
@@ -616,16 +661,19 @@ export function useSheetModel() {
   // Deft Explorer's Roving (ranger 6): +5 ft, and climbing and swimming speeds equal to walking
   const roving = optionalTaken.has('ranger:deft-explorer') && (primalRanger?.level ?? 0) >= 6
   const walkSpeed = raceSpeed + featBonuses.speedBonus + monkMovement + fastMovement + (roving ? 5 : 0)
-  const speed = (wildShapeForm ? wildShapeForm.speed : walkSpeed) * potionFx.speedMultiplier  // Speed (Haste) doubles it
+  // Grappled, restrained, paralyzed… and exhaustion 5 make every speed 0; exhaustion 2 halves them
+  const moveScale = (feet: number) => conditionFx.speedZero.length ? 0 : conditionFx.speedHalved.length ? Math.floor(feet / 2) : feet
+  const speedSource = conditionFx.speedZero.length ? `0 (${conditionFx.speedZero.join(', ')})` : conditionFx.speedHalved.length ? `halved (${conditionFx.speedHalved.join(', ')})` : ''
+  const speed = moveScale((wildShapeForm ? wildShapeForm.speed : walkSpeed) * potionFx.speedMultiplier)  // Speed (Haste) doubles it
   // Fly/swim/climb speeds from potions ("equal to your walking speed" uses the current speed)
   const potionSpeedNotes = potionFx.extraSpeeds.map(s =>
-    `${s.mode[0].toUpperCase()}${s.mode.slice(1)} ${s.feet ?? speed}ft${s.hover ? ' (hover)' : ''}`)
+    `${s.mode[0].toUpperCase()}${s.mode.slice(1)} ${s.feet !== undefined ? moveScale(s.feet) : speed}ft${s.hover ? ' (hover)' : ''}`)
   // Race speeds (a Winged tiefling's flight, which heavy armor grounds); a beast form has its own
   const raceSpeedNotes = wildShapeForm ? [] : [
     ...(raceDef?.extraSpeeds ?? [])
       .filter(s => !((s.notInHeavyArmor || s.notInMediumArmor) && bodyArmorType === 'heavy') && !(s.notInMediumArmor && bodyArmorType === 'medium'))
-      .map(s => `${s.mode[0].toUpperCase()}${s.mode.slice(1)} ${s.feet ?? walkSpeed}ft`),
-    ...(roving ? [`Climb ${walkSpeed}ft`, `Swim ${walkSpeed}ft`] : []),
+      .map(s => `${s.mode[0].toUpperCase()}${s.mode.slice(1)} ${moveScale(s.feet ?? walkSpeed)}ft`),
+    ...(roving ? [`Climb ${moveScale(walkSpeed)}ft`, `Swim ${moveScale(walkSpeed)}ft`] : []),
   ]
   const sneakDice = sneakAttackDice(char)
   const paladinAura = paladinAuraBonus(char)
@@ -865,7 +913,8 @@ export function useSheetModel() {
   const isMulticlassCaster = isMulticlassSpellcaster(char.classes)
   const multiclassMaxes = isMulticlassCaster ? multiclassSpellSlotsMax(char.classes) : null
   const jackOfAllTrades = hasBardJackOfAllTrades(char)
-  const resistances = deriveResistances(raceDef, featBonuses, itemBonuses, potionFx)
+  // Petrified: resistance to all damage
+  const resistances = conditionFx.resistAll.length ? { ...baseDefenses, resistances: [...new Set([...baseDefenses.resistances, 'all damage'])] } : baseDefenses
   const spellClass = char.classes.find(c => spellcastingAbilityFor(c, content))
   const spellClassSlug = spellClass?.classSlug
 
@@ -890,9 +939,15 @@ export function useSheetModel() {
   const hpTextColor = hpPct > 50 ? 'text-green-700' : hpPct > 25 ? 'text-amber-600' : 'text-red-600'
   const quickN = parseInt(damageInput, 10)
   const quickValid = !isNaN(quickN) && quickN > 0
-  const quickAfterDamage = !quickValid ? null
-    : wildShapeForm && quickN < wildShapeForm.hp.current ? wildShapeForm.hp.current - quickN
-    : Math.max(0, char.hp.current - Math.max(0, quickN - (wildShapeForm?.hp.current ?? 0) - char.hp.temp))
+  // Your defenses against a hit (a beast form's too), and what the Damage box's hit comes to
+  const damageDefenses = {
+    resistances: [...resistances.resistances, ...(wildShapeForm?.resistances ?? [])],
+    immunities: [...resistances.immunities, ...formImmunities],
+  }
+  const quickHit = quickValid ? damageAfterDefenses(quickN, damageType, damageDefenses, damageMagical) : null
+  const quickAfterDamage = !quickHit ? null
+    : wildShapeForm && quickHit.taken < wildShapeForm.hp.current ? wildShapeForm.hp.current - quickHit.taken
+    : Math.max(0, char.hp.current - Math.max(0, quickHit.taken - (wildShapeForm?.hp.current ?? 0) - char.hp.temp))
   const quickAfterHeal = !quickValid ? null
     : wildShapeForm ? Math.min(wildShapeForm.hp.max, wildShapeForm.hp.current + quickN)
     : Math.min(maxHp, char.hp.current + quickN)
@@ -907,7 +962,19 @@ export function useSheetModel() {
     patch({ hp: { ...char.hp, current: Math.min(maxHp, char.hp.current + amount) } })
   }
 
-  function applyDamage(amount: number) {
+  /** The Damage box: the amount typed, less what your resistances and immunities take off */
+  function takeQuickDamage() {
+    if (!quickHit) return
+    const typed = damageType ? ` ${damageType}` : ''
+    if (quickHit.taken > 0) {
+      applyDamage(quickHit.taken, { label: quickHit.how === 'resisted' ? `Took ${quickHit.taken}${typed} damage (resisted, half of ${quickN})` : `Took ${quickHit.taken}${typed} damage` })
+    }
+    setDamageInput(''); setDamageType(''); setDamageMagical(false)
+  }
+
+  /** Takes damage: the beast form first, then temporary hit points, then you. `endurance` answers
+   *  Relentless Endurance's offer (undefined: ask, if it would save you) */
+  function applyDamage(amount: number, opts: { label?: string; endurance?: boolean } = {}) {
     if (!char) return
     // In Wild Shape the beast takes it first; at 0 HP you change back and the rest carries over to you
     let hpDamage = amount
@@ -924,14 +991,25 @@ export function useSheetModel() {
     const temp = char.hp.temp
     const overflow = temp > 0 ? Math.max(0, hpDamage - temp) : hpDamage
     const newTemp = temp > 0 ? Math.max(0, temp - hpDamage) : temp
-    const newCurrent = Math.max(0, char.hp.current - overflow)
-    const update: Partial<Character> = { hp: { ...char.hp, temp: newTemp, current: newCurrent }, ...(summons ? { summons } : {}) }
-
+    let newCurrent = Math.max(0, char.hp.current - overflow)
     // Massive damage (PHB p.197): damage left over after dropping to 0 that equals or exceeds
     // your hit point maximum kills outright
-    if (char.hp.current > 0 && overflow - char.hp.current >= maxHp) {
-      update.deathSaves = { successes: 0, failures: 3 }
+    const massive = char.hp.current > 0 && overflow - char.hp.current >= maxHp
+
+    // Relentless Endurance (half-orc, orc): dropped to 0 but not killed outright, you can drop to 1
+    // instead, once per long rest. Asked before anything changes.
+    const endurance = classResources.find(r => r.key === 'race:relentless-endurance')
+    const canEndure = newCurrent === 0 && char.hp.current > 0 && !massive && !!endurance && endurance.current > 0
+    if (canEndure && opts.endurance === undefined) {
+      setEnduranceOffer({ amount, label: opts.label ?? `Took ${amount} damage` })
+      return
     }
+    const endured = canEndure && opts.endurance === true
+    if (endured) newCurrent = 1
+
+    const update: Partial<Character> = { hp: { ...char.hp, temp: newTemp, current: newCurrent }, ...(summons ? { summons } : {}) }
+    if (endured) update.classResources = { ...char.classResources, 'race:relentless-endurance': endurance!.current - 1 }
+    if (massive) update.deathSaves = { successes: 0, failures: 3 }
 
     // Concentration check on damage (RAW: CON save DC = max(10, damage/2); auto-fail at 0 HP).
     // Damage soaked by temporary HP still counts, and the DC uses the whole hit.
@@ -944,7 +1022,45 @@ export function useSheetModel() {
       }
     }
 
+    offerUndo(endured ? `${opts.label ?? `Took ${amount} damage`}; Relentless Endurance kept you at 1` : opts.label ?? `Took ${amount} damage`)
     patch(update)
+  }
+
+  /** Healing and temporary hit points from the Damage box, each undoable */
+  function healBy(amount: number) {
+    offerUndo(`Healed ${amount}`)
+    applyHealing(amount)
+  }
+  function gainTempHp(amount: number) {
+    if (!char) return
+    offerUndo(`${amount} temporary hit points`)
+    patch({ hp: { ...char.hp, temp: Math.max(char.hp.temp, amount) } })
+  }
+
+  /** Adds a condition; one that incapacitates you ends your concentration (PHB p.203) */
+  function addCondition(name: string) {
+    if (!char) return
+    const ends = INCAPACITATING.includes(name) && !!char.concentratingOn
+      && !conditionImmunities.some(c => c.toLowerCase() === name.toLowerCase())
+    if (ends) {
+      const spell = content.spells.find(s => s.slug === char.concentratingOn)?.name ?? char.concentratingOn
+      offerUndo(`${name}: your concentration on ${spell} ended`)
+    }
+    patch({ conditions: [...char.conditions, name], ...(ends ? { concentratingOn: undefined } : {}) })
+  }
+
+  /** Sets the exhaustion level. Exhaustion 4 halves your hit point maximum, so hit points above it
+   *  come down; exhaustion 6 is death (PHB p.291), after asking */
+  async function setExhaustion(level: number) {
+    if (!char) return
+    if (level >= 6 && char.exhaustionLevel < 6) {
+      if (!(await askConfirm({ title: 'Exhaustion 6', message: `Six levels of exhaustion is death: ${char.name} dies.`, confirmLabel: 'Exhaustion 6', danger: true }))) return
+      offerUndo('Exhaustion 6')
+      patch({ exhaustionLevel: 6, hp: { ...char.hp, current: 0, temp: 0 }, deathSaves: { successes: 0, failures: 3 }, concentratingOn: undefined })
+      return
+    }
+    const max = maxHpAt(level)
+    patch({ exhaustionLevel: level, ...(char.hp.current > max ? { hp: { ...char.hp, current: max } } : {}) })
   }
 
   // Agonizing Blast: CHA added to each Eldritch Blast beam's damage
@@ -1243,6 +1359,12 @@ export function useSheetModel() {
     allFeaturesOpen,
     setAllFeaturesOpen,
     damageInput,
+    damageType,
+    setDamageType,
+    damageMagical,
+    setDamageMagical,
+    enduranceOffer,
+    setEnduranceOffer,
     setDamageInput,
     txAmount,
     setTxAmount,
@@ -1424,6 +1546,19 @@ export function useSheetModel() {
     quickAfterDamage,
     quickAfterHeal,
     applyDamage,
+    takeQuickDamage,
+    healBy,
+    gainTempHp,
+    addCondition,
+    setExhaustion,
+    quickHit,
+    conditionFx,
+    conditionImmunities,
+    saveMarks,
+    checkMarks,
+    attackMark,
+    speedSource,
+    maxHpAt,
   }
 }
 
