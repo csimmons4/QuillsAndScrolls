@@ -637,6 +637,47 @@ describe('Feats that teach class options and proficiencies', () => {
   }, SLOW.timeout)
 })
 
+describe('Subclass choices', () => {
+  it('a Knowledge cleric chooses two skills with expertise and two languages on the Features tab', async () => {
+    const char = makeChar([{ classSlug: 'cleric', subclassSlug: 'knowledge', level: 1 }], { wis: 16 }, { name: 'Test Cleric' })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await user.click(await screen.findByRole('button', { name: 'Features' }, find))
+    const card = document.getElementById('subclass-choices')!
+    expect(within(card).getByText('Choices to make')).toBeTruthy()
+    await user.click(within(card).getByRole('button', { name: 'Arcana' }))
+    await user.click(within(card).getByRole('button', { name: 'History' }))
+    // two is all it allows
+    expect((within(card).getByRole('button', { name: 'Nature' }) as HTMLButtonElement).disabled).toBe(true)
+    await user.selectOptions(within(card).getByLabelText('Blessings of Knowledge: a language (1 of 2)'), 'Draconic')
+    await user.selectOptions(within(card).getByLabelText('Blessings of Knowledge: a language (2 of 2)'), 'Celestial')
+    const after = await saved(server, char.id, c => (c.featuresChosen.find(f => f.key === 'knowledge-languages')?.value.length ?? 0) === 2)
+    expect(after.featuresChosen.find(f => f.key === 'knowledge-skills')?.value).toEqual(['arcana', 'history'])
+    expect(within(card).getByText('Your choices')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Stats' }))
+    expect((screen.getByRole('checkbox', { name: 'Arcana proficiency' }) as HTMLInputElement).checked).toBe(true)
+    expect((screen.getByRole('checkbox', { name: 'Arcana expertise' }) as HTMLInputElement).checked).toBe(true)
+  }, SLOW.timeout)
+
+  it('Level Up asks a Kensei monk for a third Kensei weapon at 6th level', async () => {
+    const char = makeChar([{ classSlug: 'monk', subclassSlug: 'kensei', level: 5 }], { dex: 16, wis: 14 }, {
+      name: 'Test Monk', featuresChosen: [{ key: 'kensei-weapons', value: ['Longsword', 'Longbow'] }],
+    })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}/level-up`)
+    const heading = await screen.findByRole('heading', { name: 'Subclass Choices' }, find)
+    const card = heading.parentElement!
+    expect(within(card).getByText(/2 of 3, choose 1 more/)).toBeTruthy()
+    await user.click(within(card).getByRole('button', { name: 'Rapier' }))
+    const apply = screen.getAllByRole('button', { name: 'Apply Level Up' })
+    await user.click(apply[apply.length - 1])
+    const after = await saved(server, char.id, c => c.classes[0].level === 6)
+    expect(after.featuresChosen.find(f => f.key === 'kensei-weapons')?.value).toEqual(['Longsword', 'Longbow', 'Rapier'])
+  }, SLOW.timeout)
+})
+
 describe('Notes: campaign board', () => {
   it('saves a note’s new colour, and deletes a note cleanly', async () => {
     const char = wizard(1)

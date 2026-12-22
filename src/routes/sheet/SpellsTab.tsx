@@ -111,7 +111,7 @@ export function SpellsTab() {
         // (and a warlock patron's Expanded Spell List)
         const originSpells = new Set([
           ...originExpandedSpells(raceDef, char.subraceSlug, content.backgrounds.find(b => b.slug === char.backgroundSlug)),
-          ...subclassExpandedSpells(primarySlug, primaryClass?.subclassSlug),
+          ...subclassExpandedSpells(primarySlug, primaryClass?.subclassSlug, content.spells, char.featuresChosen),
         ])
         const availableSpells = content.spells
           .filter(s => matchesClassFn(s.classes) || originSpells.has(s.slug))

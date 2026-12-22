@@ -115,7 +115,9 @@ function compare(char: Character, cls: string, sub: string, level: number): stri
   const ct = CANTRIPS[caster3]
   if (ct) {
     const start = caster3 === sub ? 3 : 1
-    want('cantrips known', own.filter(s => lvlOf(s.spellSlug) === 0).length, level < start ? 0 : ct[0] + ct[1].filter(l => l <= level).length)
+    // Circle of the Land's Bonus Cantrip: one more druid cantrip from 2nd level (PHB p.68)
+    const bonus = cls === 'druid' && sub === 'land' && level >= 2 ? 1 : 0
+    want('cantrips known', own.filter(s => lvlOf(s.spellSlug) === 0).length, level < start ? 0 : ct[0] + ct[1].filter(l => l <= level).length + bonus)
   }
   const knownTable = SPELLS_KNOWN[caster3]
   if (knownTable) {

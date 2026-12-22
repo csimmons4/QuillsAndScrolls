@@ -22,6 +22,8 @@ import { RACE_VARIANTS, type RaceVariantGroup, type RaceVariantOption } from '..
 import { ORIGIN_SWAPS_KEY, RACE_SIZE_KEY, RACE_SPELL_ABILITY_KEY, RACE_VARIANT_KEY, chosenIncreasesText, raceSizeChoices, raceSpellAbilityChoice, applyOriginSwaps, applyRaceVariants, chosenRaceVariants, originExpandedSpells, originSwapEntries, raceVariantGroups, type OriginSwapKind } from '../character/race'
 import type { RaceToolChoice, SpellDef } from '../content/loaders'
 import { BACKGROUND_VARIANT_KEY, applyBackgroundVariant } from '../character/background'
+import { subclassChoicesOf } from '../data/subclassChoices'
+import { SubclassChoicePicker } from '../components/SubclassChoicePicker'
 
 const STEPS = ['Race', 'Class', 'Background', 'Abilities', 'Skills', 'Equipment', 'Details', 'Review']
 
@@ -235,6 +237,8 @@ export default function Creator() {
   const [selectedL1Spells, setSelectedL1Spells] = useState<string[]>([])
   const [classToolPicks, setClassToolPicks] = useState<string[]>([])
   const [subclass, setSubclass] = useState('')  // only for classes that choose one at level 1
+  // What a level-1 subclass asks for (Divine Soul's affinity, Blessings of Knowledge's skills…); the Features tab asks for any left
+  const [subclassPicks, setSubclassPicks] = useState<Record<string, string[]>>({})
   const [favoredEnemy, setFavoredEnemy] = useState('')      // Ranger level 1
   const [favoredTerrain, setFavoredTerrain] = useState('')  // Ranger level 1
   // Tasha's optional ranger features taken instead (Favored Foe, Deft Explorer)
@@ -596,6 +600,7 @@ export default function Creator() {
     setSelectedL1Spells([])
     setClassToolPicks([])
     setSubclass('')
+    setSubclassPicks({})
     setFavoredEnemy('')
     setFavoredTerrain('')
     setGearChoices({})
@@ -725,6 +730,10 @@ export default function Creator() {
     if (subclass && finalChar.classes[0]) {
       finalChar.classes = [{ ...finalChar.classes[0], subclassSlug: subclass }]
       finalChar = applySubclassProficiencies(finalChar, finalChar.classes[0].classSlug, subclass)
+      for (const { choice } of subclassChoicesOf({ featuresChosen: [], classes: finalChar.classes })) {
+        const picks = subclassPicks[choice.key]
+        if (picks?.length) finalChar.featuresChosen = [...finalChar.featuresChosen.filter(f => f.key !== choice.key), { key: choice.key, value: picks }]
+      }
     }
 
     // Weapon, armor and tool training from the race, subrace and variant (Dwarven Combat Training, …)
@@ -945,7 +954,7 @@ export default function Creator() {
 
   // A dragonmark's Spells of the Mark and a guild's or college's spells join a spellcaster's list
   // (and a warlock patron's Expanded Spell List)
-  const originSpells = new Set([...originExpandedSpells(raceOpts, selectedSubrace, backgrounds.find(b => b.slug === char.backgroundSlug)), ...subclassExpandedSpells(currentClassSlug, subclass)])
+  const originSpells = new Set([...originExpandedSpells(raceOpts, selectedSubrace, backgrounds.find(b => b.slug === char.backgroundSlug)), ...subclassExpandedSpells(currentClassSlug, subclass, spells, Object.entries(subclassPicks).map(([key, value]) => ({ key, value })))])
   const onClassList = (s: SpellDef) => (s.classLists ?? []).includes(currentClassSlug) || originSpells.has(s.slug)
   // A cantrip already known from the race isn't offered again (it would be a wasted pick)
   const classCantrips = spells.filter(s => s.level === 0 && onClassList(s) && s.slug !== raceCantrip)
@@ -1687,7 +1696,7 @@ export default function Creator() {
                     {classOpts.subclasses.map(sc => (
                       <button
                         key={sc.slug}
-                        onClick={() => setSubclass(sc.slug)} aria-pressed={subclass === sc.slug}
+                        onClick={() => { if (sc.slug !== subclass) setSubclassPicks({}); setSubclass(sc.slug) }} aria-pressed={subclass === sc.slug}
                         className={`w-full text-left p-3 rounded border transition-colors ${subclass === sc.slug ? 'border-parchment-600 bg-parchment-50' : 'border-parchment-200 hover:border-parchment-400'}`}
                       >
                         <div className="font-medium text-sm flex items-start justify-between gap-2">{sc.name}<Picked on={subclass === sc.slug} /></div>
@@ -1695,6 +1704,21 @@ export default function Creator() {
                       </button>
                     ))}
                   </div>
+                  {/* What the chosen subclass asks for at 1st level */}
+                  {subclass && (() => {
+                    const owed = subclassChoicesOf({ featuresChosen: [], classes: [{ classSlug: currentClassSlug, level: 1, subclassSlug: subclass, hitDieRolls: [] }] })
+                    if (!owed.length) return null
+                    const none = new Set<string>()
+                    return (
+                      <div className="mt-3 space-y-2">
+                        {owed.map(({ choice, count }) => (
+                          <SubclassChoicePicker key={choice.key} choice={choice} count={count} picks={subclassPicks[choice.key] ?? []} spells={spells}
+                            has={{ skills: new Set(char.skillProficiencies), tools: none, languages: none, weapons: none, spells: new Set(selectedCantrips) }}
+                            onChange={next => setSubclassPicks(p => ({ ...p, [choice.key]: next }))} />
+                        ))}
+                      </div>
+                    )
+                  })()}
                 </div>
               )}
 

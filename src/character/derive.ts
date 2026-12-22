@@ -1316,6 +1316,14 @@ export function deriveClassResources(char: Character): ClassResource[] {
     }
   }
 
+  // Superior Technique, the fighting style (TCoE p.42), from a class or the Fighting Initiate feat:
+  // one d6 superiority die, on top of any from elsewhere
+  const styleKeys = (fc: { key: string }) => fc.key === 'fighting-style' || fc.key.startsWith('fighting-style-') || fc.key === 'featpicks-fighting-initiate'
+  if (char.featuresChosen.some(fc => styleKeys(fc) && (Array.isArray(fc.value) ? fc.value.includes('superior-technique') : fc.value === 'superior-technique'))) {
+    const classSlug = char.classes.find(c => c.classSlug === 'fighter')?.classSlug ?? char.classes[0]?.classSlug ?? 'fighter'
+    resources.push({ key: 'superior-technique', name: 'Superior Technique', classSlug, current: get('superior-technique', 1), max: 1, recharge: 'short', display: 'a d6 superiority die for your maneuver' })
+  }
+
   return resources
 }
 

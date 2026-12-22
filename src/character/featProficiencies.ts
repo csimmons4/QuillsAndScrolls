@@ -1,6 +1,7 @@
 import type { Character } from './model'
 import type { FeatDef } from '../content/loaders'
 import { profKey } from './proficiencies'
+import { subclassChoiceEffects } from '../data/subclassChoices'
 
 /** featuresChosen key prefix for what a feat's proficiencies went to: `featprof-<feat slug>` → one
  *  entry per slot, `skill:<skill key>`, `tool:<name>`, `lang:<name>` or `weapon:<name>` ('' = not yet) */
@@ -63,10 +64,19 @@ export function featProficiencies(char: Pick<Character, 'featuresChosen'>, feats
   return out
 }
 
-/** The character with its feats' tools, languages and weapons added (not their skills: skillCharOf
- *  adds those), for proficiency checks and lists */
-export function withFeatProficiencies<C extends Pick<Character, 'featuresChosen' | 'toolProficiencies' | 'languages' | 'weaponProficiencies'>>(char: C, feats: FeatDef[], featSlugs: string[]): C {
+/** Every proficiency the character's feats and subclass choices give (Linguist's languages, Kensei
+ *  weapons, Student of War's tools), `feat` naming what gives each */
+export function grantedProficiencies(char: Pick<Character, 'featuresChosen' | 'classes'>, feats: FeatDef[], featSlugs: string[]) {
   const fp = featProficiencies(char, feats, featSlugs)
+  const sc = subclassChoiceEffects(char)
+  const as = (list: { name: string; source: string }[]) => list.map(g => ({ name: g.name, feat: g.source }))
+  return { skills: [...fp.skills, ...as(sc.skills)], tools: [...fp.tools, ...as(sc.tools)], languages: [...fp.languages, ...as(sc.languages)], weapons: [...fp.weapons, ...as(sc.weapons)] }
+}
+
+/** The character with the tools, languages and weapons its feats and subclass choices give (not
+ *  their skills: skillCharOf adds those), for proficiency checks and lists */
+export function withFeatProficiencies<C extends Pick<Character, 'featuresChosen' | 'classes' | 'toolProficiencies' | 'languages' | 'weaponProficiencies'>>(char: C, feats: FeatDef[], featSlugs: string[]): C {
+  const fp = grantedProficiencies(char, feats, featSlugs)
   if (!fp.tools.length && !fp.languages.length && !fp.weapons.length) return char
   const add = (have: string[], more: FeatProficiency[]) => {
     const keys = new Set(have.map(profKey))

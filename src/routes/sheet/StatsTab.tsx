@@ -29,7 +29,7 @@ export function StatsTab() {
     save,
     offerUndo,
     patch,
-    featProfs,
+    grantedProfs,
     profChar,
     saveMarks,
     checkMarks,
@@ -780,7 +780,7 @@ export function StatsTab() {
         const namedWeapons = char.weaponProficiencies.filter(w => !(WEAPON_CATEGORIES as readonly string[]).includes(profKey(w)))
         // A feat's tools, languages and weapons count without being stored (remove the feat to lose them)
         const fromFeat = (list: { name: string; feat: string }[], stored: Set<string>) => list.filter(p => !stored.has(profKey(p.name)))
-        const featWeapons = fromFeat(featProfs.weapons, weaponKeys)
+        const featWeapons = fromFeat(grantedProfs.weapons, weaponKeys)
         const weaponOptions = [...new Map(content.items
           .filter(i => i.weaponStats && i.weaponStats.damage !== '—' && (!i.rarity || i.rarity.toLowerCase() === 'common'))
           .map(i => [profKey(i.weaponStats!.label ?? i.name ?? i.slug), { name: i.weaponStats!.label ?? i.name ?? i.slug, simple: SIMPLE_WEAPON_SLUGS.has(i.slug) }])).values()]
@@ -791,8 +791,8 @@ export function StatsTab() {
         const addTool = (name: string) => { if (name && !toolKeys.has(profKey(name))) patch({ toolProficiencies: [...char.toolProficiencies, name] }) }
         const langKeys = new Set(char.languages.map(profKey))
         const addLanguage = (name: string) => { if (name && !langKeys.has(profKey(name))) patch({ languages: [...char.languages, name] }) }
-        const featTools = fromFeat(featProfs.tools, toolKeys)
-        const featLanguages = fromFeat(featProfs.languages, langKeys)
+        const featTools = fromFeat(grantedProfs.tools, toolKeys)
+        const featLanguages = fromFeat(grantedProfs.languages, langKeys)
 
         // Your gear: is the character proficient with what it carries?
         const gearWeapons = char.equipment.flatMap(e => {

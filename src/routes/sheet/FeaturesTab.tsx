@@ -11,6 +11,8 @@ import { isFeatKey } from '../../character/vitals'
 import { ABILITY_LABELS, fightingStyles, toSkillKey } from './helpers'
 import { useSheet } from './SheetContext'
 import { FeatProficiencyPicker } from './FeatProficiencyPicker'
+import { SubclassChoicePicker, type AlreadyHas } from '../../components/SubclassChoicePicker'
+import { subclassChoicesOf } from '../../data/subclassChoices'
 import { FEAT_PROF_KEY, featProficiencyPicks } from '../../character/featProficiencies'
 import { profKey } from '../../character/proficiencies'
 
@@ -45,6 +47,7 @@ export function FeaturesTab() {
     raceDef,
     effectiveCharSkills,
     profChar,
+    freeSpells,
     ac,
     initiative,
     passive,
@@ -100,6 +103,35 @@ export function FeaturesTab() {
                   className="text-xs bg-parchment-50 border border-amber-300 text-amber-800 rounded px-2 py-0.5 hover:bg-amber-100"
                 >Thieves' Tools</button>
               )}
+            </div>
+          </div>
+        )
+      })()}
+
+      {/* Choices a subclass, fighting style or pact boon asks for (Blessings of Knowledge, Kensei
+          weapons, Arcane Shot options, Divine Soul's affinity): amber until made */}
+      {(() => {
+        const owed = subclassChoicesOf(char)
+        if (!owed.length) return null
+        const short = owed.some(o => o.picks.length < o.count)
+        const has: AlreadyHas = {
+          skills: new Set(effectiveCharSkills.skillProficiencies),
+          tools: new Set(profChar.toolProficiencies.map(profKey)),
+          languages: new Set(profChar.languages.map(profKey)),
+          weapons: new Set(profChar.weaponProficiencies.map(profKey)),
+          spells: new Set([...char.spells.map(s => s.spellSlug), ...freeSpells.map(s => s.slug)]),
+        }
+        return (
+          <div className={`card ${short ? 'border-amber-300' : ''}`} id="subclass-choices">
+            <h2 className="section-header">{short ? 'Choices to make' : 'Your choices'}</h2>
+            <div className="space-y-2">
+              {owed.map(({ choice, count, picks }) => (
+                <SubclassChoicePicker key={choice.key} choice={choice} count={count} picks={picks} has={has} spells={content.spells}
+                  onChange={next => patch({ featuresChosen: [
+                    ...char.featuresChosen.filter(f => f.key !== choice.key),
+                    ...(next.length ? [{ key: choice.key, value: next }] : []),
+                  ] })} />
+              ))}
             </div>
           </div>
         )

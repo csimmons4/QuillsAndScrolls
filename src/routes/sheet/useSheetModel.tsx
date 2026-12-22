@@ -11,7 +11,8 @@ import { touchUpdated } from '../../character/create'
 import { CLASS_OPTIONS, LAND_CIRCLE_SPELLS, OPTIONAL_CLASS_FEATURES, isMulticlassSpellcaster, multiclassSpellSlotsMax, optionalFeaturesTaken } from '../../data/classData'
 import { featChoicesOf, featPicksOf, featResources, featSpellAbility, featWithChoice, sumFeatBonuses } from '../../character/featBonuses'
 import { featSlugsOf, itemBonusesOf, effectiveCharOf, skillCharOf } from '../../character/vitals'
-import { featProficiencies, withFeatProficiencies } from '../../character/featProficiencies'
+import { grantedProficiencies, withFeatProficiencies } from '../../character/featProficiencies'
+import { subclassChoiceEffects } from '../../data/subclassChoices'
 import { characterRace, chosenRaceVariants, fizbanBreath, raceResources, raceSpellAbility, raceVariantPicks } from '../../character/race'
 import type { Coin } from '../../character/currency'
 import { useRecentCharacter } from '../../storage/recentCharacter'
@@ -432,9 +433,10 @@ export function useSheetModel() {
 
   // Collect all feat slugs and derive passive bonuses
   const featSlugs = featSlugsOf(char)
-  // The character with its feats' tools, languages and weapons (Chef, Linguist, Gunner's firearms),
-  // which count without being stored: for proficiency checks and the lists of proficiencies
-  const featProfs = featProficiencies(char, content.feats, featSlugs)
+  // The character with the tools, languages and weapons its feats and subclass choices give (Chef,
+  // Linguist, Gunner's firearms, Kensei weapons), which count without being stored: for proficiency
+  // checks and the lists of proficiencies
+  const grantedProfs = grantedProficiencies(char, content.feats, featSlugs)
   const profChar = withFeatProficiencies(char, content.feats, featSlugs)
   const featBonuses = sumFeatBonuses(featSlugs, content.feats, featChoicesOf(char), featPicksOf(char))
   // Armor proficiency from feats (Heavily Armored, …): counted without being stored
@@ -579,6 +581,12 @@ export function useSheetModel() {
       if (s.grantedAtLevel > cc.level) continue
       freeSpells.push({ key: `subclass:${cc.classSlug}:${cc.subclassSlug}:${s.slug}`, slug: s.slug, name: s.name, level: s.level, source: sub.name, alwaysPrepared: true })
     }
+  }
+
+  // Spells a subclass choice teaches: Divine Soul's affinity spell, the Nature and Arcana Domains' and
+  // the Arcane Archer's cantrips, Pact of the Tome's three (none counts against those known)
+  for (const s of subclassChoiceEffects(char, new Map(content.spells.map(d => [d.slug, d.name]))).spells) {
+    freeSpells.push({ key: `choice:${s.slug}`, slug: s.slug, name: s.name, level: s.level, source: s.source, alwaysPrepared: true, ability: s.ability })
   }
 
   // Tasha's Primal Awareness: a ranger's extra spells, each castable once per long rest without a slot
@@ -1563,7 +1571,7 @@ export function useSheetModel() {
     checkMarks,
     attackMark,
     speedSource,
-    featProfs,
+    grantedProfs,
     profChar,
     maxHpAt,
   }

@@ -9,6 +9,7 @@ import { sumFeatBonuses } from '../../character/featBonuses'
 import { itemIsActive } from '../../character/itemBonuses'
 import { armorKindsOf, type ArmorKind } from '../../character/proficiencies'
 import { featProficiencies } from '../../character/featProficiencies'
+import { kenseiWeapons, subclassChoiceEffects } from '../../data/subclassChoices'
 import { characterRace } from '../../character/race'
 import { characterBackground } from '../../character/background'
 import { cantripDiceAtLevel } from '../../data/spellMeta'
@@ -204,9 +205,12 @@ export function fightingStyles(char: Pick<Character, 'featuresChosen'>): Set<str
 
 /** Martial Arts (Monk): shortswords and simple melee weapons that aren't two-handed can use DEX */
 export function isMonkWeapon(char: Character, ws: WeaponStats, base?: string): boolean {
-  if (!char.classes.some(c => c.classSlug === 'monk') || ws.ranged || ws.twoHanded) return false
+  if (!char.classes.some(c => c.classSlug === 'monk')) return false
   // A magic weapon counts as the plain one it's made from (Mace of Disruption: a mace)
   const slug = base ?? slugify(ws.label ?? '')
+  // Kensei weapons are monk weapons, a longbow or a war pick included (XGtE p.34)
+  if (kenseiWeapons(char).some(w => slugify(w) === slug)) return true
+  if (ws.ranged || ws.twoHanded) return false
   return slug === 'shortsword' || SIMPLE_WEAPON_SLUGS.has(slug)
 }
 
@@ -583,6 +587,10 @@ export function deriveSkillSources(
   for (const s of featProficiencies(char, content.feats, featSlugs).skills) {
     addProf(s.name, { label: s.feat, kind: 'feat' }); autoProfs.add(toSlug(s.name))
   }
+  // A subclass's skill choices (Blessings of Knowledge: with expertise)
+  const choices = subclassChoiceEffects(char)
+  for (const s of choices.skills) { addProf(s.name, { label: s.source, kind: 'class' }); autoProfs.add(toSlug(s.name)) }
+  for (const s of choices.expertise) { addExpert(s.name, { label: s.source, kind: 'class' }); autoExpert.add(toSlug(s.name)) }
 
   // Equipped items
   const itemBySlug = new Map(content.items.map(i => [i.slug, i]))

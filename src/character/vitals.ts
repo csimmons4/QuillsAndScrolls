@@ -11,6 +11,7 @@ import { sumItemBonuses, effectiveAbilityScores } from './itemBonuses'
 import { runningPotions, sumPotionEffects } from './potionEffects'
 import { conditionEffects } from './conditionEffects'
 import { featProficiencies } from './featProficiencies'
+import { subclassChoiceEffects } from '../data/subclassChoices'
 import { infusionBonus } from '../data/classData'
 import { artificerLevelOf, computeFullAC, toSkillKey } from '../routes/sheet/helpers'
 import { characterRace } from './race'
@@ -63,10 +64,15 @@ export function skillCharOf(char: Character, effectiveChar: Character, content: 
     ...featSlugs.flatMap(slug => content.feats.find(f => f.slug === slug)?.grantedSkillProficiencies?.map(toSkillKey) ?? []),
     ...featProficiencies(char, content.feats, featSlugs).skills.map(s => toSkillKey(s.name)),   // chosen on the feat's card (Skilled)
   ]
-  const featExpert = featSlugs.flatMap(slug => content.feats.find(f => f.slug === slug)?.grantedSkillExpertise?.map(toSkillKey) ?? [])
+  // A subclass's skill choices (Blessings of Knowledge's, with expertise)
+  const choices = subclassChoiceEffects(char)
+  const featExpert = [
+    ...featSlugs.flatMap(slug => content.feats.find(f => f.slug === slug)?.grantedSkillExpertise?.map(toSkillKey) ?? []),
+    ...choices.expertise.map(s => toSkillKey(s.name)),
+  ]
   return {
     ...effectiveChar,
-    skillProficiencies: [...new Set([...char.skillProficiencies, ...bg, ...race, ...featProfs, ...itemBonuses.skillProficiencies])],
+    skillProficiencies: [...new Set([...char.skillProficiencies, ...bg, ...race, ...featProfs, ...choices.skills.map(s => toSkillKey(s.name)), ...itemBonuses.skillProficiencies])],
     skillExpertise: [...new Set([...char.skillExpertise, ...featExpert, ...itemBonuses.skillExpertise])],
   }
 }

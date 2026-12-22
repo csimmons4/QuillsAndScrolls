@@ -4,10 +4,13 @@ import { SaveConflict, listCharactersFromDisk, problemText, saveCharacterToDisk,
 import { useContent } from '../content/ContentProvider'
 import { applyLevelUp, LevelUpChoices, asiLevelsForClass, shiftBaselines, raiseResources } from '../character/levelUp'
 import { totalLevel, profBonus, hpMax, deriveClassResources } from '../character/derive'
-import { featSlugsOf } from '../character/vitals'
+import { featSlugsOf, itemBonusesOf, effectiveCharOf, skillCharOf } from '../character/vitals'
+import { withFeatProficiencies } from '../character/featProficiencies'
+import { subclassChoicesOf } from '../data/subclassChoices'
+import { SubclassChoicePicker, type AlreadyHas } from '../components/SubclassChoicePicker'
 import { characterRace, originExpandedSpells, raceResources } from '../character/race'
 import { sumFeatBonuses, featResources } from '../character/featBonuses'
-import { MUSICAL_INSTRUMENTS } from '../character/proficiencies'
+import { MUSICAL_INSTRUMENTS, profKey } from '../character/proficiencies'
 import { ABILITIES, Character, SKILLS, SKILL_LABELS } from '../character/model'
 import {
   CLASS_OPTIONS, slotsForLevel, PACT_SLOT_TABLE,
@@ -207,6 +210,8 @@ export default function LevelUp() {
   const [multiclassTool, setMulticlassTool] = useState('')
   const [pactBoon, setPactBoon] = useState('')
   const [maneuverChoices, setManeuverChoices] = useState<string[]>([])
+  // Picks for the choices a subclass asks for at this level (Kensei weapons, Arcane Shot options…)
+  const [choiceDraft, setChoiceDraft] = useState<Record<string, string[]>>({})
   const [favoredEnemy, setFavoredEnemy] = useState('')
   const [favoredTerrain, setFavoredTerrain] = useState('')
   const [fightingStyle, setFightingStyle] = useState('')
@@ -277,7 +282,7 @@ export default function LevelUp() {
   // (and a warlock patron's Expanded Spell List)
   const originSpells = new Set([
     ...originExpandedSpells(characterRace(content.races, char), char.subraceSlug, content.backgrounds.find(b => b.slug === char.backgroundSlug)),
-    ...subclassExpandedSpells(selectedClass, effectiveSubclassSlug),
+    ...subclassExpandedSpells(selectedClass, effectiveSubclassSlug, content.spells, char.featuresChosen),
   ])
   const castsAtNextLevel = !!progression && nextLevel >= progression.startLevel
   const spellLevelOf = (slug: string) => content.spells.find(d => d.slug === slug)?.level ?? 0
@@ -355,6 +360,17 @@ export default function LevelUp() {
   // Warlock Pact Boon (level 3)
   const needsPactBoon = selectedClass === 'warlock' && nextLevel === 3
     && !char.featuresChosen.find(fc => fc.key === 'pact-boon')
+
+  // Choices this class's subclass asks for, with this level counted (Kensei weapons at 3, 6, 11 and 17;
+  // Arcane Shot options at 3, 7, 10, 15, 18; Divine Soul's affinity): any still to make
+  const classesAfter = currentEntry
+    ? char.classes.map(c => c.classSlug === selectedClass ? { ...c, level: nextLevel, subclassSlug: effectiveSubclassSlug } : c)
+    : [...char.classes, { classSlug: selectedClass, level: 1, subclassSlug: effectiveSubclassSlug, hitDieRolls: [] }]
+  const levelChoices = selectedClass
+    ? subclassChoicesOf({ featuresChosen: char.featuresChosen, classes: classesAfter })
+      .filter(o => o.choice.classSlug === selectedClass && o.picks.length < o.count)
+    : []
+  const choicePicks = (key: string, saved: string[]) => choiceDraft[key] ?? saved
 
   // Multiclass skill grant
   const isMulticlassing = !char.classes.find(c => c.classSlug === selectedClass)
@@ -485,6 +501,7 @@ export default function LevelUp() {
         value: [...currentManeuvers, ...maneuverChoices],
       }] : []),
       ...(pactBoon ? [{ key: 'pact-boon' as const, value: pactBoon }] : []),
+      ...levelChoices.filter(o => choiceDraft[o.choice.key]).map(o => ({ key: o.choice.key, value: choiceDraft[o.choice.key] })),
       ...(needsFavoredEnemy && favoredEnemy ? [{ key: `favored-enemy-${nextLevel}` as const, value: favoredEnemy }] : []),
       ...(needsFavoredTerrain && favoredTerrain ? [{ key: `favored-terrain-${nextLevel}` as const, value: favoredTerrain }] : []),
     ]
@@ -696,6 +713,7 @@ export default function LevelUp() {
     cantripsToGain > newCantrips.length ? { msg: `${cantripsToGain - newCantrips.length} cantrip${cantripsToGain - newCantrips.length !== 1 ? 's' : ''} not chosen`, step: 'New Cantrip' } : null,
     spellsToLearn > newSpells.length ? { msg: `${spellsToLearn - newSpells.length} spell${spellsToLearn - newSpells.length !== 1 ? 's' : ''} not chosen`, step: isSpellbookClass ? 'Spellbook' : 'New Spells' } : null,
     isExpertiseLevel && expertiseChoices.length < expertiseCount ? { msg: 'Expertise not chosen', step: 'Expertise' } : null,
+    ...levelChoices.filter(o => choicePicks(o.choice.key, o.picks).length < o.count).map(o => ({ msg: `${o.choice.feature}: ${o.choice.label.toLowerCase()} not chosen (the Features tab asks again)`, step: 'Subclass Choices' })),
   ] as (Need | null)[]).filter((x): x is Need => !!x)
   const shortStep = (label: string) => label
     .replace(/^Ability Score Improvement or Feat$/, 'ASI / Feat')
@@ -879,6 +897,30 @@ export default function LevelUp() {
           </div>
         </div>
       )}
+
+      {/* Choices the subclass asks for at this level */}
+      {levelChoices.length > 0 && (() => {
+        const prof = withFeatProficiencies(char, content.feats, featSlugsOf(char))
+        const items = itemBonusesOf(char, content)
+        const has: AlreadyHas = {
+          skills: new Set(skillCharOf(char, effectiveCharOf(char, items, {}), content, featSlugsOf(char), items).skillProficiencies),
+          tools: new Set(prof.toolProficiencies.map(profKey)),
+          languages: new Set(prof.languages.map(profKey)),
+          weapons: new Set(prof.weaponProficiencies.map(profKey)),
+          spells: new Set(char.spells.map(s => s.spellSlug)),
+        }
+        return (
+          <div className="card mb-4">
+            <h2 className="section-header">Subclass Choices</h2>
+            <div className="space-y-2">
+              {levelChoices.map(({ choice, count, picks }) => (
+                <SubclassChoicePicker key={choice.key} choice={choice} count={count} picks={choicePicks(choice.key, picks)} has={has} spells={content.spells}
+                  onChange={next => setChoiceDraft(d => ({ ...d, [choice.key]: next }))} />
+              ))}
+            </div>
+          </div>
+        )
+      })()}
 
       {/* Expertise choice */}
       {isExpertiseLevel && (

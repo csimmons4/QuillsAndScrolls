@@ -114,6 +114,8 @@ export interface SubclassDef {
   name: string
   description: string
   level: number
+  /** Whole class spell lists the subclass's spells may also come from (Divine Soul: the cleric's) */
+  extraSpellLists?: string[]
   features?: { level: number; name: string; description: string }[]
   grantedSpells?: SubclassGrantedSpell[]
   /** Spells added to the class's list for this subclass (a warlock patron's Expanded Spell List), as slugs */
@@ -214,9 +216,28 @@ export function optionalFeaturesTaken(char: { featuresChosen: { key: string; val
   return new Set(Array.isArray(v) ? v : v ? [v] : [])
 }
 
-/** The spells a subclass adds to its class's list (a warlock patron's Expanded Spell List) */
-export function subclassExpandedSpells(classSlug: string, subclassSlug: string | undefined): string[] {
-  return CLASS_OPTIONS[classSlug]?.subclasses.find(sc => sc.slug === subclassSlug)?.expandedSpells ?? []
+/** The Genie patron's expanded spells for each kind of genie (TCoE p.73), beside the six all of them share */
+export const GENIE_KIND_SPELLS: Record<string, string[]> = {
+  dao: ['sanctuary', 'spike-growth', 'meld-into-stone', 'stone-shape', 'wall-of-stone'],
+  djinni: ['thunderwave', 'gust-of-wind', 'wind-wall', 'greater-invisibility', 'seeming'],
+  efreeti: ['burning-hands', 'scorching-ray', 'fireball', 'fire-shield', 'flame-strike'],
+  marid: ['fog-cloud', 'blur', 'sleet-storm', 'control-water', 'cone-of-cold'],
+}
+
+/** The spells a subclass adds to its class's list: a warlock patron's Expanded Spell List (the
+ *  Genie's by the kind chosen, featuresChosen `genie-kind`), and every spell of a whole list it may
+ *  choose from (Divine Soul: the cleric's), given the spells */
+export function subclassExpandedSpells(classSlug: string, subclassSlug: string | undefined,
+  spells: { slug: string; classLists?: string[] }[] = [], featuresChosen: { key: string; value: string | string[] }[] = []): string[] {
+  const sub = CLASS_OPTIONS[classSlug]?.subclasses.find(sc => sc.slug === subclassSlug)
+  if (!sub) return []
+  const kind = sub.slug === 'genie' ? featuresChosen.find(f => f.key === 'genie-kind')?.value : undefined
+  const lists = sub.extraSpellLists ?? []
+  return [
+    ...(sub.expandedSpells ?? []),
+    ...(typeof kind === 'string' ? GENIE_KIND_SPELLS[kind] ?? [] : Array.isArray(kind) ? GENIE_KIND_SPELLS[kind[0]] ?? [] : []),
+    ...(lists.length ? spells.filter(s => (s.classLists ?? []).some(l => lists.includes(l))).map(s => s.slug) : []),
+  ]
 }
 
 function gs(grantedAtLevel: number, level: number, name: string): SubclassGrantedSpell {
@@ -586,6 +607,7 @@ export const CLASS_OPTIONS: Record<string, ClassOptionsDef> = {
         { level: 17, name: 'Supreme Healing', description: 'When you would normally roll one or more dice to restore HP with a spell, instead use the highest number possible for each die.' },
       ] },
       { slug: 'light', name: 'Light Domain', level: 1, grantedSpells: [
+        gs(1,0,'Light'),   // Bonus Cantrip (PHB p.60)
         gs(1,1,'Burning Hands'), gs(1,1,'Faerie Fire'), gs(3,2,'Flaming Sphere'), gs(3,2,'Scorching Ray'),
         gs(5,3,'Daylight'), gs(5,3,'Fireball'), gs(7,4,'Guardian of Faith'), gs(7,4,'Wall of Fire'),
         gs(9,5,'Flame Strike'), gs(9,5,'Scrying'),
@@ -657,7 +679,7 @@ export const CLASS_OPTIONS: Record<string, ClassOptionsDef> = {
         { level: 8, name: 'Divine Strike', description: 'Once per turn when you hit with a weapon attack, deal an extra 1d8 damage of the same type as the weapon (2d8 at L14).' },
         { level: 17, name: 'Avatar of Battle', description: 'Gain resistance to bludgeoning, piercing, and slashing damage from nonmagical weapons.' },
       ] },
-      { slug: 'arcana', name: 'Arcana Domain', level: 1, grantedSpells: [
+      { slug: 'arcana', name: 'Arcana Domain', level: 1, grantedProficiencies: { skills: ['arcana'] }, grantedSpells: [
         gs(1,1,'Detect Magic'), gs(1,1,'Magic Missile'), gs(3,2,'Magic Weapon'), gs(3,2,'Nystul\'s Magic Aura'),
         gs(5,3,'Dispel Magic'), gs(5,3,'Magic Circle'), gs(7,4,'Arcane Eye'), gs(7,4,'Leomund\'s Secret Chest'),
         gs(9,5,'Planar Binding'), gs(9,5,'Teleportation Circle'),
@@ -1450,12 +1472,12 @@ export const CLASS_OPTIONS: Record<string, ClassOptionsDef> = {
         { level: 14, name: 'Controlled Chaos', description: 'When you roll on the Wild Magic Surge table, roll twice and use either result.' },
         { level: 18, name: 'Spell Bombardment', description: 'Once per turn when you roll damage for a spell and any die shows the highest possible result, choose one of those dice, roll it again, and add it to the damage.' },
       ] },
-      { slug: 'divine-soul', name: 'Divine Soul', level: 1, description: 'Divine Magic: choose affinity (good/evil/law/chaos/neutrality); learn Cure Wounds + bonus spell from Cleric list (counts as Sorcerer spell). Empowered Healing (L6). Angelic Form (L14).', features: [
-        { level: 1, name: 'Divine Magic', description: 'Choose an affinity: Good (+Cure Wounds bonus), Evil (inflict wounds), Law (bless), Chaos (bane), or Neutral (guidance). Learn the affinity spell for free. Additionally, access the entire Cleric spell list — any Cleric spell can be your Sorcerer spell known.' },
-        { level: 1, name: 'Favored by the Gods', description: 'When you fail a saving throw or miss with an attack, roll 2d4 and add it to the total, potentially changing the outcome. 1 use per short or long rest.' },
-        { level: 6, name: 'Empowered Healing', description: 'When you or an ally within 5ft rolls dice to restore HP with a spell, spend 1 sorcery point as a reaction to reroll any number of those dice once, using the higher result.' },
-        { level: 14, name: 'Angelic Form', description: 'Gain a pair of luminous wings as a bonus action. Fly speed = your walking speed. Wings last until you dismiss them (no action). They disappear if you wear armor that doesn\'t accommodate wings.' },
-        { level: 18, name: 'Unearthly Recovery', description: 'Once per long rest as a bonus action, when below half HP, regain HP equal to half your hit point maximum.' },
+      { slug: 'divine-soul', name: 'Divine Soul', level: 1, extraSpellLists: ['cleric'], description: 'Divine Magic: learn sorcerer spells from the cleric list too, and an affinity spell. Favored by the Gods: add 2d4 to a failed save or missed attack.', features: [
+        { level: 1, name: 'Divine Magic', description: 'When you learn or replace a sorcerer cantrip or spell, you can choose it from the cleric spell list as well as the sorcerer list; it becomes a sorcerer spell for you. Choose an affinity for your divine power, which teaches you a spell that doesn\'t count against your spells known: Good, Cure Wounds; Evil, Inflict Wounds; Law, Bless; Chaos, Bane; Neutrality, Protection from Evil and Good.' },
+        { level: 1, name: 'Favored by the Gods', description: 'If you fail a saving throw or miss with an attack roll, you can roll 2d4 and add it to the total, possibly changing the outcome. Once per short or long rest.' },
+        { level: 6, name: 'Empowered Healing', description: 'When you or an ally within 5 feet rolls dice for the hit points a spell restores, you can spend 1 sorcery point to reroll any number of those dice once, if you aren\'t incapacitated. Once per turn.' },
+        { level: 14, name: 'Otherworldly Wings', description: 'As a bonus action, manifest spectral wings: a flying speed of 30 feet until you\'re incapacitated, die, or dismiss them as a bonus action. Eagle wings for good or law, bat wings for evil or chaos, dragonfly wings for neutrality.' },
+        { level: 18, name: 'Unearthly Recovery', description: 'As a bonus action when you have fewer than half your hit points, regain hit points equal to half your hit point maximum. Once per long rest.' },
       ] },
       { slug: 'shadow', name: 'Shadow Magic', level: 1, description: 'Superior Darkvision (120ft). Eyes of the Dark: cast Darkness for 2 sorcery points. Strength of the Grave (L1): when you would die, make CHA save (DC 5 + damage) to drop to 1 HP instead. Hound of Ill Omen (L6).', features: [
         { level: 1, name: 'Eyes of the Dark', description: 'Gain darkvision to 120ft. Spend 1 sorcery point to cast Darkness without concentration, using your own eyes as the center (or a willing creature/object you touch). Dispel as a bonus action.' },
@@ -1850,7 +1872,9 @@ export function spellProgression(classSlug: string, subclassSlug?: string): Spel
   const loreBard = classSlug === 'bard' && subclassSlug === 'lore'
   return {
     spellList: classSlug, startLevel: type === 'half' ? 2 : 1,
-    cantripsKnown: opts?.cantripsKnown ?? 0, cantripsAtLevel: opts?.cantripsAtLevel ?? [],
+    cantripsKnown: opts?.cantripsKnown ?? 0,
+    // Circle of the Land's Bonus Cantrip at 2nd (PHB p.68): one more druid cantrip
+    cantripsAtLevel: [...(opts?.cantripsAtLevel ?? []), ...(classSlug === 'druid' && subclassSlug === 'land' ? [2] : [])].sort((a, b) => a - b),
     spellsKnownTable: loreBard ? opts?.spellsKnownTable?.map((n, i) => (i >= 5 ? n + 2 : n)) : opts?.spellsKnownTable,
     preparedCaster: !!opts?.preparedCaster, isSpellbookCaster: !!opts?.isSpellbookCaster,
   }
