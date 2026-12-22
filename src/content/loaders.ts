@@ -399,6 +399,19 @@ export type ItemDef = z.infer<typeof ItemSchema>
 
 // ── Race schema ─────────────────────────────────────────────────────────────
 
+// Tools the player picks for a race: artisan's tools (Mark of Making), any tool (Warforged), one of a
+// list (`from`: the dwarf's smith's, brewer's or mason's tools), or a skill or a tool (Decadent Mastery)
+export const RaceToolChoiceSchema = z.object({
+  label: z.string(),
+  kind: z.enum(['artisan', 'any', 'skill-or-tool']).optional(),
+  from: z.array(z.string()).optional(),
+  count: z.number().optional(),            // default 1
+})
+export type RaceToolChoice = z.infer<typeof RaceToolChoiceSchema>
+// Weapons the player picks for a race (the hobgoblin's two martial weapons)
+export const RaceWeaponChoiceSchema = z.object({ label: z.string(), count: z.number(), kind: z.literal('martial') })
+export type RaceWeaponChoice = z.infer<typeof RaceWeaponChoiceSchema>
+
 const SubraceSchema = z.object({
   slug: z.string(),
   name: z.string(),
@@ -436,6 +449,7 @@ export const RaceSchema = z.object({
   naturalWeapons: z.array(NaturalWeaponSchema).optional(), // attack rows of their own
   initiativePb: z.boolean().optional(),                    // adds the proficiency bonus to initiative (Hare-Trigger)
   chooseAbilityBonuses: z.number().optional(),
+  onlyTwoAndOne: z.boolean().optional(),   // chooseAbilityBonuses 3 without the newer books' +1 to three scores (the owlin's page)
   bonusSkills: z.number().optional(),
   grantsFeat: z.boolean().optional(),
   hasDraconicAncestry: z.boolean().optional(),
@@ -443,7 +457,9 @@ export const RaceSchema = z.object({
   skillChoices: z.object({ count: z.number(), from: z.array(z.string()) }).optional(),
   grantedSkills: z.array(z.string()).optional(),
   grantedTools: z.array(z.string()).optional(),
+  toolChoice: RaceToolChoiceSchema.optional(),
   grantedWeapons: z.array(z.string()).optional(),  // e.g. Dwarven Combat Training
+  weaponChoice: RaceWeaponChoiceSchema.optional(),
   grantedArmor: z.array(z.string()).optional(),
   grantedLanguages: z.array(z.string()).optional(),
   // Base AC without armor: base + DEX (Lizardfolk 13), or + another ability (Loxodon 12 + CON)

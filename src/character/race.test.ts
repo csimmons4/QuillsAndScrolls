@@ -254,7 +254,8 @@ describe('race size', () => {
     const race = (slug: string) => data.races.find(r => r.slug === slug)!
     expect(chosenIncreasesText(race('half-elf'))).toBe('+1 to two others')
     expect(chosenIncreasesText(race('custom-lineage'))).toBe('+2 to one score')
-    expect(chosenIncreasesText(race('thri-kreen'))).toBe('+2 and +1 to scores you choose')
+    expect(chosenIncreasesText(race('thri-kreen'))).toBe('+2 and +1 to scores you choose, or +1 to three')
+    expect(chosenIncreasesText(race('owlin'))).toBe('+2 and +1 to scores you choose')   // its page has no +1 to three
     expect(chosenIncreasesText(race('dwarf'))).toBe('')
   })
 })
@@ -430,5 +431,41 @@ describe('race skills and defences as the books give them', () => {
     expect(race('halfling', 'lightfoot').resistances ?? []).toEqual([])
     expect(race('dwarf', 'duergar').advantages).toEqual(expect.arrayContaining(['Saving throws vs poison', 'Saving throws vs illusions', 'Saving throws vs charmed', 'Saving throws vs paralyzed']))
     expect(race('dwarf', 'hill-dwarf').advantages).not.toContain('Saving throws vs illusions')
+  })
+})
+
+describe('race ability increases, tools and weapons as the books give them', () => {
+  const race = (slug: string, subrace?: string, picks: Record<string, string> = {}) => raceOf(char(slug, subrace, picks))
+  it('the newer books’ races place their increases; the Locathah is +2 STR, +1 DEX (LR)', () => {
+    for (const slug of ['fairy', 'kender', 'giff', 'hadozee', 'harengon', 'owlin']) {
+      expect(race(slug), slug).toMatchObject({ abilityBonuses: {}, chooseAbilityBonuses: 3 })
+    }
+    expect(race('owlin').onlyTwoAndOne).toBe(true)
+    expect(race('kender').onlyTwoAndOne).toBeUndefined()
+    expect(race('locathah').abilityBonuses).toEqual({ str: 2, dex: 1 })
+  })
+  it('tools picked for the race: the dwarf’s three, any for the warforged and vedalken, two for the autognome', () => {
+    expect(race('dwarf', 'hill-dwarf').toolChoice?.from).toEqual(["Smith's tools", "Brewer's supplies", "Mason's tools"])
+    expect(race('warforged').toolChoice?.kind).toBe('any')
+    expect(race('warforged').grantedTools ?? []).toEqual([])   // no longer a tool called “one tool of your choice”
+    expect(race('vedalken').toolChoice?.kind).toBe('any')
+    expect(race('autognome').toolChoice).toMatchObject({ kind: 'any', count: 2 })
+    expect(race('githyanki').toolChoice?.kind).toBe('skill-or-tool')   // Decadent Mastery
+    expect(race('githyanki').grantedLanguages).toContain('one language of your choice')
+    expect(race('human', undefined, { human: 'mark-of-making' }).toolChoice?.kind).toBe('artisan')
+  })
+  it('weapon and armor training: the hobgoblin’s light armor and two martial weapons, the sea elf’s four', () => {
+    expect(race('hobgoblin')).toMatchObject({ grantedArmor: ['light'], weaponChoice: { count: 2, kind: 'martial' } })
+    expect(race('sea-elf').grantedWeapons).toEqual(['spears', 'tridents', 'light crossbows', 'nets'])
+  })
+  it('a Monsters of the Multiverse version leaves the older book’s picks behind', () => {
+    expect(race('hobgoblin', undefined, { version: 'motm' })).toMatchObject({ grantedArmor: [] })
+    expect(race('hobgoblin', undefined, { version: 'motm' }).weaponChoice).toBeUndefined()
+    expect(race('githyanki', undefined, { version: 'motm' }).toolChoice).toBeUndefined()
+    expect(race('sea-elf', undefined, { version: 'motm' }).grantedWeapons).toEqual([])
+  })
+  it('the sheet names the dwarf’s picked tool as from the race', () => {
+    const dwarf = makeChar([{ classSlug: 'fighter', level: 1 }], {}, { raceSlug: 'dwarf', subraceSlug: 'hill-dwarf', toolProficiencies: ["Mason's tools"] })
+    expect(proficiencySources(dwarf, data, []).tools.get(profKey("Mason's tools"))).toEqual(['Dwarf'])
   })
 })

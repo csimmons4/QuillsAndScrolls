@@ -43,7 +43,7 @@ export function applyRaceVariants(raceDef: RaceDef, subraceSlug: string | undefi
     ...raceDef, traits: [], subraces: [], grantedSpells: [], grantedSkills: [], skillChoices: undefined, bonusSkills: undefined,
     grantedTools: [], grantedWeapons: [], grantedArmor: [], resistances: [], immunities: [], conditionImmunities: [],
     advantages: [], extraSpeeds: [], naturalArmor: whole.naturalArmor, hpBonusPerLevel: undefined, expandedSpells: [],
-    uses: [], naturalWeapons: [], initiativePb: undefined,
+    uses: [], naturalWeapons: [], initiativePb: undefined, toolChoice: undefined, weaponChoice: undefined,
     size: whole.size ?? raceDef.size,
   } : raceDef
   const dropped = (trait: string) => options.some(o => o.dropTraits?.some(d => trait.startsWith(d)))
@@ -66,6 +66,8 @@ export function applyRaceVariants(raceDef: RaceDef, subraceSlug: string | undefi
     }),
     abilityBonuses: abilityBonuses ?? race.abilityBonuses,
     chooseAbilityBonuses: asi ? asi.chooseAbilityBonuses : race.chooseAbilityBonuses,
+    onlyTwoAndOne: asi ? undefined : race.onlyTwoAndOne,
+    toolChoice: options.find(o => o.toolChoice)?.toolChoice ?? race.toolChoice,
     speed: speed ?? race.speed,
     bonusSkills: options.some(o => o.dropBonusSkills) ? undefined : race.bonusSkills,
     grantedSkills: [...(options.some(o => o.dropGrantedSkills) ? [] : race.grantedSkills ?? []), ...options.flatMap(o => o.grantedSkills ?? [])],
@@ -111,13 +113,17 @@ export function raceSizeChoices(size: string | undefined): string[] {
 }
 
 /** The increases a race lets the player place, in words: `chooseAbilityBonuses` 1 is +1 to another score,
- *  2 is +2 to one (Custom Lineage) and 3 is +2 and +1 (the Monsters of the Multiverse races); the
- *  half-elf's own 2 is +1 to two others */
-export function chosenIncreasesText(race: Pick<RaceDef, 'slug' | 'chooseAbilityBonuses'>): string {
+ *  2 is +2 to one (Custom Lineage) and 3 is +2 and +1 or +1 to three (the newer books' races; only +2
+ *  and +1 with `onlyTwoAndOne`); the half-elf's own 2 is +1 to two others */
+export function chosenIncreasesText(race: Pick<RaceDef, 'slug' | 'chooseAbilityBonuses' | 'onlyTwoAndOne'>): string {
   const n = race.chooseAbilityBonuses
   if (race.slug === 'half-elf' && n === 2) return '+1 to two others'
-  return n === 1 ? '+1 to another' : n === 2 ? '+2 to one score' : n === 3 ? '+2 and +1 to scores you choose' : ''
+  if (n === 3) return race.onlyTwoAndOne ? '+2 and +1 to scores you choose' : THREE_INCREASES
+  return n === 1 ? '+1 to another' : n === 2 ? '+2 to one score' : ''
 }
+
+/** The newer books' increases (Monsters of the Multiverse and after), in words */
+export const THREE_INCREASES = '+2 and +1 to scores you choose, or +1 to three'
 
 /** INT, WIS or CHA picked for a race whose spells the player chooses the ability of (the Monsters
  *  of the Multiverse races, the hexblood, the astral elf, the kobold's Draconic Sorcery cantrip) */

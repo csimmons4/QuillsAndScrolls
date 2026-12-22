@@ -1129,6 +1129,83 @@ describe('Dragonmarks, Fizban’s dragonborn and race choices', () => {
     expect(made.skillProficiencies).toEqual(expect.arrayContaining(['stealth', 'perception', 'athletics', 'intimidation']))
   }, 30000)
 
+  // Pick a race and make its choices, then take a barbarian acolyte to the end (standard array in order)
+  const createWithRace = async (raceName: RegExp, choose: (user: ReturnType<typeof userEvent.setup>) => Promise<void>) => {
+    const server = fakeServer([])
+    const user = userEvent.setup()
+    renderApp('/new')
+    const next = async () => user.click(screen.getByRole('button', { name: 'Next' }))
+    await screen.findAllByRole('button', { name: raceName }, find)
+    await waitFor(async () => {
+      await user.click(screen.getAllByRole('button', { name: raceName })[0])
+      expect(screen.getAllByRole('button', { name: raceName })[0].getAttribute('aria-pressed')).toBe('true')
+    }, find)
+    await choose(user)
+    await next()
+    await user.click((await screen.findAllByRole('button', { name: /^Barbarian\b/ }))[0])
+    await next()
+    await user.click((await screen.findAllByRole('button', { name: /^Acolyte\b/ }))[0])
+    await next()
+    const selects = (await screen.findAllByRole('combobox')).filter(s => within(s).queryByRole('option', { name: '15' }))
+    for (const [i, v] of ['15', '14', '13', '12', '10', '8'].entries()) {
+      const current = (await screen.findAllByRole('combobox')).filter(s => s.closest('.grid') === selects[0].closest('.grid'))
+      await user.selectOptions(current[i], v)
+    }
+    await next()
+    await user.click(await screen.findByRole('checkbox', { name: /^Athletics/ }))
+    await user.click(screen.getByRole('checkbox', { name: /^Intimidation/ }))
+    await next()
+    await next()
+    await user.type(await screen.findByPlaceholderText(/Thalindra/), 'Test Hero')
+    await next()
+    await user.click(await screen.findByRole('button', { name: 'Create Character' }))
+    await waitFor(() => expect(server.characters.size).toBe(1), { timeout: 4000 })
+    return [...server.characters.values()][0]
+  }
+
+  it('an autognome puts +1 into three scores and picks two tools', async () => {
+    const made = await createWithRace(/^Autognome\b/, async user => {
+      await user.click(screen.getByRole('button', { name: '+1 to three scores' }))
+      for (const a of ['Strength', 'Dexterity', 'Constitution']) await user.click(screen.getAllByRole('button', { name: new RegExp(`^${a}`) })[0])
+      await user.click(screen.getByRole('button', { name: "Smith's tools" }))
+      await user.click(screen.getByRole('button', { name: 'Dice set' }))
+      expect(screen.getByRole('button', { name: 'Lute' })).toHaveProperty('disabled', true)   // two at most
+    })
+    expect(made.abilityScores).toEqual({ str: 16, dex: 15, con: 14, int: 12, wis: 10, cha: 8 })
+    expect(made.toolProficiencies).toEqual(expect.arrayContaining(["Smith's tools", 'Dice set']))
+  }, 30000)
+
+  it('a hobgoblin picks the two martial weapons of its Martial Training', async () => {
+    const made = await createWithRace(/^Hobgoblin\b/, async user => {
+      await user.click(screen.getByRole('button', { name: 'Longsword' }))
+      await user.click(screen.getByRole('button', { name: 'Longbow' }))
+    })
+    expect(made.weaponProficiencies).toEqual(expect.arrayContaining(['Longsword', 'Longbow']))
+    expect(made.armorProficiencies).toContain('light')
+  }, 30000)
+
+  it('a githyanki’s Decadent Mastery is a skill or a tool, one of them', async () => {
+    const made = await createWithRace(/^Githyanki\b/, async user => {
+      await user.click(screen.getByRole('button', { name: 'Dice set' }))
+      await user.click(screen.getByRole('button', { name: 'Arcana' }))   // takes the place of the dice
+      expect(screen.getByRole('button', { name: 'Dice set' }).getAttribute('aria-pressed')).toBe('false')
+    })
+    expect(made.skillProficiencies).toContain('arcana')
+    expect(made.toolProficiencies).not.toContain('Dice set')
+  }, 30000)
+
+  it('taking the Monsters of the Multiverse githyanki drops the Decadent Mastery pick', async () => {
+    const made = await createWithRace(/^Githyanki\b/, async user => {
+      await user.click(screen.getByRole('button', { name: 'Arcana' }))
+      await user.click(screen.getByRole('button', { name: /^Monsters of the Multiverse/ }))
+      expect(screen.queryByRole('button', { name: 'Arcana' })).toBeNull()
+      await user.click(screen.getAllByRole('button', { name: /^Dexterity/ })[0])
+      await user.click(screen.getAllByRole('button', { name: /^Constitution/ })[1])
+      await user.click(screen.getByRole('button', { name: 'Intelligence' }))   // its psionics' ability
+    })
+    expect(made.skillProficiencies).not.toContain('arcana')
+  }, 30000)
+
   it("a tiefling wizard's Hellish Rebuke uses CHA for its DC, not the wizard's INT", async () => {
     const char = wizard(3, { name: 'Test Tiefling', raceSlug: 'tiefling', subraceSlug: 'asmodeus', abilityScores: { str: 8, dex: 14, con: 12, int: 16, wis: 10, cha: 12 } })
     fakeServer([char])

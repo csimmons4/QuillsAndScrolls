@@ -27,6 +27,8 @@ export const WEAPON_NAMES = [
   'Pike', 'Rapier', 'Scimitar', 'Shortsword', 'Trident', 'War pick', 'Warhammer', 'Whip',
   'Blowgun', 'Hand crossbow', 'Heavy crossbow', 'Longbow', 'Net',
 ]
+/** The martial ones (the hobgoblin's Martial Training picks two) */
+export const MARTIAL_WEAPONS = WEAPON_NAMES.slice(WEAPON_NAMES.indexOf('Battleaxe'))
 
 export type ArmorKind = 'light' | 'medium' | 'heavy' | 'shields'
 export const ARMOR_KINDS: { key: ArmorKind; label: string }[] = [
@@ -130,6 +132,9 @@ export function proficiencySources(char: Character, content: ContentData, featSl
     addAll(src.weapons, r.grantedWeapons, name)
     addAll(src.tools, r.grantedTools, name)
   }
+  // A tool picked from the race's own short list (the dwarf's smith's, brewer's or mason's tools)
+  const toolList = race?.toolChoice?.from
+  if (toolList) addAll(src.tools, char.toolProficiencies.filter(t => toolList.some(f => profKey(f) === profKey(t))), race?.name ?? '')
   addAll(src.languages, (race?.grantedLanguages ?? []).filter(l => !/choice/i.test(l)), race?.name ?? '')
 
   const bg = characterBackground(content.backgrounds, char)

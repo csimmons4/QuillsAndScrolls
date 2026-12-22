@@ -4,7 +4,7 @@ import type { ExtraSpeed, RaceVariantGroup, RaceVariantOption } from './raceVari
 /**
  * Mordenkainen Presents: Monsters of the Multiverse (2022) rewrote these races. The app keeps each
  * one's older book as the standard race and offers this version as a whole-race option (the
- * `version` variant group): +2 and +1 to scores the player chooses, Common and one other language,
+ * `version` variant group): +2 and +1 (or +1 to three) to scores the player chooses, Common and one other language,
  * spells cast with INT, WIS or CHA as the player picks, and the traits below, from each race page's
  * Monsters of the Multiverse section.
  */
@@ -219,7 +219,7 @@ const VERSIONS: Record<string, Version> = {
 function motmOption(slug: string, v: Version): RaceVariantOption {
   return {
     slug: 'motm', name: 'Monsters of the Multiverse', replacesRace: true,
-    gains: ['+2 and +1 to scores you choose', 'Common and one language of your choice', ...(v.size ? [`Size: ${v.size}`] : []), ...v.traits],
+    gains: ['+2 and +1 to scores you choose, or +1 to three', 'Common and one language of your choice', ...(v.size ? [`Size: ${v.size}`] : []), ...v.traits],
     givesUp: [`The ${OLDER[slug]} version's traits, spells and ability increases`],
     traits: v.traits,
     abilityBonuses: {}, chooseAbilityBonuses: 3,

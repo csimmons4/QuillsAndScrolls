@@ -1,4 +1,4 @@
-import type { FeatSpell, FeatUse, NaturalWeapon } from '../content/loaders'
+import type { FeatSpell, FeatUse, NaturalWeapon, RaceToolChoice, RaceWeaponChoice } from '../content/loaders'
 import { DRAGONMARKS, type Dragonmark } from './dragonmarks'
 import type { DragonFamily, ExtraSpeed } from './raceVariants'
 import type { Ability } from '../character/model'
@@ -30,6 +30,8 @@ export interface RaceOptionsDef {
   abilityBonuses?: Partial<Record<string, number>>
   hasVariant?: boolean
   chooseAbilityBonuses?: number
+  /** chooseAbilityBonuses 3 without the newer books' alternative of +1 to three scores */
+  onlyTwoAndOne?: boolean
   /** Replaces the scraped size: a race modelled on its older book, where it was Medium, though the
    *  page's newer version (read first) lets the player choose Small or Medium */
   size?: string
@@ -40,7 +42,9 @@ export interface RaceOptionsDef {
   grantedSkills?: string[]
   skillChoices?: { count: number; from: string[] }
   grantedTools?: string[]
+  toolChoice?: RaceToolChoice      // tools the player picks in the Creator (the dwarf's, the warforged's)
   grantedWeapons?: string[]  // weapon training (proficiency strings like 'longswords')
+  weaponChoice?: RaceWeaponChoice  // weapons the player picks (the hobgoblin's two martial weapons)
   grantedArmor?: string[]
   grantedLanguages?: string[]
   speed?: number  // replaces the scraped walking speed (Grung 25)
@@ -181,6 +185,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     grantedLanguages: ['Common', 'Dwarvish'],
     resistances: ['poison'],
     advantages: ['Saving throws vs poison'],
+    toolChoice: { label: 'Tool Proficiency: smith’s tools, brewer’s supplies or mason’s tools', from: ["Smith's tools", "Brewer's supplies", "Mason's tools"] },
     traits: ['Darkvision 60ft', 'Dwarven Resilience (poison resistance, adv on poison saves)', 'Dwarven Combat Training (battleaxe, handaxe, light hammer, warhammer)', 'Tool Proficiency (smith, brewer, or mason tools)', 'Stonecunning (bonus History for stonework)', 'Speed not reduced by heavy armor'],
     subraces: [
       {
@@ -356,7 +361,8 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     grantedSkills: ['perception'],
     conditionImmunities: ['magical sleep'],
     advantages: ['Saving throws vs charm'],
-    traits: ['Darkvision 60ft', 'Child of the Sea (swim speed 30ft, breathe water)', 'Keen Senses (Perception proficiency)', 'Fey Ancestry', 'Friend of the Sea (communicate with swimming beasts)'],
+    grantedWeapons: ['spears', 'tridents', 'light crossbows', 'nets'],
+    traits: ['Darkvision 60ft', 'Child of the Sea (swim speed 30ft, breathe water)', 'Keen Senses (Perception proficiency)', 'Fey Ancestry', 'Friend of the Sea (communicate with swimming beasts)', 'Sea Elf Training (spear, trident, light crossbow and net)'],
   },
   'shadar-kai': {
     category: 'Uncommon',
@@ -431,7 +437,8 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
   fairy: {
     extraSpeeds: [{ mode: 'fly', notInMediumArmor: true }],
     category: 'Exotic',
-    abilityBonuses: { dex: 1, wis: 1 },
+    abilityBonuses: {},
+    chooseAbilityBonuses: 3,
     traits: ['Flight (fly speed equal to walking, not in medium or heavy armor)', 'Fairy Magic (Druidcraft cantrip → Faerie Fire (L3) → Enlarge/Reduce (L5), INT, WIS or CHA as you choose)', 'Fey (creature type)'],
     grantedSpells: [
       { slug: 'druidcraft', name: 'Druidcraft', level: 0, ability: 'any' },
@@ -494,9 +501,10 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     grantedArmor: ['light', 'medium'],
     grantedWeapons: ['shortswords', 'longswords', 'greatswords'],
     category: 'Exotic',
-    grantedLanguages: ['Common', 'Gith'],
+    grantedLanguages: ['Common', 'Gith', 'one language of your choice'],
+    toolChoice: { label: 'Decadent Mastery: one skill or tool of your choice', kind: 'skill-or-tool' },
     abilityBonuses: { str: 2, int: 1 },
-    traits: ['Decadent Mastery (1 extra language & 1 extra tool/skill)', 'Martial Prodigy (light & medium armor, shortsword, longsword, greatsword prof)', 'Githyanki Psionics (Mage Hand → Jump (L3) → Misty Step (L5), INT-based)'],
+    traits: ['Decadent Mastery (one language, and one skill or tool, of your choice)', 'Martial Prodigy (light & medium armor, shortsword, longsword, greatsword prof)', 'Githyanki Psionics (Mage Hand → Jump (L3) → Misty Step (L5), INT-based)'],
     grantedSpells: [
       { slug: 'mage-hand', name: 'Mage Hand', level: 0, ability: 'int' },
       { slug: 'jump', name: 'Jump', level: 1, usesPerLongRest: 1, minLevel: 3, ability: 'int' },
@@ -532,8 +540,8 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
   },
   harengon: {
     category: 'Exotic',
-    abilityBonuses: { dex: 2 },
-    chooseAbilityBonuses: 1,
+    abilityBonuses: {},
+    chooseAbilityBonuses: 3,
     grantedSkills: ['perception'],
     traits: ['Hare-Trigger (add PB to initiative)', 'Leporine Senses (Perception proficiency)', 'Lucky Footwork (reaction: add a d4 to a failed DEX save; not while prone or at speed 0)', 'Rabbit Hop (bonus action: jump 5 × PB feet without provoking opportunity attacks, PB times per long rest)'],
     uses: [{ key: 'rabbit-hop', name: "Rabbit Hop", max: 'pb', recharge: 'long' }],
@@ -543,6 +551,8 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     category: 'Exotic',
     grantedLanguages: ['Common', 'Goblin'],
     abilityBonuses: { con: 2, int: 1 },
+    grantedArmor: ['light'],
+    weaponChoice: { label: 'Martial Training: two martial weapons of your choice', count: 2, kind: 'martial' },
     traits: ['Darkvision 60ft', 'Martial Training (light armor + 2 martial weapons)', 'Saving Face (add missed d4s up to PB if an ally can see you, 1/SR)'],
     uses: [{ key: 'saving-face', name: "Saving Face", max: 1, recharge: 'short' }],
   },
@@ -583,7 +593,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
   locathah: {
     naturalArmor: { base: 12, addDex: true }, extraSpeeds: [{ mode: 'swim', feet: 30 }],
     category: 'Exotic',
-    abilityBonuses: { str: 2, con: 1 },
+    abilityBonuses: { str: 2, dex: 1 },
     grantedSkills: ['athletics', 'perception'],
     advantages: ['Saving throws vs charmed', 'Saving throws vs frightened', 'Saving throws vs paralyzed', 'Saving throws vs poisoned', 'Saving throws vs stunned', 'Saving throws vs being put to sleep'],
     traits: ['Natural Armor (AC 12+DEX when unarmored)', 'Observant and Athletic (Athletics and Perception)', 'Leviathan Will (adv on saves vs charmed, frightened, paralyzed, poisoned, stunned or put to sleep)', 'Limited Amphibiousness (breathe water; survive 1 hour out of water)', 'Swim 30ft'],
@@ -604,8 +614,9 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
   owlin: {
     extraSpeeds: [{ mode: 'fly', notInMediumArmor: true }],
     category: 'Exotic',
-    abilityBonuses: { wis: 2 },
-    chooseAbilityBonuses: 1,
+    abilityBonuses: {},
+    chooseAbilityBonuses: 3,
+    onlyTwoAndOne: true,
     traits: ['Darkvision 120ft', 'Flight (fly speed equal to walking, not in medium or heavy armor)', 'Silent Feathers (Stealth proficiency)', 'Languages: Common + one other'],
     grantedSkills: ['stealth'],
   },
@@ -671,7 +682,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     abilityBonuses: { con: 2 },
     chooseAbilityBonuses: 1,
     skillChoices: { count: 1, from: ['acrobatics','animalHandling','arcana','athletics','deception','history','insight','intimidation','investigation','medicine','nature','perception','performance','persuasion','religion','sleightOfHand','stealth','survival'] },
-    grantedTools: ['one tool of your choice'],
+    toolChoice: { label: 'Specialized Design: one tool of your choice', kind: 'any' },
     resistances: ['poison'],
     immunities: ['disease'],
     conditionImmunities: ['magical sleep'],
@@ -753,6 +764,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     traits: ['Vedalken Dispassion (adv on all INT/WIS/CHA saves)', 'Tireless Precision (one of Arcana, History, Investigation, Medicine, Performance or Sleight of Hand, and one tool; add 1d4 to checks with them)', 'Partially Amphibious (hold breath 1 hour)', 'Extra Languages (total 4)'],
     uses: [{ key: 'partially-amphibious', name: "Partially Amphibious", max: 1, recharge: 'long' }],
     skillChoices: { count: 1, from: ['arcana', 'history', 'investigation', 'medicine', 'performance', 'sleightOfHand'] },
+    toolChoice: { label: 'Tireless Precision: one tool of your choice', kind: 'any' },
   },
 
   // ── Spelljammer: Adventures in Space ───────────────────────────────────────
@@ -764,13 +776,15 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     resistances: ['poison'],
     immunities: ['disease'],
     advantages: ['Saving throws vs paralyzed', 'Saving throws vs poisoned'],
+    toolChoice: { label: 'Specialized Design: two tools of your choice', kind: 'any', count: 2 },
     traits: ['Built for Success (add 1d4 to an attack roll, check or save after seeing the d20, PB times per long rest)', 'Mechanical Nature (poison resistance, immune to disease, adv on saves vs paralyzed and poisoned; no need to eat, drink or breathe)', "Sentry's Rest (6hr inactive = long rest)", 'Specialized Design (two tools of your choice)', 'Armored Casing (AC 13 + DEX when unarmored)'],
     uses: [{ key: 'built-for-success', name: "Built for Success", max: 'pb', recharge: 'long' }],
   },
   giff: {
     extraSpeeds: [{ mode: 'swim' }],
     category: 'Exotic',
-    abilityBonuses: { str: 2, con: 1 },
+    abilityBonuses: {},
+    chooseAbilityBonuses: 3,
     grantedLanguages: ['Common', 'Giff'],
     traits: ['Hippo Build (Powerful Build)', 'Firearms Mastery (no disadv on firearms in melee; martial weapon proficiency with all firearms)', 'Headfirst Charge (Dash + bonus action melee attack after moving 20ft straight)'],
     uses: [{ key: 'astral-spark', name: "Astral Spark", max: 'pb', recharge: 'long' }],
@@ -778,8 +792,8 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
   hadozee: {
     extraSpeeds: [{ mode: 'climb' }],
     category: 'Exotic',
-    abilityBonuses: { dex: 2 },
-    chooseAbilityBonuses: 1,
+    abilityBonuses: {},
+    chooseAbilityBonuses: 3,
     grantedLanguages: ['Common', 'Hadozee'],
     traits: ['Glide (use reaction to glide when falling; 5ft horizontal per 1ft fallen)', 'Dexterous Feet (make DC 10 DEX check to use feet as a bonus action to do simple tasks)', 'Hadozee Resilience (reduce damage to 0 and not fall prone 1/LR when hit)'],
     uses: [{ key: 'hadozee-dodge', name: "Hadozee Dodge", max: 'pb', recharge: 'long' }],
@@ -848,7 +862,8 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
   // ── Dragonlance: Shadow of the Dragon Queen ─────────────────────────────────
   kender: {
     category: 'Uncommon',
-    abilityBonuses: { dex: 2, cha: 1 },
+    abilityBonuses: {},
+    chooseAbilityBonuses: 3,
     grantedLanguages: ['Common', 'one language of your choice'],
     traits: ['Fearless (advantage on saves to avoid or end being frightened; once per long rest, a failed one can succeed instead)', 'Kender Aptitude (one of Insight, Investigation, Sleight of Hand, Stealth or Survival)', 'Taunt (bonus action, 60 ft: on a failed WIS save (DC 8 + PB + INT, WIS or CHA) the target has disadvantage on attacks against anyone but you until your next turn; PB times per long rest)'],
     uses: [{ key: 'fearless', name: "Fearless", max: 1, recharge: 'long' }, { key: 'taunt', name: "Taunt", max: 'pb', recharge: 'long' }],

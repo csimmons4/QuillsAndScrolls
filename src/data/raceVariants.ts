@@ -1,4 +1,4 @@
-import type { FeatSpell, FeatUse, NaturalWeapon } from '../content/loaders'
+import type { FeatSpell, FeatUse, NaturalWeapon, RaceToolChoice } from '../content/loaders'
 import { DRAGONMARKS, type Dragonmark } from './dragonmarks'
 import { MOTM_VERSIONS } from './motmRaces'
 import { SKILLS } from '../character/model'
@@ -48,7 +48,7 @@ export interface RaceVariantOption {
 
   // What it adds or replaces
   abilityBonuses?: Record<string, number>  // replaces the race's and subrace's fixed increases...
-  chooseAbilityBonuses?: number            // ...and the race's free ones (1: +1 to one other score; 3: +2 and +1)
+  chooseAbilityBonuses?: number            // ...and the race's free ones (1: +1 to one other score; 3: +2 and +1, or +1 to three)
   grantedLanguages?: string[]              // replaces the race's
   speed?: number
   extraSpeeds?: ExtraSpeed[]
@@ -58,7 +58,7 @@ export interface RaceVariantOption {
   cantripSpellAbility?: 'any' // the player picks INT, WIS or CHA for it (featuresChosen `race-spell-ability`)
   grantedWeapons?: string[]
   skillChoices?: { count: number; from: string[] }
-  toolChoice?: { label: string; kind: 'artisan' }  // a tool of that kind, picked in the Creator
+  toolChoice?: RaceToolChoice   // tools picked in the Creator (Mark of Making's artisan's tools)
   advantages?: string[]
   resistances?: string[]
   expandedSpells?: string[]   // Spells of the Mark: added to a spellcaster's class list

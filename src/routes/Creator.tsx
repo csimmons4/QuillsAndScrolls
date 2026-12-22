@@ -12,7 +12,7 @@ import { v4 as uuidv4 } from 'uuid'
 import { DRACONIC_ANCESTRIES, RaceCategory, LANGUAGES_STANDARD, LANGUAGES_EXOTIC, splitRaceLanguages, languageChoicePlaceholder } from '../data/raceData'
 import { CLASS_OPTIONS, INITIAL_SPELL_SLOTS, PACT_SLOT_TABLE, FAVORED_ENEMY_TYPES, FAVORED_TERRAINS, OPTIONAL_FEATURES_KEY, subclassExpandedSpells } from '../data/classData'
 import { CLASS_STARTING_GEAR, gearPickOptions, type GearItem, type GearPick } from '../data/startingGear'
-import { ARTISAN_TOOLS, MUSICAL_INSTRUMENTS, GAMING_SETS, ALL_TOOLS, WEAPON_NAMES } from '../character/proficiencies'
+import { ARTISAN_TOOLS, MUSICAL_INSTRUMENTS, GAMING_SETS, ALL_TOOLS, WEAPON_NAMES, MARTIAL_WEAPONS } from '../character/proficiencies'
 import { FeatPicker, cleanFeatDesc } from '../components/FeatPicker'
 import { FeatGrantsBlock } from '../components/FeatGrantsBlock'
 import { InlinePicker } from '../components/InlinePicker'
@@ -20,7 +20,7 @@ import { resolveFeatGrants, applyGrantPicks, withFeatClassChoice, featAbilityPic
 import { FeatAbilityPicker } from '../components/FeatAbilityPicker'
 import { RACE_VARIANTS, type RaceVariantGroup, type RaceVariantOption } from '../data/raceVariants'
 import { ORIGIN_SWAPS_KEY, RACE_SIZE_KEY, RACE_SPELL_ABILITY_KEY, RACE_VARIANT_KEY, chosenIncreasesText, raceSizeChoices, raceSpellAbilityChoice, applyOriginSwaps, applyRaceVariants, chosenRaceVariants, originExpandedSpells, originSwapEntries, raceVariantGroups, type OriginSwapKind } from '../character/race'
-import type { SpellDef } from '../content/loaders'
+import type { RaceToolChoice, SpellDef } from '../content/loaders'
 import { BACKGROUND_VARIANT_KEY, applyBackgroundVariant } from '../character/background'
 
 const STEPS = ['Race', 'Class', 'Background', 'Abilities', 'Skills', 'Equipment', 'Details', 'Review']
@@ -29,6 +29,13 @@ const STYLE_AT_LEVEL_1 = new Set(['fighter'])
 const CLASS_SECRET_LANGUAGE: Record<string, string> = { druid: 'Druidic', rogue: "Thieves' Cant" }
 
 /** The skills a race lets the player pick: from a set list (Kenku Training) or any skill (Half-Elf's Skill Versatility). */
+/** What a race's tool pick offers: its list, artisan's tools, any tool, or (Decadent Mastery) the skills too */
+function raceToolOptions(choice: RaceToolChoice): { value: string; label: string; skill?: boolean }[] {
+  const tools = choice.from ?? (choice.kind === 'artisan' ? ARTISAN_TOOLS : ALL_TOOLS)
+  const skills = choice.kind === 'skill-or-tool' ? SKILLS.map(sk => ({ value: sk as string, label: SKILL_LABELS[sk], skill: true })) : []
+  return [...skills, ...tools.map(t => ({ value: t, label: t }))]
+}
+
 function raceSkillChoicesFor(race: { skillChoices?: { count: number; from: string[] }; bonusSkills?: number } | undefined) {
   if (race?.skillChoices) return race.skillChoices
   return race?.bonusSkills ? { count: race.bonusSkills, from: [...SKILLS] as string[] } : undefined
@@ -180,13 +187,19 @@ export default function Creator() {
   const [halfElfAbilities, setHalfElfAbilities] = useState<string[]>([])
   const [flexAbility, setFlexAbility] = useState('')
   const [flexAbility2, setFlexAbility2] = useState('')
+  // The newer books' other way: +1 to three different scores in place of +2 and +1
+  const [flexThreeOnes, setFlexThreeOnes] = useState(false)
+  const [flexOnes, setFlexOnes] = useState<string[]>([])
   const [dragonAncestry, setDragonAncestry] = useState('')
   // Small or Medium, for a race that lets the player choose
   const [raceSize, setRaceSize] = useState('')
   // INT, WIS or CHA for a race whose spells the player picks the ability of
   const [raceSpellAbilityPick, setRaceSpellAbilityPick] = useState('')
   const [raceCantrip, setRaceCantrip] = useState('')  // High Elf, a half-elf's High Elf heritage, Draconic Sorcery
-  const [raceToolPick, setRaceToolPick] = useState('')  // Mark of Making's artisan's tools
+  // Tools the race lets the player pick (the dwarf's, Mark of Making's artisan's tools, the warforged's;
+  // a Decadent Mastery skill goes into raceSkillChoices) and weapons (the hobgoblin's Martial Training)
+  const [raceToolPicks, setRaceToolPicks] = useState<string[]>([])
+  const [raceWeaponPicks, setRaceWeaponPicks] = useState<string[]>([])
 
   // Search filters for selection steps
   const [raceSearch, setRaceSearch]   = useState('')
@@ -254,8 +267,12 @@ export default function Creator() {
   // increases (a fixed +2 and one more +1, or +2 and +1 anywhere)
   const halfElfAsi = isHalfElfAsi(char.raceSlug, variantOptions)
   const flexCount = halfElfAsi ? 0 : raceOpts?.chooseAbilityBonuses ?? 0
-  // A tool the variant lets the player pick (Mark of Making's artisan's tools)
-  const raceToolChoice = variantOptions.find(o => o.toolChoice)?.toolChoice
+  // Tools and weapons the race or its variant lets the player pick
+  const raceToolChoice = raceOpts?.toolChoice
+  const raceToolCount = raceToolChoice?.count ?? 1
+  const raceWeaponChoice = raceOpts?.weaponChoice
+  // +1 to three scores is offered alongside +2 and +1, unless the race's book gives only the latter
+  const threeOnes = flexCount >= 3 && !raceOpts?.onlyTwoAndOne && flexThreeOnes
   // Fizban's dragonborn come from one family of dragons, and their breath's shape is the variant's
   const dragonFamily = variantOptions.find(o => o.dragonFamily)?.dragonFamily
   const fizbanBreathShape = variantOptions.find(o => o.breath)?.breath?.shape
@@ -278,8 +295,10 @@ export default function Creator() {
     if (isHalfElfAsi(base.slug, chosenRaceVariants(base.slug, selectedSubrace, raceVariants))) {
       halfElfAbilities.forEach(a => add(a, 1))
     } else if (race.chooseAbilityBonuses) {
-      // 1: +1 to another score; 2: +2 to one (Custom Lineage); 3: +2 and +1 (Monsters of the Multiverse)
-      if (race.chooseAbilityBonuses >= 3) {
+      // 1: +1 to another score; 2: +2 to one (Custom Lineage); 3: +2 and +1, or +1 to three (the newer books)
+      if (race.chooseAbilityBonuses >= 3 && flexThreeOnes && !race.onlyTwoAndOne) {
+        new Set(flexOnes).forEach(a => add(a, 1))
+      } else if (race.chooseAbilityBonuses >= 3) {
         add(flexAbility, 2)
         if (flexAbility2 !== flexAbility) add(flexAbility2, 1)
       } else {
@@ -287,7 +306,7 @@ export default function Creator() {
       }
     }
     return out
-  }, [races, char.raceSlug, selectedSubrace, raceVariants, humanVariant, variantAbility1, variantAbility2, halfElfAbilities, flexAbility, flexAbility2, customOrigin, originSwapPicks])
+  }, [races, char.raceSlug, selectedSubrace, raceVariants, humanVariant, variantAbility1, variantAbility2, halfElfAbilities, flexAbility, flexAbility2, flexThreeOnes, flexOnes, customOrigin, originSwapPicks])
 
   const scoresBeforeFeat = useMemo(() => {
     const scores = { ...baseScores } as Record<string, number>
@@ -337,7 +356,8 @@ export default function Creator() {
         if (variantFeatDef?.choice && !variantFeatClass) errs.push(`Choose ${variantFeatDef.name}'s ${variantFeatDef.choice.label.toLowerCase()}.`)
       }
       if (halfElfAsi && halfElfAbilities.length < 2) errs.push('Choose 2 ability scores for +1 (Half-Elf).')
-      if (flexCount >= 3 && (!flexAbility || !flexAbility2)) errs.push('Choose where your race’s +2 and +1 go.')
+      if (threeOnes && new Set(flexOnes).size < 3) errs.push('Choose three different ability scores for your race’s +1s.')
+      if (flexCount >= 3 && !threeOnes && (!flexAbility || !flexAbility2)) errs.push('Choose where your race’s +2 and +1 go.')
       if (flexCount === 2 && !flexAbility) errs.push('Choose which ability score gets your race’s +2.')
       if (flexCount === 1 && !flexAbility) errs.push('Choose which ability score gets your race’s +1.')
       if (customOrigin) {
@@ -353,7 +373,12 @@ export default function Creator() {
       if (raceSizeChoices(raceVaried?.size).length && !raceSize) errs.push(`Choose your size (${raceVaried?.size}).`)
       if (raceSpellAbilityChoice(raceOpts, selectedSubrace, variantOptions) && !raceSpellAbilityPick) errs.push('Choose the ability your race’s spells are cast with.')
       if (raceCantripFrom && !raceCantrip) errs.push(`Choose your ${raceCantripSource} cantrip.`)
-      if (raceToolChoice && !raceToolPick) errs.push(`Choose your ${raceToolChoice.label.split(':')[0]} tool.`)
+      const toolsPicked = raceToolPicks.length + (raceToolChoice?.kind === 'skill-or-tool' ? raceSkillChoices.length : 0)
+      if (raceToolChoice && toolsPicked < raceToolCount) {
+        const trait = raceToolChoice.label.split(':')[0]
+        errs.push(raceToolChoice.kind === 'skill-or-tool' ? `Choose your ${trait} skill or tool.` : raceToolCount === 1 ? `Choose your ${trait} tool.` : `Choose your ${raceToolCount} ${trait} tools.`)
+      }
+      if (raceWeaponChoice && raceWeaponPicks.length < raceWeaponChoice.count) errs.push(`Choose your ${raceWeaponChoice.count} ${raceWeaponChoice.label.split(':')[0]} weapons.`)
       const raceSkillDef = raceSkillChoicesFor(opts)
       if (raceSkillDef && raceSkillChoices.length < raceSkillDef.count) {
         errs.push(`Choose ${raceSkillDef.count} skill${raceSkillDef.count > 1 ? 's' : ''} from your race trait.`)
@@ -452,11 +477,14 @@ export default function Creator() {
     setHalfElfAbilities([])
     setFlexAbility('')
     setFlexAbility2('')
+    setFlexThreeOnes(false)
+    setFlexOnes([])
+    setRaceWeaponPicks([])
     setDragonAncestry('')
     setRaceSize('')
     setRaceSpellAbilityPick('')
     setRaceCantrip('')
-    setRaceToolPick('')
+    setRaceToolPicks([])
     setRaceSkillChoices([])
 
     const opts = races.find(r => r.slug === slug)
@@ -526,11 +554,13 @@ export default function Creator() {
     const before = group.options.find(o => o.slug === raceVariants[group.key])
     const after = group.options.find(o => o.slug === slug)
     setRaceVariants(picks)
-    if (before?.abilityBonuses || after?.abilityBonuses) { setFlexAbility(''); setFlexAbility2(''); setHalfElfAbilities([]) }
+    if (before?.abilityBonuses || after?.abilityBonuses) { setFlexAbility(''); setFlexAbility2(''); setFlexOnes([]); setHalfElfAbilities([]) }
     if (before?.skillChoices || after?.skillChoices || after?.dropBonusSkills) setRaceSkillChoices([])
     if (before?.grantedCantrip !== after?.grantedCantrip) setRaceCantrip('')
-    if (!after?.toolChoice) setRaceToolPick('')
-    if (after?.replacesRace || before?.replacesRace) { setSelectedSubrace(''); setRaceSize(''); setRaceSpellAbilityPick('') }
+    if (before?.toolChoice || after?.toolChoice || after?.replacesRace || before?.replacesRace) setRaceToolPicks([])
+    if (after?.replacesRace || before?.replacesRace) setRaceWeaponPicks([])
+    // Another version of the race: its subrace, size, spell ability and skill picks (a Decadent Mastery skill included) start again
+    if (after?.replacesRace || before?.replacesRace) { setSelectedSubrace(''); setRaceSize(''); setRaceSpellAbilityPick(''); setRaceSkillChoices([]) }
     const ancestry = DRACONIC_ANCESTRIES.find(a => a.slug === dragonAncestry)
     if (ancestry && (after?.dragonFamily ? ancestry.family !== after.dragonFamily : ancestry.family === 'gem')) setDragonAncestry('')
     if (before?.slug === 'variant' && group.key === 'human') {
@@ -689,7 +719,7 @@ export default function Creator() {
 
     // Class tool proficiencies (fixed ones + the player's picks), and a variant's (Mark of Making)
     const classTools = classToolSplit(classes.find(c => c.slug === finalChar.classes[0]?.classSlug)?.toolProficiencies ?? [])
-    finalChar.toolProficiencies = [...new Set([...finalChar.toolProficiencies, ...classTools.fixed, ...classToolPicks, ...(raceToolChoice && raceToolPick ? [raceToolPick] : [])])]
+    finalChar.toolProficiencies = [...new Set([...finalChar.toolProficiencies, ...classTools.fixed, ...classToolPicks, ...(raceToolChoice ? raceToolPicks : [])])]
 
     // Subclass chosen at level 1 (Cleric, Sorcerer, Warlock) and the proficiencies it grants
     if (subclass && finalChar.classes[0]) {
@@ -702,7 +732,7 @@ export default function Creator() {
       const race = raceOpts
       const sub = race?.subraces?.find(sr => sr.slug === finalChar.subraceSlug)
       const add = (have: string[], more: string[]) => [...new Set([...have, ...more])]
-      finalChar.weaponProficiencies = add(finalChar.weaponProficiencies, [...(race?.grantedWeapons ?? []), ...(sub?.grantedWeapons ?? [])])
+      finalChar.weaponProficiencies = add(finalChar.weaponProficiencies, [...(race?.grantedWeapons ?? []), ...(sub?.grantedWeapons ?? []), ...(raceWeaponChoice ? raceWeaponPicks : [])])
       finalChar.armorProficiencies = add(finalChar.armorProficiencies, [...(race?.grantedArmor ?? []), ...(sub?.grantedArmor ?? [])])
       finalChar.toolProficiencies = add(finalChar.toolProficiencies, [...(race?.grantedTools ?? []), ...(sub?.grantedTools ?? [])].filter(t => !/\bchoice\b/i.test(t)))
     }
@@ -1119,17 +1149,58 @@ export default function Creator() {
             </div>
           )}
 
-          {/* A tool of choice (Mark of Making's Artisan's Gift) */}
-          {raceToolChoice && (
+          {/* Tools of choice (the dwarf's, Mark of Making's, the warforged's; Decadent Mastery's skill or tool) */}
+          {raceToolChoice && (() => {
+            const skillOrTool = raceToolChoice.kind === 'skill-or-tool'
+            const picked = (o: { value: string; skill?: boolean }) => o.skill ? raceSkillChoices.includes(o.value) : raceToolPicks.includes(o.value)
+            const count = raceToolPicks.length + (skillOrTool ? raceSkillChoices.length : 0)
+            const toggle = (o: { value: string; skill?: boolean }) => {
+              if (picked(o)) {
+                if (o.skill) setRaceSkillChoices(raceSkillChoices.filter(s => s !== o.value))
+                else setRaceToolPicks(raceToolPicks.filter(t => t !== o.value))
+              } else if (raceToolCount === 1) {
+                // one pick: choosing another replaces it
+                if (skillOrTool) setRaceSkillChoices(o.skill ? [o.value] : [])
+                setRaceToolPicks(o.skill ? [] : [o.value])
+              } else if (count < raceToolCount) {
+                setRaceToolPicks([...raceToolPicks, o.value])
+              }
+            }
+            return (
+              <div className="py-4 first:pt-0 last:pb-0">
+                <h3 className="font-bold mb-1">{skillOrTool ? 'Skill or Tool Proficiency' : raceToolCount === 1 ? 'Tool Proficiency' : 'Tool Proficiencies'}</h3>
+                <p className="text-sm text-parchment-500 mb-3">{raceToolChoice.label}.{raceToolCount > 1 ? ` (${count}/${raceToolCount} chosen)` : ''}</p>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                  {raceToolOptions(raceToolChoice).map(o => {
+                    const on = picked(o)
+                    return (
+                      <button key={o.value} type="button" aria-pressed={on} disabled={!on && raceToolCount > 1 && count >= raceToolCount}
+                        onClick={() => toggle(o)}
+                        className={`text-left text-sm px-2 py-1 rounded border transition-colors disabled:opacity-40 ${on ? 'border-parchment-600 bg-parchment-100 font-medium' : 'border-parchment-200 hover:border-parchment-400'}`}
+                      >{o.label}</button>
+                    )
+                  })}
+                </div>
+              </div>
+            )
+          })()}
+
+          {/* Weapons of choice (the hobgoblin's Martial Training) */}
+          {raceWeaponChoice && (
             <div className="py-4 first:pt-0 last:pb-0">
-              <h3 className="font-bold mb-1">Tool Proficiency</h3>
-              <p className="text-sm text-parchment-500 mb-3">{raceToolChoice.label}.</p>
-              <InlinePicker
-                options={ARTISAN_TOOLS.map(t => ({ value: t, label: t }))}
-                value={raceToolPick}
-                onChange={setRaceToolPick}
-                columns={2}
-              />
+              <h3 className="font-bold mb-1">Weapon Proficiencies</h3>
+              <p className="text-sm text-parchment-500 mb-3">{raceWeaponChoice.label}. ({raceWeaponPicks.length}/{raceWeaponChoice.count} chosen)</p>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                {MARTIAL_WEAPONS.map(w => {
+                  const on = raceWeaponPicks.includes(w)
+                  return (
+                    <button key={w} type="button" aria-pressed={on} disabled={!on && raceWeaponPicks.length >= raceWeaponChoice.count}
+                      onClick={() => setRaceWeaponPicks(on ? raceWeaponPicks.filter(x => x !== w) : [...raceWeaponPicks, w])}
+                      className={`text-left text-sm px-2 py-1 rounded border transition-colors disabled:opacity-40 ${on ? 'border-parchment-600 bg-parchment-100 font-medium' : 'border-parchment-200 hover:border-parchment-400'}`}
+                    >{w}</button>
+                  )
+                })}
+              </div>
             </div>
           )}
 
@@ -1219,9 +1290,37 @@ export default function Creator() {
           {/* Flex ability choice */}
           {flexCount > 0 && (
             <div className="py-4 first:pt-0 last:pb-0">
-              {flexCount >= 3 ? (
+              {flexCount >= 3 && <h3 className="font-bold mb-1">Flexible Ability Scores</h3>}
+              {flexCount >= 3 && !raceOpts?.onlyTwoAndOne && (
+                <div className="flex flex-wrap gap-1.5 mb-2" role="group" aria-label="How your race's increases go">
+                  {([[false, '+2 and +1'], [true, '+1 to three scores']] as const).map(([three, label]) => (
+                    <button key={label} type="button" aria-pressed={flexThreeOnes === three}
+                      onClick={() => { setFlexThreeOnes(three); setFlexAbility(''); setFlexAbility2(''); setFlexOnes([]) }}
+                      className={`px-3 py-1 rounded-full border text-sm transition-colors ${flexThreeOnes === three ? 'border-parchment-600 bg-parchment-100 font-semibold' : 'border-parchment-200 hover:border-parchment-400'}`}
+                    >{label}</button>
+                  ))}
+                </div>
+              )}
+              {threeOnes ? (
                 <>
-                  <h3 className="font-bold mb-1">Flexible Ability Scores</h3>
+                  <p className="text-sm text-parchment-500 mb-3">Put +1 into three different ability scores. ({flexOnes.length}/3 chosen)</p>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                    {ABILITIES.map(a => {
+                      const on = flexOnes.includes(a)
+                      return (
+                        <button key={a} type="button" aria-pressed={on} disabled={!on && flexOnes.length >= 3}
+                          onClick={() => setFlexOnes(on ? flexOnes.filter(x => x !== a) : [...flexOnes, a])}
+                          className={`text-left px-2.5 py-1.5 rounded border text-sm transition-colors disabled:opacity-40 ${on ? 'border-parchment-600 bg-parchment-50 font-semibold' : 'border-parchment-200 hover:border-parchment-400'}`}
+                        >
+                          <span className="text-parchment-900">{ABILITY_LABELS[a]}</span>
+                          <span className="text-xs text-parchment-400 ml-1.5">{char.abilityScores[a as keyof typeof char.abilityScores]}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </>
+              ) : flexCount >= 3 ? (
+                <>
                   <p className="text-sm text-parchment-500 mb-3">Put +2 into one ability score and +1 into a different one.</p>
                   <label className="label">+2 to</label>
                   <InlinePicker
@@ -2015,7 +2114,7 @@ export default function Creator() {
         // A skill the race let the player pick that the background or race gives anyway (picked on
         // step 1 before the background): PHB p.125 lets them choose another instead
         const doubled = raceSkillChoices.filter(sk => bgSkills.has(sk) || raceGrants.has(sk))
-        const raceSkillOptions = (raceSkillDef?.from ?? []).filter(sk => !bgSkills.has(sk) && !raceGrants.has(sk) && !raceChoicesSet.has(sk) && !char.skillProficiencies.includes(sk))
+        const raceSkillOptions = (raceSkillDef?.from ?? (raceToolChoice?.kind === 'skill-or-tool' ? [...SKILLS] : [])).filter(sk => !bgSkills.has(sk) && !raceGrants.has(sk) && !raceChoicesSet.has(sk) && !char.skillProficiencies.includes(sk))
         const locked = new Set([...bgSkills, ...raceGrants, ...raceChoicesSet])
 
         // Count only skills chosen by the player (not from bg/race)
@@ -2353,7 +2452,7 @@ export default function Creator() {
             const raceSub = raceOpts?.subraces?.find(x => x.slug === selectedSubrace)
             const tools = [...new Map([
               ...char.toolProficiencies, ...classToolSplit(currentClass?.toolProficiencies ?? []).fixed, ...classToolPicks,
-              ...(bgToolChoice ? [bgToolChoice] : []), ...(raceToolChoice && raceToolPick ? [raceToolPick] : []),
+              ...(bgToolChoice ? [bgToolChoice] : []), ...(raceToolChoice ? raceToolPicks : []),
               ...(raceOpts?.grantedTools ?? []), ...(raceSub?.grantedTools ?? []),
             ]
               .filter(t => !/one |of your choice/i.test(t)).map(t => [t.toLowerCase(), t])).values()]
