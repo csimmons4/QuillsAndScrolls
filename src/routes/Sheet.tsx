@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { Character } from '../character/model'
-import { abilityModFor, saveMod, formatMod, shortRestResourceKeys, longRestResourceKeys, initiativeBonus, type ClassResource } from '../character/derive'
+import { abilityModFor, saveMod, formatMod, shortRestResourceKeys, longRestResourceKeys, initiativeBonus, initiativeFeatures, type ClassResource } from '../character/derive'
 import { CLASS_OPTIONS } from '../data/classData'
 import { shiftBaselines } from '../character/levelUp'
 import { exportCharacter } from '../storage/ioFile'
@@ -9,7 +9,7 @@ import { FeatGrantsBlock } from '../components/FeatGrantsBlock'
 import { HourglassIcon, MoonIcon, LevelUpIcon, SaveIcon, CheckIcon, ExportIcon, SearchIcon, PrinterIcon } from '../components/SheetIcons'
 import { PortraitPicker } from '../components/PortraitPicker'
 import { FeatAbilityPicker } from '../components/FeatAbilityPicker'
-import { Tab } from './sheet/helpers'
+import { Tab, spellDurationMinutes } from './sheet/helpers'
 import { useSheetModel } from './sheet/useSheetModel'
 import { HistoryButton } from '../components/HistoryDialog'
 import { takeSnapshot } from '../storage/charApi'
@@ -168,6 +168,11 @@ export default function Sheet() {
     songOfRestRoll,
     setSongOfRestRoll,
   } = model
+  // Concentration through a rest: a short rest takes an hour, so a spell of an hour or less ends;
+  // a long rest's sleep ends any (unconscious, PHB p.203)
+  const concSpell = char.concentratingOn ? content.spells.find(sp => sp.slug === char.concentratingOn) : undefined
+  const concSpellName = concSpell?.name ?? char.concentratingOn
+  const concEndsOnShortRest = !!char.concentratingOn && spellDurationMinutes(concSpell?.duration ?? '') <= 60
 
   return (
     <SheetContext.Provider value={model}>
@@ -360,7 +365,7 @@ export default function Sheet() {
         <div className="flex-1 grid grid-cols-4 sm:grid-cols-5 gap-1.5 sm:gap-2">
           {[
             { label: 'AC', value: ac, note: acSource + (stealthDisadv ? ' ⚠ Stealth disadv.' : '') },
-            { label: 'Initiative', value: formatMod(initiative), note: [featBonuses.initiativeBonus ? `+${featBonuses.initiativeBonus} Alert` : '', raceDef?.initiativePb ? `+${pb} Hare-Trigger` : ''].filter(Boolean).join(' · ') || undefined },
+            { label: 'Initiative', value: formatMod(initiative), note: [featBonuses.initiativeBonus ? `+${featBonuses.initiativeBonus} Alert` : '', raceDef?.initiativePb ? `+${pb} Hare-Trigger` : '', ...initiativeFeatures(effectiveChar).filter(f => f.bonus > 0).map(f => `+${f.bonus} ${f.name}`)].filter(Boolean).join(' · ') || undefined },
             { label: 'Speed', value: `${speed}ft`, note: [
               wildShapeForm ? `${wildShapeForm.name}${wildShapeForm.notes ? `, ${wildShapeForm.notes.replace(/^Also /, '')}` : ''}` : '',
               potionFx.speedMultiplier > 1 ? `×${potionFx.speedMultiplier} ${spellsOnYou.has('haste') ? 'Haste' : 'potion'}`
@@ -935,6 +940,7 @@ export default function Sheet() {
               <li>• HP restored to {maxHp}</li>
               <li>• All spell slots restored</li>
               <li>• All class resources restored</li>
+              {char.concentratingOn && <li>• Concentration on {concSpellName} ends</li>}
               {char.exhaustionLevel > 0 && <li>• Exhaustion {char.exhaustionLevel} → {char.exhaustionLevel - 1}</li>}
               {char.activePotions.some(p => p.minutes <= 480) && (
                 <li>• Potion effects end: {char.activePotions.filter(p => p.minutes <= 480).map(p => p.name).join(', ')}</li>
@@ -981,6 +987,7 @@ export default function Sheet() {
                   }
                   patch({
                     hp: { ...char.hp, current: maxHp, temp: 0 },  // temporary HP don't last through a long rest
+                    concentratingOn: undefined,
                     summons: char.summons.filter(s => s.templateKey !== 'wild-shape'),  // Wild Shape has run out
                     classResources: { ...char.classResources, ...resets, 'breath-weapon-used': 0 },
                     spellSlots: freshSlots,
@@ -1009,6 +1016,9 @@ export default function Sheet() {
           <div className="card max-w-sm w-full p-5" role="dialog" aria-modal="true" aria-label="Short rest">
             <h2 className="section-header">Short Rest</h2>
             <p className="text-xs text-parchment-500 mb-4">Roll your hit dice physically and enter the result. CON modifier is added automatically.</p>
+            {concEndsOnShortRest && (
+              <p className="text-xs text-amber-700 -mt-2 mb-4">The rest takes an hour, so your concentration on {concSpellName} ends.</p>
+            )}
 
             {/* Hit dice per class */}
             <div className="space-y-4 mb-4">
@@ -1184,6 +1194,7 @@ export default function Sheet() {
                   patch({
                     hp: { ...char.hp, current: Math.min(maxHp, char.hp.current + totalHeal) },
                     hitDiceUsed: newHitDiceUsed,
+                    ...(concEndsOnShortRest ? { concentratingOn: undefined } : {}),
                     classResources: { ...char.classResources, ...resets, ...(breathRecharge === 'short' ? { 'breath-weapon-used': 0 } : {}), ...(recoveredSlots && rec ? { [rec.key]: 0 } : {}) },
                     // Wild Shape lasts half the druid level in hours: an hour's rest ends a one-hour form
                     ...(wildShapeForm && Math.floor((char.classes.find(c => c.classSlug === 'druid')?.level ?? 0) / 2) <= 1

@@ -1,6 +1,7 @@
 import { ABILITIES, Character, CharacterClass, FeatureChoice } from './model'
 import { touchUpdated } from './create'
 import { MULTICLASS_PROF_GRANTS, subclassProficiencies } from '../data/classData'
+import type { ClassResource } from './derive'
 
 export interface LevelUpChoices {
   classSlug: string
@@ -62,6 +63,19 @@ export function shiftBaselines(
   for (const a of ABILITIES) abilityBaseline[a] = base[a] + after.abilityScores[a] - before.abilityScores[a]
   const gained = after.saveProficiencies.filter(s => !before.saveProficiencies.includes(s))
   return { abilityBaseline, saveBaseline: [...new Set([...(before.saveBaseline ?? before.saveProficiencies), ...gained])] }
+}
+
+/** A limited use whose maximum went up with the level gains the difference too (Ki 4 of 4 → 5 of 5,
+ *  not 4 of 5; 2 of 4 → 3 of 5). Only stored counts change: a missing one already means full. */
+export function raiseResources(stored: Record<string, number>, before: ClassResource[], after: ClassResource[]): Record<string, number> {
+  const next = { ...stored }
+  for (const r of after) {
+    const old = before.find(b => b.key === r.key)
+    if (next[r.key] === undefined || r.max === null) continue
+    if (old?.max === null || old === undefined) { delete next[r.key]; continue }   // new or unlimited before: full
+    if (r.max > old.max) next[r.key] = Math.min(r.max, next[r.key] + r.max - old.max)
+  }
+  return next
 }
 
 export function applyLevelUp(char: Character, choices: LevelUpChoices): Character {

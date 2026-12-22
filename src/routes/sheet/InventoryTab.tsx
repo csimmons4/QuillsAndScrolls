@@ -7,7 +7,7 @@ import { type Coin, COIN_CP, normalizePurse, addValue, spendValue, formatPurse }
 import { RollingNumber } from '../../components/RollingNumber'
 import { CoinEmblem, COIN_MARK, PouchIcon, ScaleIcon, QuillIcon } from '../../components/PurseIcons'
 import type { ItemDef, WeaponStats } from '../../content/loaders'
-import { ABILITY_FULL, BodySlotKey, detectBodySlot, isArmorProficient, magicBonus, resolveArmor, resolveWeapon, weaponAttackBonus, weaponDamageMod, weaponExtraDamage, weaponUseOf, baseArmorChoices, baseWeaponChoices, baseWeaponOf } from './helpers'
+import { ABILITY_FULL, BodySlotKey, fightingStyles, detectBodySlot, isArmorProficient, magicBonus, resolveArmor, resolveWeapon, weaponAttackBonus, weaponDamageMod, weaponExtraDamage, weaponUseOf, baseArmorChoices, baseWeaponChoices, baseWeaponOf } from './helpers'
 import { useSheet } from './SheetContext'
 
 /** The Inventory tab: coin purse, attunement, infusions, loadout and the item lists with the item card */
@@ -65,6 +65,7 @@ export function InventoryTab() {
     speed,
     attuned,
     resistances,
+    attackRows,
   } = useSheet()
   // A weapon's to-hit and damage modifier as its attack row works them out: proficiency, Battle Ready
   // and Hex Warrior, the magic bonus and a potion on the blade (Dueling and Rage are the attack row's)
@@ -1140,7 +1141,8 @@ export function InventoryTab() {
         const offHandWeapon = dualWieldWeapon ? undefined : equippedWeapons.find(x => x.item.slot === 'off')
         const equippedShield = armors.find(x => x.item.equipped && x.as_?.type === 'shield')
         const hasTwoHanded = mainHandWeapon?.item.slot === 'both' || (!mainHandWeapon?.item.slot && mainHandWeapon?.ws?.twoHanded)
-        const canTWF = !hasTwoHanded && (dualWieldWeapon?.ws?.light || (mainHandWeapon?.ws?.light && offHandWeapon?.ws?.light))
+        // Light melee weapons in both hands (any one-handed with Dual Wielder): worked out with the attack rows
+        const offHandRow = attackRows.find(r => r.key.startsWith('offhand-'))
         // Equipped implements (wand / rod / staff)
         const equippedImpls = char.equipment.filter(e => e.equipped && implementHandedness(e) !== null)
         const twoHandedImpl = equippedImpls.find(e => e.slot === 'both')
@@ -1412,35 +1414,23 @@ export function InventoryTab() {
                   ))}
                 </div>
 
-                {/* Two-Weapon Fighting banner */}
-                {canTWF && (() => {
-                  const twfSource = offHandWeapon ?? dualWieldWeapon!
-                  const offWs = twfSource.ws!
-                  const offMod = offWs.finesse
-                    ? Math.max(abilityModFor(effectiveChar, 'str'), abilityModFor(effectiveChar, 'dex'))
-                    : abilityModFor(effectiveChar, 'str')
-                  const offDmgMod = offMod < 0 ? offMod : 0
-                  const hasTWFStyle = char.featuresChosen.some(fc => fc.value === 'two-weapon-fighting')
-                  const effectiveMod = hasTWFStyle ? offMod : offDmgMod
-                  return (
-                    <div className="col-span-full flex items-center gap-3 px-3 py-2 rounded-lg border border-amber-200 bg-amber-50">
-                      <div className="flex flex-col">
-                        <span className="text-[10px] font-bold text-amber-600 uppercase tracking-widest">Bonus Action</span>
-                        <span className="text-xs font-semibold text-amber-900">Two-Weapon Fighting</span>
-                      </div>
-                      <div className="h-6 w-px bg-amber-200" />
-                      <div className="flex flex-col">
-                        <span className="text-[10px] text-amber-500 uppercase tracking-wide">Off-hand damage</span>
-                        <span className="text-xs font-bold text-amber-800">
-                          {offWs.damage}{effectiveMod !== 0 ? ` ${formatMod(effectiveMod)}` : ''} {offWs.damageType}
-                        </span>
-                      </div>
-                      {!hasTWFStyle && (
-                        <span className="ml-auto text-[10px] text-amber-500 italic">No ability mod to off-hand dmg<br/>unless negative · TWF style removes this</span>
-                      )}
+                {/* Two-Weapon Fighting banner: the off-hand row the Attacks table shows */}
+                {offHandRow && (
+                  <div className="col-span-full flex items-center gap-3 px-3 py-2 rounded-lg border border-amber-200 bg-amber-50">
+                    <div className="flex flex-col">
+                      <span className="text-[10px] font-bold text-amber-600 uppercase tracking-widest">Bonus Action</span>
+                      <span className="text-xs font-semibold text-amber-900">Two-Weapon Fighting</span>
                     </div>
-                  )
-                })()}
+                    <div className="h-6 w-px bg-amber-200" />
+                    <div className="flex flex-col">
+                      <span className="text-[10px] text-amber-500 uppercase tracking-wide">Off-hand {offHandRow.toHit} to hit</span>
+                      <span className="text-xs font-bold text-amber-800">{offHandRow.damage}</span>
+                    </div>
+                    {!fightingStyles(char).has('two-weapon') && (
+                      <span className="ml-auto text-[10px] text-amber-500 italic">No ability modifier to off-hand damage<br/>unless it’s negative (the fighting style adds it)</span>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
         )

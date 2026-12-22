@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Character, SKILLS, SKILL_LABELS, SKILL_ABILITY, ABILITIES } from '../../character/model'
-import { abilityModFor, skillMod, saveMod, totalLevel, formatMod, spellSaveDC, spellAttackBonus } from '../../character/derive'
+import { abilityModFor, skillMod, saveMod, classSaveProficiencies, totalLevel, formatMod, spellSaveDC, spellAttackBonus } from '../../character/derive'
 import { DRACONIC_ANCESTRIES, LANGUAGES_STANDARD, LANGUAGES_EXOTIC, languageChoiceCount, languageChoicePlaceholder } from '../../data/raceData'
 import { InspirationToken } from '../../components/InspirationToken'
 import { ARMOR_KINDS, ARTISAN_TOOLS, MUSICAL_INSTRUMENTS, GAMING_SETS, OTHER_TOOLS, armorKindsOf, profKey, isToolItem, proficiencySources, type ArmorKind } from '../../character/proficiencies'
@@ -74,6 +74,7 @@ export function StatsTab() {
     revertWildShape,
     multiclassMaxes,
   } = useSheet()
+  const classSaves = classSaveProficiencies(char)
   const [beastPickerOpen, setBeastPickerOpen] = useState(false)
   const [customBeast, setCustomBeast] = useState({ name: '', hp: '', ac: '', speed: '30' })
   // Combat Wild Shape: the slot level being spent and the d8s rolled for it
@@ -194,7 +195,7 @@ export function StatsTab() {
                     {formatMod(abilityModFor(effectiveChar, a))}
                     {effectiveChar.abilityScores[a] !== char.abilityScores[a] && (
                       <span className="text-xs text-indigo-500 ml-0.5"
-                        title={`Currently ${effectiveChar.abilityScores[a]} from ${potionScoreOverrides[a] === effectiveChar.abilityScores[a] ? 'an active potion' : 'an equipped item'}`}
+                        title={`Currently ${effectiveChar.abilityScores[a]} from ${wildShapeForm?.abilityScores && (a === 'str' || a === 'dex' || a === 'con') ? `your Wild Shape form (${wildShapeForm.name})` : potionScoreOverrides[a] === effectiveChar.abilityScores[a] ? 'an active potion' : 'an equipped item'}`}
                       >★{effectiveChar.abilityScores[a]}</span>
                     )}
                   </div>
@@ -226,7 +227,10 @@ export function StatsTab() {
                   <input
                     type="checkbox"
                     aria-label={`${ABILITY_FULL[a]} saving throw proficiency`}
-                    checked={char.saveProficiencies.includes(a)}
+                    // Diamond Soul / Slippery Mind: proficient whatever is ticked
+                    checked={char.saveProficiencies.includes(a) || !!classSaves[a]}
+                    disabled={!!classSaves[a]}
+                    title={classSaves[a] ? `Proficient from ${classSaves[a]}` : undefined}
                     onChange={e => {
                       const s = new Set(char.saveProficiencies)
                       e.target.checked ? s.add(a) : s.delete(a)
@@ -240,6 +244,9 @@ export function StatsTab() {
                       title={`Changed by hand. Originally ${saveBase.has(a) ? 'proficient' : 'not proficient'}. Click to reset.`}
                       className="text-[11px] font-semibold text-amber-700 hover:text-amber-900 shrink-0"
                     >↺ reset</button>
+                  )}
+                  {classSaves[a] && !char.saveProficiencies.includes(a) && (
+                    <span className="text-xs text-parchment-500 italic">{classSaves[a]}</span>
                   )}
                   {paladinAura > 0 && <span className="text-xs bg-yellow-100 text-yellow-700 rounded px-1.5 py-0.5">+{paladinAura} Aura</span>}
                   {a === 'con' && featBonuses.concentrationAdvantage && (

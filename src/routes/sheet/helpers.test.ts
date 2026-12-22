@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { computeFullAC, resolveWeapon, weaponAttackBonus, weaponDamageMod, isMonkWeapon, isWeaponProficient, baseWeaponOf, weaponUseOf, spellRole, spellHealing } from './helpers'
+import { computeFullAC, offHandWeapon, spellDurationMinutes, resolveWeapon, weaponAttackBonus, weaponDamageMod, isMonkWeapon, isWeaponProficient, baseWeaponOf, weaponUseOf, spellRole, spellHealing } from './helpers'
 import { content, makeChar, equipped } from '../../test/fixtures'
+import type { Character } from '../../character/model'
 
 const ac = (c: ReturnType<typeof makeChar>) => computeFullAC(c, 0, content().items, undefined).ac
 const weapon = (slug: string) => resolveWeapon({ itemSlug: slug, name: slug }, content().items)!
@@ -118,5 +119,42 @@ describe('spell role (the coloured mark on a spell row)', () => {
     expect(heal('cure-wounds')).toEqual({ dice: '1d8', addMod: true })
     expect(heal('heal')).toEqual({ dice: '70', addMod: false })
     expect(heal('revivify')).toBeNull()
+  })
+})
+
+describe('two weapons', () => {
+  const twf = (equipment: Character['equipment'], feat?: string) => makeChar([{ classSlug: 'fighter', level: 1 }], {}, {
+    equipment, featuresChosen: feat ? [{ key: 'feat-manual-1', value: feat }] : [],
+  })
+  it('gives an off-hand attack with a light melee weapon in each hand', () => {
+    const c = twf([equipped('shortsword', 'Shortsword', { slot: 'main' }), equipped('dagger', 'Dagger', { slot: 'off' })])
+    expect(offHandWeapon(c, content().items)).toBe(1)
+  })
+  it('needs both light unless the character has Dual Wielder, and never a two-handed weapon', () => {
+    const items = content().items
+    const swords = [equipped('longsword', 'Longsword', { slot: 'main' }), equipped('shortsword', 'Shortsword', { slot: 'off' })]
+    expect(offHandWeapon(twf(swords), items)).toBeUndefined()
+    expect(offHandWeapon(twf(swords, 'dual-wielder'), items)).toBe(1)
+    expect(offHandWeapon(twf([equipped('greatsword', 'Greatsword', { slot: 'both' }), equipped('dagger', 'Dagger', { slot: 'off' })], 'dual-wielder'), items)).toBeUndefined()
+  })
+  it('counts a pair carried as one item', () => {
+    expect(offHandWeapon(twf([equipped('scimitar', 'Scimitars', { slot: 'dual' })]), content().items)).toBe(0)
+  })
+  it('gives Dual Wielder +1 AC only with a melee weapon in each hand', () => {
+    const swords = [equipped('longsword', 'Longsword', { slot: 'main' }), equipped('shortsword', 'Shortsword', { slot: 'off' })]
+    expect(ac(twf(swords, 'dual-wielder'))).toBe(10 + 1)
+    expect(ac(twf([swords[0]], 'dual-wielder'))).toBe(10)
+    expect(ac(twf(swords))).toBe(10)
+  })
+})
+
+describe('spell durations', () => {
+  it('reads minutes from a duration', () => {
+    expect(spellDurationMinutes('Concentration, up to 1 hour')).toBe(60)
+    expect(spellDurationMinutes('Concentration, up to 10 minutes')).toBe(10)
+    expect(spellDurationMinutes('Concentration, Up to 8 hours')).toBe(480)
+    expect(spellDurationMinutes('Concentration, up to 1 day')).toBe(1440)
+    expect(spellDurationMinutes('Concentration, up to 6 rounds')).toBeLessThan(1)
+    expect(spellDurationMinutes('Instantaneous')).toBe(Infinity)
   })
 })

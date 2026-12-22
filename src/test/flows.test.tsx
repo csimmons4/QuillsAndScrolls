@@ -369,6 +369,68 @@ describe('Sheet', () => {
   }, SLOW.timeout)
 })
 
+describe('Sheet numbers', () => {
+  it('Two-Weapon Fighting: the off-hand attack is on the Attacks table, with the style adding DEX', async () => {
+    const twf = (style: string) => makeChar([{ classSlug: 'fighter', level: 1 }], { dex: 16 }, {
+      name: 'Test Duelist',
+      featuresChosen: [{ key: 'fighting-style', value: style }],
+      equipment: [equipped('shortsword', 'Shortsword', { slot: 'main' }), equipped('dagger', 'Dagger', { slot: 'off' })],
+    })
+    const styled = twf('two-weapon')
+    fakeServer([styled])
+    renderApp(`/c/${styled.id}`)
+    const row = (await screen.findByText('Dagger (off-hand)', undefined, find)).closest('tr')!
+    expect(row.textContent).toContain('1d4 +3 piercing')
+    cleanup()
+    const plain = twf('defense')
+    fakeServer([plain])
+    renderApp(`/c/${plain.id}`)
+    const plainRow = (await screen.findByText('Dagger (off-hand)', undefined, find)).closest('tr')!
+    expect(plainRow.textContent).toContain('1d4 piercing')
+    expect(plainRow.textContent).toContain('No +3 to damage')
+  }, SLOW.timeout)
+
+  it('a short rest ends concentration on a spell of an hour or less', async () => {
+    const char = makeChar([{ classSlug: 'warlock', level: 3 }], { cha: 16 }, { name: 'Test Warlock', concentratingOn: 'hex', hp: { current: 10, temp: 0 } })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await user.click(await screen.findByRole('button', { name: 'Short Rest' }, find))
+    expect(screen.getByText(/your concentration on Hex ends/)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Finish Rest' }))
+    const after = await saved(server, char.id, c => c.concentratingOn === undefined)
+    expect(after.concentratingOn).toBeUndefined()
+  }, SLOW.timeout)
+
+  it('Agonizing Blast adds CHA to each Eldritch Blast beam', async () => {
+    const char = makeChar([{ classSlug: 'warlock', level: 5 }], { cha: 16 }, {
+      name: 'Test Warlock',
+      spells: [{ spellSlug: 'eldritch-blast', name: 'Eldritch Blast', classSlug: 'warlock', prepared: true, isHomebrew: false }],
+      featuresChosen: [{ key: 'invocations', value: ['agonizing-blast'] }],
+    })
+    fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await user.click(await screen.findByRole('button', { name: 'Spells' }, find))
+    expect((await screen.findAllByText(/2× \(1d10 \+3\)/)).length).toBeGreaterThan(0)
+  }, SLOW.timeout)
+
+  it('in Wild Shape, saves use the beast’s STR, DEX and CON', async () => {
+    const char = makeChar([{ classSlug: 'druid', subclassSlug: 'moon', level: 4 }], { wis: 16, con: 12 },
+      { name: 'Test Druid', hp: { current: 30, temp: 0 } })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    const conSave = async () => (await screen.findByLabelText('Constitution saving throw proficiency', undefined, find)).parentElement!.textContent
+    expect(await conSave()).toContain('+1')
+    await user.click(await screen.findByRole('button', { name: /Take a beast form/ }, find))
+    await user.click(screen.getByRole('button', { name: /^Brown Bear/ }))
+    await saved(server, char.id, c => c.summons.some(s => s.templateKey === 'wild-shape'))
+    // The bear's CON 16: +3
+    await waitFor(async () => expect(await conSave()).toContain('+3'))
+  }, SLOW.timeout)
+})
+
 describe('Notes: campaign board', () => {
   it('saves a note’s new colour, and deletes a note cleanly', async () => {
     const char = wizard(1)
@@ -603,6 +665,17 @@ describe('Level Up', () => {
     const after = await saved(server, char.id, c => c.classes[0].level === 2)
     expect(after.classes[0].level).toBe(2)
     expect(server.snapshots.map(sn => [sn.id, sn.label])).toEqual([[char.id, 'Before level 2']])
+  }, SLOW.timeout)
+
+  it('a spent pool gains what its maximum does: Ki 2 of 4 becomes 3 of 5', async () => {
+    const char = makeChar([{ classSlug: 'monk', subclassSlug: 'open-hand', level: 4 }], { dex: 16, wis: 14, con: 12 }, { name: 'Test Monk', hp: { current: 20, temp: 0 }, classResources: { 'ki-points': 2 } })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}/level-up`)
+    const apply = await screen.findAllByRole('button', { name: 'Apply Level Up' }, find)
+    await user.click(apply[apply.length - 1])
+    const after = await saved(server, char.id, c => c.classes[0].level === 5)
+    expect(after.classResources['ki-points']).toBe(3)
   }, SLOW.timeout)
 
   it('keeps a change made on the sheet just before opening Level Up', async () => {

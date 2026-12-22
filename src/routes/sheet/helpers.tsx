@@ -247,6 +247,43 @@ export function weaponDamageMod(char: Character, ws: WeaponStats, bonus = 0, use
   return weaponAbility(char, ws, bonus, use).mod + bonus
 }
 
+/** A spell's duration in minutes ("Concentration, up to 1 hour" → 60, "up to 6 rounds" → 1);
+ *  Infinity when it has none in minutes, hours, days or rounds (Instantaneous, Until dispelled) */
+export function spellDurationMinutes(duration: string): number {
+  const m = duration.match(/(\d+)\s*(round|minute|hour|day)/i)
+  if (!m) return Infinity
+  const n = Number(m[1])
+  return { round: n / 10, minute: n, hour: n * 60, day: n * 1440 }[m[2].toLowerCase() as 'round' | 'minute' | 'hour' | 'day']
+}
+
+/** The weapons held in each hand: a pair carried as one item ('dual') is in both; otherwise the main
+ *  hand's (slot main or both, or equipped with no slot) and the off hand's. Equipment indexes. */
+export function weaponsInHands(char: Character, items: ItemDef[]): { main?: number; off?: number; ws: Record<number, WeaponStats> } {
+  const ws: Record<number, WeaponStats> = {}
+  char.equipment.forEach((e, idx) => { const w = e.equipped ? resolveWeapon(e, items) : null; if (w) ws[idx] = w })
+  const held = Object.keys(ws).map(Number)
+  const dual = held.find(i => char.equipment[i].slot === 'dual')
+  if (dual !== undefined) return { main: dual, off: dual, ws }
+  const main = held.find(i => { const s = char.equipment[i].slot; return s === 'main' || s === 'both' || !s })
+  const twoHands = main !== undefined && (char.equipment[main].slot === 'both' || (!char.equipment[main].slot && ws[main].twoHanded))
+  return { main, off: twoHands ? undefined : held.find(i => char.equipment[i].slot === 'off'), ws }
+}
+
+function hasFeat(char: Character, slug: string): boolean {
+  return char.featuresChosen.some(fc => fc.key.startsWith('feat-') && !fc.key.startsWith('feat-expertise-') && fc.value === slug)
+}
+
+/** Two-Weapon Fighting (PHB p.195): the off-hand weapon a bonus-action attack is made with, when a
+ *  light melee weapon is held in each hand (any one-handed melee weapon with Dual Wielder). Its
+ *  damage gets no ability modifier unless that's negative, or with the Two-Weapon Fighting style. */
+export function offHandWeapon(char: Character, items: ItemDef[]): number | undefined {
+  const { main, off, ws } = weaponsInHands(char, items)
+  if (main === undefined || off === undefined) return undefined
+  const dualWielder = hasFeat(char, 'dual-wielder')
+  const fits = (w: WeaponStats) => !w.ranged && !w.twoHanded && (!!w.light || dualWielder)
+  return fits(ws[main]) && fits(ws[off]) ? off : undefined
+}
+
 // Full AC: picks the best formula based on equipped armor, class, feats, and race
 export function computeFullAC(
   char: Character,
@@ -334,6 +371,11 @@ export function computeFullAC(
   }
 
   if (hasShield) { baseAC += shieldAcBase + (shieldItem ? magicBonus(shieldItem, artificerLevel) : 0); source += ' + Shield' }
+  // Dual Wielder: +1 AC while wielding a separate melee weapon in each hand
+  if (hasFeat(char, 'dual-wielder')) {
+    const { main, off, ws } = weaponsInHands(char, items)
+    if (main !== undefined && off !== undefined && !ws[main].ranged && !ws[off].ranged) { baseAC += 1; source += ' + Dual Wielder' }
+  }
   if (itemAcBonus > 0) { baseAC += itemAcBonus; source += ` +${itemAcBonus} item` }
   return { ac: baseAC, source, stealthDisadv }
 }

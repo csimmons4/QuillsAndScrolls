@@ -48,6 +48,7 @@ export function SpellsTab() {
     wildShapeForm,
     spellClassSlug,
     raceDef,
+    withSpellDamageMod,
   } = useSheet()
 
   /** What gave a spell the class didn't teach: a feat, Strixhaven, or the race (High Elf, a half-elf's heritage) */
@@ -242,7 +243,7 @@ export function SpellsTab() {
         const entryRow = (s: Character['spells'][number]): SpellRow => {
           const def = content.spells.find(d => d.slug === s.spellSlug)
           const lvl = def?.level ?? 0
-          const dice = def?.damage ? (lvl === 0 ? cantripDiceAtLevel(def.slug, level, def.damage.dice) ?? def.damage.dice : def.damage.dice) : undefined
+          const dice = def?.damage ? withSpellDamageMod(def.slug, lvl === 0 ? cantripDiceAtLevel(def.slug, level, def.damage.dice) ?? def.damage.dice : def.damage.dice) : undefined
           const source = s.grantedBy ? grantSource(s.grantedBy) : undefined
           const uses = s.usesPerLongRest && s.freeUseKey
             ? { usesMax: s.usesPerLongRest, usesLeft: Math.max(0, s.usesPerLongRest - (char.freeSpellUses?.[s.freeUseKey] ?? 0)), useKey: s.freeUseKey }
@@ -263,6 +264,7 @@ export function SpellsTab() {
             : inc ? computeUpcastDamage(def.damage.dice, inc.dice, upBy) ?? def.damage.dice
             : def.level === 0 ? cantripDiceAtLevel(def.slug, level, def.damage.dice) ?? def.damage.dice
             : def.damage.dice
+          const dmgDice = def && dice ? withSpellDamageMod(def.slug, dice) : dice
           const fromSubclass = f.key.startsWith('subclass:')
           const uses = f.usesPerLongRest !== undefined
             ? { usesMax: f.usesPerLongRest, usesLeft: Math.max(0, f.usesPerLongRest - (char.freeSpellUses?.[f.key] ?? 0)), useKey: f.key }
@@ -271,7 +273,7 @@ export function SpellsTab() {
             key: `free:${f.key}`, name: f.name, level: f.level, def,
             cls: classForEntry(fromSubclass ? f.key.split(':')[1] : undefined),
             ability: f.ability,
-            dmg: dice ? { dice, type: def?.damage?.type } : null, ...uses,
+            dmg: dmgDice ? { dice: dmgDice, type: def?.damage?.type } : null, ...uses,
             source: f.source,
             sourceNote: f.alwaysPrepared ? `Always prepared · ${f.source}`
               : f.usesPerLongRest !== undefined ? `From ${f.source} · ${f.usesPerLongRest} free cast${f.usesPerLongRest > 1 ? 's' : ''} per ${f.shortRest ? 'short or long' : 'long'} rest${f.castLevel ? ` at ${ordinals[f.castLevel]} level` : ''}`

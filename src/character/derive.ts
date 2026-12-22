@@ -36,8 +36,19 @@ export function skillMod(char: Character, skill: Skill): number {
 
 export function saveMod(char: Character, ability: Ability): number {
   const base = abilityModFor(char, ability)
-  if (char.saveProficiencies.includes(ability)) return base + profBonus(char)
+  if (char.saveProficiencies.includes(ability) || classSaveProficiencies(char)[ability]) return base + profBonus(char)
   return base
+}
+
+/** Saving throws a class feature makes you proficient in, whatever is ticked on the sheet:
+ *  Diamond Soul (monk 14) all of them, Slippery Mind (rogue 15) Wisdom. Ability → the feature. */
+export function classSaveProficiencies(char: Character): Partial<Record<Ability, string>> {
+  const out: Partial<Record<Ability, string>> = {}
+  if (char.classes.some(c => c.classSlug === 'rogue' && c.level >= 15)) out.wis = 'Slippery Mind'
+  if (char.classes.some(c => c.classSlug === 'monk' && c.level >= 14)) {
+    for (const a of ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const) out[a] = 'Diamond Soul'
+  }
+  return out
 }
 
 export function passivePerception(char: Character): number {
@@ -82,6 +93,21 @@ function halfProficiencyOn(char: Character, ability: Ability): number {
 /** Initiative from DEX and class features. Feat and item bonuses are added by the caller. */
 export function initiativeBonus(char: Character): number {
   return abilityModFor(char, 'dex') + halfProficiencyOn(char, 'dex')
+    + initiativeFeatures(char).reduce((s, f) => s + f.bonus, 0)
+}
+
+/** Subclass features that add an ability modifier to initiative: Dread Ambusher (Gloom Stalker 3,
+ *  WIS), Rakish Audacity (Swashbuckler 3, CHA), Tactical Wit (War Magic 2) and Temporal Awareness
+ *  (Chronurgy 2), both INT. A negative modifier isn't taken. */
+export function initiativeFeatures(char: Character): Array<{ name: string; bonus: number }> {
+  const has = (cls: string, sub: string, lvl: number) => char.classes.some(c => c.classSlug === cls && c.subclassSlug === sub && c.level >= lvl)
+  const out: Array<{ name: string; bonus: number }> = []
+  const add = (name: string, ability: Ability) => out.push({ name, bonus: Math.max(0, abilityModFor(char, ability)) })
+  if (has('ranger', 'gloom-stalker', 3)) add('Dread Ambusher', 'wis')
+  if (has('rogue', 'swashbuckler', 3)) add('Rakish Audacity', 'cha')
+  if (has('wizard', 'war-magic', 2)) add('Tactical Wit', 'int')
+  if (has('wizard', 'chronurgy', 2)) add('Temporal Awareness', 'int')
+  return out
 }
 
 export function monkSpeedBonus(char: Character): number {

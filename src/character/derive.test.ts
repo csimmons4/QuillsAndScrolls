@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import {
-  abilityMod, proficiencyBonus, profBonus, hpMax, skillMod, saveMod, initiativeBonus,
+  abilityMod, proficiencyBonus, profBonus, hpMax, skillMod, saveMod, initiativeBonus, classSaveProficiencies,
   spellSaveDC, spellAttackBonus, sneakAttackDice, monkSpeedBonus, paladinAuraBonus, deriveClassResources,
 } from './derive'
 import { content, makeChar } from '../test/fixtures'
+import { raiseResources } from './levelUp'
 import type { Character } from './model'
 
 const resource = (c: ReturnType<typeof makeChar>, key: string) => deriveClassResources(c).find(r => r.key === key)
@@ -57,6 +58,28 @@ describe('skills, saves and initiative', () => {
     const c = makeChar([{ classSlug: 'fighter', level: 5 }], { str: 16, int: 8 }, { saveProficiencies: ['str', 'con'] })
     expect(saveMod(c, 'str')).toBe(3 + 3)
     expect(saveMod(c, 'int')).toBe(-1)
+  })
+  it('makes a monk 14 proficient in every save (Diamond Soul) and a rogue 15 in Wisdom (Slippery Mind)', () => {
+    const monk = makeChar([{ classSlug: 'monk', level: 14 }], { int: 8 }, { saveProficiencies: ['str', 'dex'] })
+    expect(saveMod(monk, 'int')).toBe(-1 + 5)
+    expect(classSaveProficiencies(monk).cha).toBe('Diamond Soul')
+    expect(saveMod(makeChar([{ classSlug: 'monk', level: 13 }], { int: 8 }), 'int')).toBe(-1)
+    const rogue = makeChar([{ classSlug: 'rogue', level: 15 }], { wis: 12 }, { saveProficiencies: ['dex', 'int'] })
+    expect(saveMod(rogue, 'wis')).toBe(1 + 5)
+    expect(saveMod(rogue, 'cha')).toBe(0)
+    expect(saveMod(makeChar([{ classSlug: 'rogue', level: 14 }], { wis: 12 }), 'wis')).toBe(1)
+  })
+  it('adds the subclass features that put an ability on initiative (XGtE)', () => {
+    // Dread Ambusher (Gloom Stalker 3): WIS
+    expect(initiativeBonus(makeChar([{ classSlug: 'ranger', subclassSlug: 'gloom-stalker', level: 3 }], { dex: 14, wis: 16 }))).toBe(2 + 3)
+    expect(initiativeBonus(makeChar([{ classSlug: 'ranger', subclassSlug: 'gloom-stalker', level: 2 }], { dex: 14, wis: 16 }))).toBe(2)
+    // Rakish Audacity (Swashbuckler 3): CHA
+    expect(initiativeBonus(makeChar([{ classSlug: 'rogue', subclassSlug: 'swashbuckler', level: 3 }], { dex: 16, cha: 14 }))).toBe(3 + 2)
+    // Tactical Wit (War Magic 2) and Temporal Awareness (Chronurgy 2): INT
+    expect(initiativeBonus(makeChar([{ classSlug: 'wizard', subclassSlug: 'war-magic', level: 2 }], { dex: 12, int: 18 }))).toBe(1 + 4)
+    expect(initiativeBonus(makeChar([{ classSlug: 'wizard', subclassSlug: 'chronurgy', level: 2 }], { int: 16 }))).toBe(0 + 3)
+    // A negative modifier isn't taken
+    expect(initiativeBonus(makeChar([{ classSlug: 'rogue', subclassSlug: 'swashbuckler', level: 3 }], { dex: 14, cha: 8 }))).toBe(2)
   })
 })
 
@@ -149,5 +172,20 @@ describe('limited uses from later books', () => {
     expect(uses(makeChar([{ classSlug: 'ranger', level: 11, subclassSlug: 'drakewarden' }]))).toMatchObject({ 'drake-companion': 1, 'drakes-breath': 1 })
     expect(uses(makeChar([{ classSlug: 'sorcerer', level: 1, subclassSlug: 'lunar-sorcery' }]))['lunar-embodiment']).toBe(1)
     expect(uses(makeChar([{ classSlug: 'sorcerer', level: 6, subclassSlug: 'lunar-sorcery' }]))['lunar-embodiment']).toBe(3)
+  })
+})
+
+describe('level up and limited uses', () => {
+  const uses = (cls: string, level: number) => deriveClassResources(makeChar([{ classSlug: cls, level }]))
+  it('gives a spent pool the increase in its maximum', () => {
+    // Ki 4 → 5 at monk 5: a monk with all 4 has 5, one with 2 left has 3
+    expect(raiseResources({ 'ki-points': 4 }, uses('monk', 4), uses('monk', 5))).toEqual({ 'ki-points': 5 })
+    expect(raiseResources({ 'ki-points': 2 }, uses('monk', 4), uses('monk', 5))).toEqual({ 'ki-points': 3 })
+    // Lay on Hands 20 → 25
+    expect(raiseResources({ 'lay-on-hands': 7 }, uses('paladin', 4), uses('paladin', 5))).toEqual({ 'lay-on-hands': 12 })
+  })
+  it('leaves full (missing) counts and unchanged maximums alone', () => {
+    expect(raiseResources({}, uses('monk', 4), uses('monk', 5))).toEqual({})
+    expect(raiseResources({ 'ki-points': 1 }, uses('monk', 5), uses('monk', 5))).toEqual({ 'ki-points': 1 })
   })
 })

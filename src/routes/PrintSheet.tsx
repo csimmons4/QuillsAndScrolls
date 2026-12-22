@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom'
 import { useSheetModel } from './sheet/useSheetModel'
 import { ABILITIES, SKILLS, SKILL_LABELS, SKILL_ABILITY } from '../character/model'
-import { abilityModFor, saveMod, skillMod, formatMod, spellSaveDC, spellAttackBonus, spellcastingAbilityFor } from '../character/derive'
+import { abilityModFor, saveMod, classSaveProficiencies, skillMod, formatMod, spellSaveDC, spellAttackBonus, spellcastingAbilityFor, totalLevel } from '../character/derive'
+import { cantripDiceAtLevel } from '../data/spellMeta'
 import { CLASS_OPTIONS, spellProgression } from '../data/classData'
 import { formatPurse } from '../character/currency'
 import { cleanFeatDesc } from '../components/FeatPicker'
@@ -37,7 +38,7 @@ export default function PrintSheet() {
   const {
     char, content, level, pb, ac, acSource, maxHp, speed, initiative, passive, passiveInvestigation, passiveInsight,
     effectiveChar, effectiveCharSkills, itemBonuses, paladinAura, resistances, classResources, freeSpells,
-    multiclassMaxes, spellClassSlug, raceDef, featSlugs, attackRows,
+    multiclassMaxes, spellClassSlug, raceDef, featSlugs, attackRows, withSpellDamageMod,
   } = model
 
   const className = (slug: string) => content.classes.find(c => c.slug === slug)?.name ?? slug
@@ -140,7 +141,7 @@ export default function PrintSheet() {
               <Heading>Saving Throws</Heading>
               {ABILITIES.map(a => (
                 <div key={a} className="flex items-center gap-1.5">
-                  <span className={`ps-dot ${char.saveProficiencies.includes(a) ? 'ps-dot-on' : ''}`} />
+                  <span className={`ps-dot ${char.saveProficiencies.includes(a) || classSaveProficiencies(char)[a] ? 'ps-dot-on' : ''}`} />
                   <span className="w-6 text-right font-semibold tabular-nums">{formatMod(saveMod(effectiveChar, a) + itemBonuses.savingThrowBonus + paladinAura)}</span>
                   <span>{ABILITY_FULL[a]}</span>
                 </div>
@@ -259,7 +260,7 @@ export default function PrintSheet() {
                       {r.def?.concentration && <span className="ps-tag">C</span>}
                       {r.def?.ritual && <span className="ps-tag">R</span>}
                       <span className="ps-muted text-[9px]">
-                        {' '}{[r.def?.castingTime?.split(',')[0], r.def?.range, r.def?.savingThrow ? `${r.def.savingThrow.ability.toUpperCase()} save` : r.def?.attackRoll ? 'attack' : '', r.def?.damage ? `${r.def.damage.dice} ${r.def.damage.type ?? ''}`.trim() : '', r.note].filter(Boolean).join(' · ')}
+                        {' '}{[r.def?.castingTime?.split(',')[0], r.def?.range, r.def?.savingThrow ? `${r.def.savingThrow.ability.toUpperCase()} save` : r.def?.attackRoll ? 'attack' : '', r.def?.damage ? `${withSpellDamageMod(r.def.slug, r.def.level === 0 ? cantripDiceAtLevel(r.def.slug, totalLevel(char), r.def.damage.dice) ?? r.def.damage.dice : r.def.damage.dice)} ${r.def.damage.type ?? ''}`.trim() : '', r.note].filter(Boolean).join(' · ')}
                       </span>
                     </div>
                   ))}

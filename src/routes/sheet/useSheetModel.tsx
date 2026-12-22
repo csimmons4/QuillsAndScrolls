@@ -18,7 +18,7 @@ import { useConfirm } from '../../components/ConfirmDialog'
 import { featArmorKinds } from '../../character/proficiencies'
 import { runningPotions, sumPotionEffects } from '../../character/potionEffects'
 import type { ArmorStats } from '../../content/loaders'
-import { ABILITY_LABELS, Tab, artificerLevelOf, computeFullAC, weaponAbility, deriveResistances, deriveSkillSources, missingProficiencies, resolveArmor, resolveWeapon, magicBonus, isWeaponProficient, weaponUseOf, weaponExtraDamage, weaponMagicOf, fightingStyles, weaponAttackBonus, weaponDamageMod, isMonkWeapon } from './helpers'
+import { ABILITY_LABELS, Tab, artificerLevelOf, computeFullAC, weaponAbility, deriveResistances, deriveSkillSources, missingProficiencies, resolveArmor, resolveWeapon, magicBonus, isWeaponProficient, weaponUseOf, weaponExtraDamage, weaponMagicOf, fightingStyles, offHandWeapon, weaponAttackBonus, weaponDamageMod, isMonkWeapon } from './helpers'
 import { DRACONIC_ANCESTRIES } from '../../data/raceData'
 import { NumberInput } from '../../components/NumberInput'
 
@@ -476,7 +476,14 @@ export function useSheetModel() {
   })
 
   // Apply ability score overrides/bonuses from equipped items and active potions (Giant Strength)
-  const effectiveChar = effectiveCharOf(char, itemBonuses, potionScoreOverrides)
+  const ownChar = effectiveCharOf(char, itemBonuses, potionScoreOverrides)
+  // In Wild Shape the beast's STR, DEX and CON replace the druid's (PHB p.67), for saves, checks and
+  // initiative; INT, WIS and CHA stay. Max HP is still worked out from the druid's own (ownChar).
+  const wildShapeForm = char.summons.find(s => s.templateKey === 'wild-shape')
+  const formScores = wildShapeForm?.abilityScores
+  const effectiveChar: Character = formScores
+    ? { ...ownChar, abilityScores: { ...ownChar.abilityScores, str: formScores.str, dex: formScores.dex, con: formScores.con } }
+    : ownChar
 
   // The race with the character's variant traits applied (Drow Magic in place of Skill Versatility…)
   const raceDef = characterRace(content.races, char)
@@ -551,7 +558,7 @@ export function useSheetModel() {
     }
   }
 
-  const baseMaxHp = hpMax(effectiveChar, content) + featBonuses.hpBonusPerLevel * level
+  const baseMaxHp = hpMax(ownChar, content) + featBonuses.hpBonusPerLevel * level
   const maxHp = baseMaxHp * potionFx.hpMultiplier  // Giant Size doubles it
 
   // Conditions a potion added come off when it ends (unless something else still gives them)
@@ -581,7 +588,6 @@ export function useSheetModel() {
 
   const mediumDexCap = featSlugs.includes('medium-armor-master') ? 3 : 2
   // Wild Shape: the beast form (kept as a summon) brings its own AC and speed, and takes damage and healing first
-  const wildShapeForm = char.summons.find(s => s.templateKey === 'wild-shape')
   const { ac: armorAc, source: armorAcSource, stealthDisadv: armorStealthDisadv } = computeFullAC(effectiveChar, featBonuses.naturalArmorBase, content.items, raceDef, itemBonuses.acBonus, mediumDexCap, spellsOnYou.has('mage-armor'))
   const spellAc = (spellsOnYou.has('shield') ? 5 : 0) + (spellsOnYou.has('shield-of-faith') ? 2 : 0) + (spellsOnYou.has('haste') ? 2 : 0)
   const acBeforeBarkskin = (wildShapeForm ? wildShapeForm.ac : armorAc) + potionFx.acBonus + spellAc  // potion of Speed (Haste) +2
@@ -939,6 +945,19 @@ export function useSheetModel() {
     patch(update)
   }
 
+  // Agonizing Blast: CHA added to each Eldritch Blast beam's damage
+  const invocationSlugs = (() => {
+    const v = char.featuresChosen.find(f => f.key === 'invocations')?.value
+    return v === undefined ? [] : Array.isArray(v) ? v : [v]
+  })()
+  const withSpellDamageMod = (slug: string, dice: string): string => {
+    if (slug !== 'eldritch-blast' || !invocationSlugs.includes('agonizing-blast')) return dice
+    const cha = abilityModFor(effectiveChar, 'cha')
+    if (cha === 0) return dice
+    const beams = dice.match(/^(\d+)× (.+)$/)
+    return beams ? `${beams[1]}× (${beams[2]} ${formatMod(cha)})` : `${dice} ${formatMod(cha)}`
+  }
+
   /** Every attack the character can make right now, worked out once for the Stats tab and the
    *  printed sheet: to hit, damage (with Rage, potions, fighting styles) and what modifies it */
   type AttackRow = {
@@ -995,6 +1014,7 @@ export function useSheetModel() {
     }
     const styles = fightingStyles(char)
     const equippedWeaponCount = char.equipment.filter(e => e.equipped && resolveWeapon(e, content.items)).length
+    const offIdx = offHandWeapon(char, content.items)
     char.equipment.forEach((item, idx) => {
       if (!item.equipped) return
       const ws = resolveWeapon(item, content.items)
@@ -1045,6 +1065,27 @@ export function useSheetModel() {
         ].filter(Boolean).join(' · '),
         tone: item.attuned ? 'attuned' : !proficient ? 'unproficient' : undefined,
       })
+      // Two-Weapon Fighting: the bonus-action attack with the off-hand weapon. No ability modifier to
+      // its damage unless it's negative, or with the fighting style; the magic bonus and Rage still add.
+      if (idx === offIdx && ws.damage !== '—') {
+        const twfStyle = styles.has('two-weapon')
+        const offMod = (twfStyle ? ability.mod : Math.min(0, ability.mod)) + bonus + pw.bonus + rageBonus
+        rows.push({
+          key: `offhand-${idx}`, name: `${item.name} (off-hand)`,
+          toHit: formatMod(atk) + pw.attackDice,
+          damage: `${ws.damage}${offMod !== 0 ? ` ${formatMod(offMod)}` : ''}${pw.damageDice} ${ws.damageType}`,
+          rider: concRider ? concRider.dice : undefined,
+          extra: weaponExtraDamage(item, content.items, ws, magicCtx),
+          notes: [
+            'Bonus action, after attacking with your other hand',
+            twfStyle ? 'Two-Weapon Fighting style' : ability.mod > 0 ? `No ${formatMod(ability.mod)} to damage (Two-Weapon Fighting)` : '',
+            bonus ? `Magic +${bonus}` : '',
+            rageBonus ? `Rage +${rageBonus}` : '',
+            proficient ? '' : '⚠ Not proficient',
+          ].filter(Boolean).join(' · '),
+          tone: item.attuned ? 'attuned' : !proficient ? 'unproficient' : undefined,
+        })
+      }
     })
     if (spellClassSlug) {
       rows.push({
@@ -1141,6 +1182,7 @@ export function useSheetModel() {
     revertWildShape,
     applyHealing,
     attackRows,
+    withSpellDamageMod,
     id,
     content,
     char,

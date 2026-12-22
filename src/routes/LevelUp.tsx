@@ -2,11 +2,11 @@ import { Fragment, useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { SaveConflict, listCharactersFromDisk, saveCharacterToDisk, takeSnapshot } from '../storage/charApi'
 import { useContent } from '../content/ContentProvider'
-import { applyLevelUp, LevelUpChoices, asiLevelsForClass, shiftBaselines } from '../character/levelUp'
-import { totalLevel, profBonus, hpMax } from '../character/derive'
+import { applyLevelUp, LevelUpChoices, asiLevelsForClass, shiftBaselines, raiseResources } from '../character/levelUp'
+import { totalLevel, profBonus, hpMax, deriveClassResources } from '../character/derive'
 import { featSlugsOf } from '../character/vitals'
-import { characterRace, originExpandedSpells } from '../character/race'
-import { sumFeatBonuses } from '../character/featBonuses'
+import { characterRace, originExpandedSpells, raceResources } from '../character/race'
+import { sumFeatBonuses, featResources } from '../character/featBonuses'
 import { MUSICAL_INSTRUMENTS } from '../character/proficiencies'
 import { ABILITIES, Character, SKILLS, SKILL_LABELS } from '../character/model'
 import {
@@ -634,6 +634,14 @@ export default function LevelUp() {
     if (hpGain > 0 && char.hp.current > 0) {
       updated = { ...updated, hp: { ...updated.hp, current: updated.hp.current + hpGain } }
     }
+
+    // Limited uses whose maximum went up gain the difference (class, feat and race uses)
+    const usesOf = (c: Character) => [
+      ...deriveClassResources(c),
+      ...featResources(c, featSlugsOf(c), content.feats),
+      ...raceResources(c, characterRace(content.races, c)),
+    ]
+    updated = { ...updated, classResources: raiseResources(updated.classResources ?? {}, usesOf(char), usesOf(updated)) }
 
     // Keep the character as it was, so the level-up can be undone from the sheet's History
     await takeSnapshot(char.id, `Before level ${newTotalLevel}`).catch(() => {})
