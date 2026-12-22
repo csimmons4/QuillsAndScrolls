@@ -17,6 +17,9 @@ import type { SpellDef } from '../content/loaders'
  * Audit via `npm run audit:content` to see which slugs still need filling.
  */
 export const SPELL_OVERLAY: Record<string, Partial<SpellDef>> = {
+  // Three darts of 1d4 + 1 force each (one more per slot level above 1st)
+  'magic-missile':      { damage: { dice: '3× (1d4 +1)', type: 'force' } },
+
   // ── Variable-type damage (player chooses element / random table) ──────────
   'chaos-bolt':         { damage: { dice: '2d8+1d6', type: 'varies' } },
   'chromatic-orb':      { damage: { dice: '3d8',     type: 'varies' } },

@@ -17,8 +17,9 @@ const DAMAGE_TYPES = [
 ] as const
 const DICE_RE = /\b(\d+d\d+)\b/
 const DAMAGE_TYPE_RE = new RegExp(`\\b(${DAMAGE_TYPES.join('|')})\\s+damage\\b`, 'i')
-// Preferred: dice immediately adjacent to type ("3d6 fire damage", "2d8+1d6 cold damage")
-const DIRECT_DAMAGE_RE = new RegExp(`\\b(\\d+d\\d+)\\s+(${DAMAGE_TYPES.join('|')})\\s+damage\\b`, 'i')
+// Preferred: dice immediately before the type ("3d6 fire damage", "2d8+1d6 cold damage"), with a
+// flat amount kept ("10d6 + 40 force damage": Disintegrate)
+const DIRECT_DAMAGE_RE = new RegExp(`\\b(\\d+d\\d+)(?:\\s*\\+\\s*(\\d+))?\\s+(${DAMAGE_TYPES.join('|')})\\s+damage\\b`, 'i')
 
 const ABILITY_SLUG: Record<string, 'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha'> = {
   strength: 'str', dexterity: 'dex', constitution: 'con',
@@ -39,7 +40,7 @@ function deriveComponents(components: string): SpellDef['componentsParsed'] {
 function deriveDamage(desc: string): SpellDef['damage'] | undefined {
   // Prefer dice immediately adjacent to type — avoids picking up unrelated dice
   const direct = desc.match(DIRECT_DAMAGE_RE)
-  if (direct) return { dice: direct[1], type: direct[2].toLowerCase() }
+  if (direct) return { dice: direct[2] ? `${direct[1]} +${direct[2]}` : direct[1], type: direct[3].toLowerCase() }
   // Fall back to separate matches for spells like "1d4 + 1 force damage"
   const dice = desc.match(DICE_RE)
   const type = desc.match(DAMAGE_TYPE_RE)

@@ -41,6 +41,14 @@ describe('backgrounds as the books have them', () => {
     expect(bg('rewarded').toolProficiencies).toEqual(['One gaming set of your choice'])
   })
 
+  it('"X, plus one from among A, B, C" gives X and a choice, not all of them (SCAG, CoS)', () => {
+    expect(bg('knight-of-the-order')).toMatchObject({ skillProficiencies: ['persuasion'], skillChoices: { count: 1, from: ['arcana', 'history', 'nature', 'religion'] } })
+    expect(bg('inheritor')).toMatchObject({ skillProficiencies: ['survival'], skillChoices: { count: 1, from: ['arcana', 'history', 'religion'] } })
+    expect(bg('cloistered-scholar')).toMatchObject({ skillProficiencies: ['history'], skillChoices: { count: 1, from: ['arcana', 'nature', 'religion'] } })
+    expect(bg('urban-bounty-hunter')).toMatchObject({ skillProficiencies: [], skillChoices: { count: 2, from: ['deception', 'insight', 'persuasion', 'stealth'] } })
+    expect(bg('haunted-one')).toMatchObject({ skillProficiencies: [], skillChoices: { count: 2, from: ['arcana', 'investigation', 'religion', 'survival'] } })
+  })
+
   it('starting gold comes from the equipment line (PHB p.127, SCAG p.148, AI p.46)', () => {
     expect(bg('acolyte').startingGold).toBe(15)
     expect(bg('hermit').startingGold).toBe(5)

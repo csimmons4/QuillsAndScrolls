@@ -1,6 +1,6 @@
 // Pure helpers and constants for the character sheet: weapon/armor resolution, AC, proficiency
 // checks, resistances, skill sources, spell upcasting, conditions.
-import { Character, SKILLS } from '../../character/model'
+import { Character, SKILLS, type Ability } from '../../character/model'
 import { useContent } from '../../content/ContentProvider'
 import { abilityModFor } from '../../character/derive'
 import { infusionBonus, MULTICLASS_PROF_GRANTS } from '../../data/classData'
@@ -295,7 +295,7 @@ export function computeFullAC(
   char: Character,
   featNaturalArmorBase: number,
   items: ItemDef[],
-  raceDef: { naturalArmor?: { base: number; addDex: boolean } } | undefined,
+  raceDef: { naturalArmor?: { base: number; addDex: boolean; ability?: Ability }; acBonus?: number } | undefined,
   itemAcBonus = 0,
   mediumDexCap = 2,  // 3 with Medium Armor Master
   mageArmor = false, // the Mage Armor spell is on (counts only without armor)
@@ -359,7 +359,7 @@ export function computeFullAC(
     const raceNatural = raceDef?.naturalArmor
     if (raceNatural) {
       candidates.push({
-        ac: raceNatural.addDex ? raceNatural.base + dex : raceNatural.base,
+        ac: raceNatural.base + (raceNatural.addDex ? dex : 0) + (raceNatural.ability ? abilityModFor(char, raceNatural.ability) : 0),
         label: 'Natural Armor',
       })
     }
@@ -389,6 +389,8 @@ export function computeFullAC(
     if (main !== undefined && off !== undefined && !ws[main].ranged && !ws[off].ranged) { baseAC += 1; source += ' + Dual Wielder' }
   }
   if (itemAcBonus > 0) { baseAC += itemAcBonus; source += ` +${itemAcBonus} item` }
+  // Warforged's Integrated Protection: +1 whatever is worn
+  if (raceDef?.acBonus) { baseAC += raceDef.acBonus; source += ` +${raceDef.acBonus} race` }
   return { ac: baseAC, source, stealthDisadv }
 }
 
@@ -615,10 +617,11 @@ export function parseUpcastScaling(higherLevels: string): { dice: string; type?:
 }
 
 export function computeUpcastDamage(baseDice: string, incDice: string, levelsAbove: number): string | null {
-  const bm = baseDice.match(/^(\d+)(d\d+)$/)
+  // A flat amount stays as it is (Disintegrate: 10d6 +40 → 13d6 +40)
+  const bm = baseDice.match(/^(\d+)(d\d+)( \+\d+)?$/)
   const im = incDice.match(/^(\d+)(d\d+)$/)
   if (!bm || !im || bm[2] !== im[2]) return null
-  return `${parseInt(bm[1]) + parseInt(im[1]) * levelsAbove}${bm[2]}`
+  return `${parseInt(bm[1]) + parseInt(im[1]) * levelsAbove}${bm[2]}${bm[3] ?? ''}`
 }
 
 export function extractAoE(range: string): string | null {

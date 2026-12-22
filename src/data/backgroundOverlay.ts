@@ -69,15 +69,19 @@ export const BACKGROUND_OVERLAY: Record<string, Partial<BackgroundDef>> = {
       gains: ['Investigation proficiency'], givesUp: ['Athletics proficiency'] }],
   },
   'clan-crafter': { featureName: 'Respect of the Stout Folk' },
-  'cloistered-scholar': { featureName: 'Library Access' },
+  // SCAG p.151: History, plus one of Arcana, Nature and Religion (the scraper read all three as given)
+  'cloistered-scholar': { featureName: 'Library Access', skillProficiencies: ['history'], skillChoices: { count: 1, from: ['arcana', 'nature', 'religion'] } },
   'courtier': { featureName: 'Court Functionary' },
   // Insight and one Intelligence, Wisdom or Charisma skill suited to the faction
   'faction-agent': { featureName: 'Safe Haven', skillChoices: { count: 1, from: ['arcana', 'history', 'investigation', 'nature', 'religion', 'animalHandling', 'insight', 'medicine', 'perception', 'survival', 'deception', 'intimidation', 'performance', 'persuasion'] } },
   'far-traveler': { featureName: 'All Eyes on You' },
-  'inheritor': { featureName: 'Inheritance' },
-  'knight-of-the-order': { featureName: 'Knightly Regard' },
+  // SCAG p.150: Survival, plus one of Arcana, History and Religion
+  'inheritor': { featureName: 'Inheritance', skillProficiencies: ['survival'], skillChoices: { count: 1, from: ['arcana', 'history', 'religion'] } },
+  // SCAG p.153: Persuasion, plus one of Arcana, History, Nature and Religion
+  'knight-of-the-order': { featureName: 'Knightly Regard', skillProficiencies: ['persuasion'], skillChoices: { count: 1, from: ['arcana', 'history', 'nature', 'religion'] } },
   'mercenary-veteran': { featureName: 'Mercenary Life' },
-  'urban-bounty-hunter': { featureName: 'Ear to the Ground' },
+  // SCAG p.153: two of Deception, Insight, Persuasion and Stealth
+  'urban-bounty-hunter': { featureName: 'Ear to the Ground', skillProficiencies: [], skillChoices: { count: 2, from: ['deception', 'insight', 'persuasion', 'stealth'] } },
   'uthgardt-tribe-member': { featureName: 'Uthgardt Heritage' },
   'waterdhavian-noble': { featureName: 'Kept in Style' },
 
@@ -135,7 +139,8 @@ export const BACKGROUND_OVERLAY: Record<string, Partial<BackgroundDef>> = {
 
   // ── Curse of Strahd ───────────────────────────────────────────────────────
 
-  'haunted-one': { featureName: 'Heart of Darkness' },
+  // CoS p.209: two of Arcana, Investigation, Religion and Survival
+  'haunted-one': { featureName: 'Heart of Darkness', skillProficiencies: [], skillChoices: { count: 2, from: ['arcana', 'investigation', 'religion', 'survival'] } },
 
   // ── Baldur's Gate: Descent into Avernus ───────────────────────────────────
 

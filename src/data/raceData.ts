@@ -1,6 +1,7 @@
 import type { FeatSpell, FeatUse, NaturalWeapon } from '../content/loaders'
 import { DRAGONMARKS, type Dragonmark } from './dragonmarks'
-import type { DragonFamily } from './raceVariants'
+import type { DragonFamily, ExtraSpeed } from './raceVariants'
+import type { Ability } from '../character/model'
 
 export interface SubraceDef {
   slug: string
@@ -41,8 +42,9 @@ export interface RaceOptionsDef {
   grantedArmor?: string[]
   grantedLanguages?: string[]
   speed?: number  // replaces the scraped walking speed (Grung 25)
-  extraSpeeds?: { mode: 'fly' | 'swim' | 'climb'; feet: number; notInHeavyArmor?: boolean }[]
-  naturalArmor?: { base: number; addDex: boolean }
+  extraSpeeds?: ExtraSpeed[]
+  naturalArmor?: { base: number; addDex: boolean; ability?: Ability }   // Loxodon: 12 + CON
+  acBonus?: number                 // AC on top of whatever is worn (Warforged +1)
   uses?: FeatUse[]                 // limited uses (Relentless Endurance 1/LR, Rabbit Hop PB/LR)
   naturalWeapons?: NaturalWeapon[] // claws, horns, a bite: attack rows of their own
   initiativePb?: boolean           // adds the proficiency bonus to initiative (Hare-Trigger)
@@ -340,6 +342,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     uses: [{ key: 'relentless-endurance', name: "Relentless Endurance", max: 1, recharge: 'long' }],
   },
   'sea-elf': {
+    extraSpeeds: [{ mode: 'swim', feet: 30 }],
     category: 'Uncommon',
     grantedLanguages: ['Common', 'Elvish', 'Aquan'],
     abilityBonuses: { dex: 2, con: 1 },
@@ -371,12 +374,14 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     uses: [{ key: 'fey-step', name: "Fey Step", max: 'pb', recharge: 'long' }],
   },
   'deep-gnome': {
+    speed: 25,
     category: 'Uncommon',
     abilityBonuses: { int: 2, dex: 1 },
     advantages: ['INT/WIS/CHA saving throws vs magic'],
     traits: ['Superior Darkvision 120ft', 'Gnome Cunning', 'Stone Camouflage (adv Stealth in rocky terrain)'],
   },
   duergar: {
+    speed: 25,
     category: 'Uncommon',
     abilityBonuses: { con: 2, str: 1 },
     resistances: ['poison'],
@@ -388,10 +393,11 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     ],
   },
   aarakocra: {
+    speed: 25, extraSpeeds: [{ mode: 'fly', feet: 50, notInMediumArmor: true }],
     category: 'Exotic',
     grantedLanguages: ['Common', 'Aarakocra', 'Auran'],
     abilityBonuses: { dex: 2, wis: 1 },
-    traits: ['Flight 50ft (no armor)', 'Talons (unarmed strike 1d4 slashing)', 'Languages: Common, Aarakocra, Auran'],
+    traits: ['Flight 50ft (not in medium or heavy armor)', 'Talons (unarmed strike 1d4 slashing)', 'Languages: Common, Aarakocra, Auran'],
     naturalWeapons: [{ name: 'Talons', damage: '1d4', damageType: 'slashing' }],
   },
   bugbear: {
@@ -415,9 +421,10 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     traits: ['Shapechanger (alter appearance as an action)', 'Changeling Instincts (choose 2: Deception, Insight, Intimidation, or Persuasion)'],
   },
   fairy: {
+    extraSpeeds: [{ mode: 'fly', notInMediumArmor: true }],
     category: 'Exotic',
     abilityBonuses: { dex: 1, wis: 1 },
-    traits: ['Flight 30ft', 'Fairy Magic (Druidcraft cantrip → Faerie Fire (L3) → Enlarge/Reduce (L5), INT, WIS or CHA as you choose)', 'Fey (creature type)'],
+    traits: ['Flight (fly speed equal to walking, not in medium or heavy armor)', 'Fairy Magic (Druidcraft cantrip → Faerie Fire (L3) → Enlarge/Reduce (L5), INT, WIS or CHA as you choose)', 'Fey (creature type)'],
     grantedSpells: [
       { slug: 'druidcraft', name: 'Druidcraft', level: 0, ability: 'any' },
       { slug: 'faerie-fire', name: 'Faerie Fire', level: 1, usesPerLongRest: 1, minLevel: 3, ability: 'any' },
@@ -464,6 +471,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     ],
   },
   'genasi-water': {
+    extraSpeeds: [{ mode: 'swim', feet: 30 }],
     size: 'Medium',   // the older book's (the page's Monsters of the Multiverse version chooses)
     category: 'Uncommon',
     abilityBonuses: { wis: 1, con: 2 },
@@ -555,6 +563,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     uses: [{ key: 'draconic-cry', name: "Draconic Cry", max: 'pb', recharge: 'long' }],
   },
   lizardfolk: {
+    extraSpeeds: [{ mode: 'swim', feet: 30 }],
     category: 'Uncommon',
     abilityBonuses: { con: 2, wis: 1 },
     skillChoices: { count: 2, from: ['animalHandling', 'nature', 'perception', 'stealth', 'survival'] },
@@ -564,9 +573,10 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     naturalWeapons: [{ name: 'Bite', damage: '1d6', damageType: 'piercing' }],
   },
   locathah: {
+    naturalArmor: { base: 12, addDex: true }, extraSpeeds: [{ mode: 'swim', feet: 30 }],
     category: 'Exotic',
     abilityBonuses: { str: 2, con: 1 },
-    traits: ['Natural Armor (AC 13+DEX when unarmored)', 'Leviathan Will (adv vs charmed/frightened/paralyzed/poisoned/stunned/unconscious)', 'Limited Amphibiousness (breathe water; survive 1 hour out of water)', 'Swim 30ft'],
+    traits: ['Natural Armor (AC 12+DEX when unarmored)', 'Leviathan Will (adv vs charmed/frightened/paralyzed/poisoned/stunned/unconscious)', 'Limited Amphibiousness (breathe water; survive 1 hour out of water)', 'Swim 30ft'],
   },
   minotaur: {
     category: 'Exotic',
@@ -582,10 +592,11 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     traits: ['Darkvision 60ft', 'Aggressive (bonus action: move up to speed toward enemy)', 'Powerful Build (count as Large for carry capacity)', 'Primal Intuition (2 skills from Animal Handling/Insight/Intimidation/Medicine/Nature/Perception/Survival)'],
   },
   owlin: {
+    extraSpeeds: [{ mode: 'fly', notInMediumArmor: true }],
     category: 'Exotic',
     abilityBonuses: { wis: 2 },
     chooseAbilityBonuses: 1,
-    traits: ['Darkvision 120ft', 'Flight 30ft', 'Silent Feathers (Stealth proficiency)', 'Languages: Common + one other'],
+    traits: ['Darkvision 120ft', 'Flight (fly speed equal to walking, not in medium or heavy armor)', 'Silent Feathers (Stealth proficiency)', 'Languages: Common + one other'],
   },
   satyr: {
     category: 'Exotic',
@@ -603,6 +614,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     uses: [{ key: 'shifting', name: "Shifting", max: 'pb', recharge: 'long' }],
   },
   tabaxi: {
+    extraSpeeds: [{ mode: 'climb', feet: 20 }],
     size: 'Medium',   // the older book's (the page's Monsters of the Multiverse version chooses)
     category: 'Uncommon',
     grantedLanguages: ['Common', 'one language of your choice'],
@@ -621,6 +633,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     naturalWeapons: [{ name: 'Claws', damage: '1d4', damageType: 'slashing' }],
   },
   triton: {
+    extraSpeeds: [{ mode: 'swim', feet: 30 }],
     category: 'Uncommon',
     grantedLanguages: ['Common', 'Primordial'],
     abilityBonuses: { str: 1, con: 1, cha: 1 },
@@ -640,6 +653,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     traits: ['Darkvision 60ft', 'Psychic Resilience (psychic resistance)', 'Telepathic Insight (adv on WIS & CHA saves)', 'Telepathy (read surface thoughts of willing creature, share language)'],
   },
   warforged: {
+    acBonus: 1,
     category: 'Uncommon',
     grantedLanguages: ['Common', 'one language of your choice'],
     abilityBonuses: { con: 2 },
@@ -670,10 +684,11 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
 
   // ── Van Richten's Guide to Ravenloft ────────────────────────────────────────
   dhampir: {
+    extraSpeeds: [{ mode: 'climb' }],
     category: 'Uncommon',
     chooseAbilityBonuses: 3,
     grantedLanguages: ['Common', 'one language of your choice'],
-    traits: ['Darkvision 60ft', 'Ancestral Legacy (replace 2 skill proficiencies from background)', 'Vampiric Bite (1d4 + CON piercing, a simple melee weapon; advantage at half HP or fewer; on a hit, empower yourself: temp HP or a bonus to a check or attack equal to the damage, PB times per long rest)', 'Spider Climb (1/LR)'],
+    traits: ['Darkvision 60ft', 'Ancestral Legacy (replace 2 skill proficiencies from background)', 'Vampiric Bite (1d4 + CON piercing, a simple melee weapon; advantage at half HP or fewer; on a hit, empower yourself: temp HP or a bonus to a check or attack equal to the damage, PB times per long rest)', 'Spider Climb (climb speed equal to walking; walls and ceilings with your hands free from 3rd level)'],
     uses: [{ key: 'vampiric-bite', name: "Vampiric Bite (empower)", max: 'pb', recharge: 'long' }],
     naturalWeapons: [{ name: 'Vampiric Bite', damage: '1d4', damageType: 'piercing', ability: 'con' }],
   },
@@ -703,7 +718,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     category: 'Uncommon',
     abilityBonuses: { con: 2, wis: 1 },
     grantedLanguages: ['Common', 'Loxodon'],
-    naturalArmor: { base: 12, addDex: true },
+    naturalArmor: { base: 12, addDex: false, ability: 'con' },
     traits: ['Natural Armor (AC 12+CON mod)', 'Trunk (dextrous appendage; smell 30ft, manipulate objects, hold one item)', 'Keen Smell (adv on Perception, Investigation, Survival using smell)', 'Powerful Build (count as Large)', "Loxodon Serenity (adv on saves vs being charmed or frightened)"],
     advantages: ['Saving throws vs charmed', 'Saving throws vs frightened'],
   },
@@ -725,14 +740,16 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
 
   // ── Spelljammer: Adventures in Space ───────────────────────────────────────
   autognome: {
+    naturalArmor: { base: 13, addDex: true },
     category: 'Uncommon',
     chooseAbilityBonuses: 3,
     grantedLanguages: ['Common', 'Gnomish'],
     conditionImmunities: ['magical sleep'],
-    traits: ['Built for Success (add 1d4 to one attack/ability check/save 1/LR)', 'Mechanical Nature (no breathe/eat/drink, immune to disease, immune to magic sleep)', "Sentry's Rest (6hr inactive = long rest)", 'Specialized Design (1 skill + 1 tool proficiency)', 'Armored Casing (+1 AC)'],
+    traits: ['Built for Success (add 1d4 to one attack/ability check/save 1/LR)', 'Mechanical Nature (no breathe/eat/drink, immune to disease, immune to magic sleep)', "Sentry's Rest (6hr inactive = long rest)", 'Specialized Design (1 skill + 1 tool proficiency)', 'Armored Casing (AC 13 + DEX when unarmored)'],
     uses: [{ key: 'built-for-success', name: "Built for Success", max: 'pb', recharge: 'long' }],
   },
   giff: {
+    extraSpeeds: [{ mode: 'swim' }],
     category: 'Exotic',
     abilityBonuses: { str: 2, con: 1 },
     grantedLanguages: ['Common', 'Giff'],
@@ -740,6 +757,7 @@ export const RACE_OPTIONS: Record<string, RaceOptionsDef> = {
     uses: [{ key: 'astral-spark', name: "Astral Spark", max: 'pb', recharge: 'long' }],
   },
   hadozee: {
+    extraSpeeds: [{ mode: 'climb' }],
     category: 'Exotic',
     abilityBonuses: { dex: 2 },
     chooseAbilityBonuses: 1,

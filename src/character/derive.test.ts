@@ -189,3 +189,46 @@ describe('level up and limited uses', () => {
     expect(raiseResources({ 'ki-points': 1 }, uses('monk', 5), uses('monk', 5))).toEqual({ 'ki-points': 1 })
   })
 })
+
+describe('subclass trackers at the books’ levels, maximums and rests', () => {
+  const res = (cls: string, sub: string, level: number, scores: Parameters<typeof makeChar>[1] = {}) =>
+    Object.fromEntries(deriveClassResources(makeChar([{ classSlug: cls, subclassSlug: sub, level }], scores)).map(r => [r.key, r]))
+  it('Runic Shield is the Rune Knight fighter’s, from 7th level (TCoE p.45)', () => {
+    expect(res('fighter', 'rune-knight', 7)['runic-shield']?.max).toBe(3)
+    expect(res('fighter', 'rune-knight', 6)['runic-shield']).toBeUndefined()
+    expect(res('fighter', 'rune-knight', 10)['giants-might'].display).toContain('1d8')
+  })
+  it('Path of the Beast: Infectious Fury at 10, Call the Hunt at 14 (TCoE p.24)', () => {
+    expect(res('barbarian', 'beast', 9)['infectious-fury']).toBeUndefined()
+    expect(res('barbarian', 'beast', 10)['infectious-fury']).toBeDefined()
+    expect(res('barbarian', 'beast', 13)['call-the-hunt']).toBeUndefined()
+    expect(res('barbarian', 'beast', 14)['call-the-hunt']).toBeDefined()
+  })
+  it('levels: Sentinel at Death’s Door 6, Walker in Dreams 14, Psychic Veil 13, Wind Soul 18, Fey Reinforcements 11, Arcane Jolt 9', () => {
+    expect(res('cleric', 'grave', 5)['sentinel-at-deaths-door']).toBeUndefined()
+    expect(res('cleric', 'grave', 6)['sentinel-at-deaths-door']).toBeDefined()
+    expect(res('druid', 'dreams', 13)['walker-in-dreams']).toBeUndefined()
+    expect(res('rogue', 'soulknife', 12)['psychic-veil']).toBeUndefined()
+    expect(res('sorcerer', 'storm', 17)['wind-soul']).toBeUndefined()
+    expect(res('ranger', 'fey-wanderer', 10)['fey-reinforcements']).toBeUndefined()
+    expect(res('artificer', 'battle-smith', 8)['arcane-jolt']).toBeUndefined()
+    expect(res('artificer', 'battle-smith', 15)['arcane-jolt'].display).toBe('4d6')
+  })
+  it('maximums: proficiency bonus for Cosmic Omen, Cauterizing Flames, Wails from the Grave and Swarming Dispersal; WIS for Hunter’s Sense', () => {
+    expect(res('druid', 'stars', 10, { wis: 18 })['cosmic-omen'].max).toBe(4)
+    expect(res('druid', 'wildfire', 10, { wis: 18 })['cauterizing-flames'].max).toBe(4)
+    expect(res('rogue', 'phantom', 9, { wis: 8 })['wails-from-grave'].max).toBe(4)
+    expect(res('ranger', 'swarmkeeper', 17)['swarming-dispersal'].max).toBe(6)
+    expect(res('ranger', 'monster-slayer', 3, { wis: 16 })['hunters-sense']).toMatchObject({ max: 3, recharge: 'long' })
+    expect(res('cleric', 'twilight', 1, { wis: 18 })['eyes-of-night'].max).toBe(1)
+    expect([3, 6, 15].map(l => res('artificer', 'alchemist', l, { int: 18 })['experimental-elixir'].max)).toEqual([1, 2, 3])
+    expect(res('fighter', 'arcane-archer', 18)['arcane-shot'].max).toBe(2)
+  })
+  it('a short or long rest brings back Unbreakable Majesty, Mantle of Whispers, Ethereal Step, Dark Delirium and Arcane Abeyance', () => {
+    expect(res('bard', 'glamour', 14)['unbreakable-majesty'].recharge).toBe('short')
+    expect(res('bard', 'whispers', 6)['mantle-of-whispers'].recharge).toBe('short')
+    expect(res('ranger', 'horizon-walker', 7)['ethereal-step'].recharge).toBe('short')
+    expect(res('warlock', 'archfey', 14)['dark-delirium'].recharge).toBe('short')
+    expect(res('wizard', 'chronurgy', 10)['arcane-abeyance'].recharge).toBe('short')
+  })
+})

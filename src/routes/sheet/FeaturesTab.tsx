@@ -514,7 +514,7 @@ export function FeaturesTab() {
               )}
               {race.speed > 0 && <span className="text-xs bg-parchment-100 text-parchment-600 rounded px-2 py-0.5">{race.speed}ft speed</span>}
               {race.extraSpeeds?.map(s => (
-                <span key={s.mode} className="text-xs bg-parchment-100 text-parchment-600 rounded px-2 py-0.5">{s.mode} {s.feet}ft</span>
+                <span key={s.mode} className="text-xs bg-parchment-100 text-parchment-600 rounded px-2 py-0.5">{s.mode} {s.feet ? `${s.feet}ft` : 'equal to walking'}</span>
               ))}
               {variants.map(v => (
                 <span key={v.slug} title="Chosen when you made the character" className="text-xs border border-parchment-300 text-parchment-700 rounded px-2 py-0.5">{v.label}</span>
@@ -1440,7 +1440,7 @@ export function FeaturesTab() {
             {cc.classSlug === 'rogue' && cc.subclassSlug === 'phantom' && (() => (
               <div className="mb-3 p-3 rounded border border-purple-200 bg-purple-50">
                 <div className="font-medium text-sm text-purple-800 mb-1">Phantom</div>
-                <p className="text-xs text-purple-700"><strong>Wails from the Grave:</strong> after SA, deal half SA dice necrotic to a second creature within 30ft. WIS mod uses/LR.</p>
+                <p className="text-xs text-purple-700"><strong>Wails from the Grave:</strong> after SA, deal half SA dice necrotic to a second creature within 30ft. Proficiency bonus uses/LR.</p>
                 {cc.level >= 9 && (() => {
                   const tokens = char.classResources['soul-trinkets'] ?? 0
                   return <p className="text-xs text-purple-700 mt-0.5"><strong>Tokens of the Departed:</strong> {tokens}/{profBonus(char)} trinkets — advantage on death saves while holding one; can ask one question per trinket.</p>
@@ -1493,7 +1493,7 @@ export function FeaturesTab() {
                   <div className="font-medium text-sm text-indigo-800 mb-1">Circle of Stars</div>
                   <p className="text-xs text-indigo-700"><strong>Star Map:</strong> Guidance at will; cast Guiding Bolt {profBonus(char)}×/LR without a slot.</p>
                   <p className="text-xs text-indigo-700 mt-0.5"><strong>Starry Form</strong> (uses Wild Shape): choose Archer (1d8{wisStr} radiant BA), Chalice (1d8{wisStr} HP when healing), or Dragon (min 10 on concentration saves).</p>
-                  {cc.level >= 6 && <p className="text-xs text-indigo-600 mt-0.5"><strong>Cosmic Omen</strong> (WIS mod/LR): reaction — Woe −1d6 or Weal +1d6 to any roll within 30ft.</p>}
+                  {cc.level >= 6 && <p className="text-xs text-indigo-600 mt-0.5"><strong>Cosmic Omen</strong> (proficiency bonus/LR): reaction — Woe −1d6 or Weal +1d6 to any roll within 30ft.</p>}
                   {cc.level >= 10 && <p className="text-xs text-indigo-600 mt-0.5"><strong>Twinkling Constellations:</strong> Archer/Chalice deal 2d8; Dragon gives 20ft fly+hover. Can switch form each turn.</p>}
                 </div>
               )

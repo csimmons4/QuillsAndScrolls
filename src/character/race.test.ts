@@ -3,7 +3,8 @@ import { ORIGIN_SWAPS_KEY, RACE_SIZE_KEY, RACE_SPELL_ABILITY_KEY, applyOriginSwa
 import { RACE_VARIANTS } from '../data/raceVariants'
 import { MOTM_VERSIONS } from '../data/motmRaces'
 import { proficiencySources, profKey } from './proficiencies'
-import { content, makeChar } from '../test/fixtures'
+import { content, makeChar, equipped } from '../test/fixtures'
+import { computeFullAC } from '../routes/sheet/helpers'
 import type { Character } from './model'
 
 const data = content()
@@ -355,5 +356,35 @@ describe('race traits with limited uses, natural weapons and initiative', () => 
     expect(raceOf(at(1, 'harengon')).initiativePb).toBe(true)
     expect(raceOf(at(1, 'harengon', undefined, { version: 'motm' })).initiativePb).toBe(true)
     expect(raceOf(at(1, 'elf', 'high-elf')).initiativePb).toBeFalsy()
+  })
+})
+
+describe('race armor class and speeds', () => {
+  const ac = (raceSlug: string, scores: Partial<Character['abilityScores']>, equipment: Character['equipment'] = []) => {
+    const c = makeChar([{ classSlug: 'fighter', level: 1 }], scores, { raceSlug, equipment })
+    return computeFullAC(c, 0, data.items, characterRace(data.races, c)).ac
+  }
+  it('Loxodon natural armor is 12 + CON (GGtR p.19), not DEX', () => {
+    expect(ac('loxodon', { dex: 10, con: 16 })).toBe(12 + 3)
+  })
+  it('Warforged adds +1 to whatever AC it has (ERLW p.36)', () => {
+    expect(ac('warforged', { dex: 14 })).toBe(10 + 2 + 1)
+    expect(ac('warforged', { dex: 14 }, [equipped('chain-mail')])).toBe(16 + 1)
+  })
+  it('Autognome is 13 + DEX unarmored (SAiS), Locathah 12 + DEX (LR)', () => {
+    expect(ac('autognome', { dex: 14 })).toBe(13 + 2)
+    expect(ac('locathah', { dex: 14 })).toBe(12 + 2)
+  })
+  it('older-book races have their fly, swim and climb speeds, and Duergar and Deep Gnome walk 25 (MToF)', () => {
+    const speeds = (slug: string) => characterRace(data.races, makeChar([{ classSlug: 'fighter', level: 1 }], {}, { raceSlug: slug }))!
+    expect(speeds('aarakocra')).toMatchObject({ speed: 25, extraSpeeds: [{ mode: 'fly', feet: 50, notInMediumArmor: true }] })
+    expect(speeds('tabaxi').extraSpeeds).toEqual([{ mode: 'climb', feet: 20 }])
+    for (const slug of ['triton', 'sea-elf', 'genasi-water', 'lizardfolk', 'locathah']) expect(speeds(slug).extraSpeeds, slug).toEqual([{ mode: 'swim', feet: 30 }])
+    expect(speeds('giff').extraSpeeds).toEqual([{ mode: 'swim' }])        // equal to walking
+    expect(speeds('dhampir').extraSpeeds).toEqual([{ mode: 'climb' }])
+    expect(speeds('duergar').speed).toBe(25)
+    expect(speeds('deep-gnome').speed).toBe(25)
+    // …and their Monsters of the Multiverse versions walk 30
+    expect(raceOf(char('duergar', undefined, { version: 'motm' })).speed).toBe(30)
   })
 })

@@ -6,8 +6,9 @@ import { SKILLS } from '../character/model'
 /** A speed other than walking that a race trait gives (Winged's flight, Aquatic Elf heritage's swimming) */
 export interface ExtraSpeed {
   mode: 'fly' | 'swim' | 'climb'
-  feet: number
+  feet?: number                 // omitted: equal to the walking speed
   notInHeavyArmor?: boolean
+  notInMediumArmor?: boolean    // not in medium or heavy armor (most flight)
 }
 
 /** Dragon families a dragonborn's ancestry can come from (Fizban's Treasury of Dragons) */

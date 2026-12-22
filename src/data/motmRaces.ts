@@ -47,7 +47,7 @@ const sp = (slug: string, name: string, level: number, minLevel = 1, ability: Fe
 // A trait used PB times (or once) per long rest, and an unarmed strike with its own damage
 const pbUses = (key: string, name: string): FeatUse => ({ key, name, max: 'pb', recharge: 'long' })
 const nat = (name: string, damageType: string): NaturalWeapon => ({ name, damage: '1d6', damageType })
-const fly: ExtraSpeed = { mode: 'fly', feet: 30, notInHeavyArmor: true }
+const fly: ExtraSpeed = { mode: 'fly', notInMediumArmor: true }   // equal to walking, not in medium or heavy armor
 const NATURE = ['animalHandling', 'medicine', 'nature', 'perception', 'stealth', 'survival']
 const DARK = 'Darkvision 60ft'
 const FEY_ANCESTRY = 'Fey Ancestry (advantage on saves to avoid or end being charmed)'

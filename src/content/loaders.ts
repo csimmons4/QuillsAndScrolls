@@ -439,14 +439,17 @@ export const RaceSchema = z.object({
   grantedWeapons: z.array(z.string()).optional(),  // e.g. Dwarven Combat Training
   grantedArmor: z.array(z.string()).optional(),
   grantedLanguages: z.array(z.string()).optional(),
-  naturalArmor: z.object({ base: z.number(), addDex: z.boolean() }).optional(),
+  // Base AC without armor: base + DEX (Lizardfolk 13), or + another ability (Loxodon 12 + CON)
+  naturalArmor: z.object({ base: z.number(), addDex: z.boolean(), ability: z.enum(ABILITY_VALUES).optional() }).optional(),
+  acBonus: z.number().optional(),   // added to AC whatever is worn (Warforged's Integrated Protection +1)
   resistances: z.array(z.string()).optional(),
   immunities: z.array(z.string()).optional(),
   conditionImmunities: z.array(z.string()).optional(),
   advantages: z.array(z.string()).optional(),
   grantedSpells: z.array(FeatSpellSchema).optional(),
   hpBonusPerLevel: z.number().optional(),
-  extraSpeeds: z.array(z.object({ mode: z.enum(['fly', 'swim', 'climb']), feet: z.number(), notInHeavyArmor: z.boolean().optional() })).optional(),
+  // feet omitted = equal to the walking speed; notInMediumArmor = not in medium or heavy armor (flight)
+  extraSpeeds: z.array(z.object({ mode: z.enum(['fly', 'swim', 'climb']), feet: z.number().optional(), notInHeavyArmor: z.boolean().optional(), notInMediumArmor: z.boolean().optional() })).optional(),
   expandedSpells: z.array(z.string()).optional(),  // spells added to a spellcaster's class list (a dragonmark variant)
 })
 

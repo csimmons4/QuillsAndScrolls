@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { computeFullAC, offHandWeapon, spellDurationMinutes, resolveWeapon, weaponAttackBonus, weaponDamageMod, isMonkWeapon, isWeaponProficient, baseWeaponOf, weaponUseOf, spellRole, spellHealing } from './helpers'
+import { computeFullAC, offHandWeapon, spellDurationMinutes, resolveWeapon, weaponAttackBonus, weaponDamageMod, isMonkWeapon, isWeaponProficient, baseWeaponOf, weaponUseOf, spellRole, spellHealing, computeUpcastDamage } from './helpers'
 import { content, makeChar, equipped } from '../../test/fixtures'
 import type { Character } from '../../character/model'
 
@@ -156,5 +156,18 @@ describe('spell durations', () => {
     expect(spellDurationMinutes('Concentration, up to 1 day')).toBe(1440)
     expect(spellDurationMinutes('Concentration, up to 6 rounds')).toBeLessThan(1)
     expect(spellDurationMinutes('Instantaneous')).toBe(Infinity)
+  })
+})
+
+describe('spell damage as the PHB prints it', () => {
+  const dmg = (slug: string) => content().spells.find(s => s.slug === slug)!.damage
+  it('keeps a flat amount: Disintegrate 10d6 + 40, Finger of Death 7d8 + 30, three 1d4 + 1 missiles', () => {
+    expect(dmg('disintegrate')).toEqual({ dice: '10d6 +40', type: 'force' })
+    expect(dmg('finger-of-death')).toEqual({ dice: '7d8 +30', type: 'necrotic' })
+    expect(dmg('magic-missile')).toEqual({ dice: '3× (1d4 +1)', type: 'force' })
+  })
+  it('upcasting adds dice and keeps the flat amount (Disintegrate at 8th: 16d6 + 40)', () => {
+    expect(computeUpcastDamage('10d6 +40', '3d6', 2)).toBe('16d6 +40')
+    expect(computeUpcastDamage('8d6', '1d6', 1)).toBe('9d6')
   })
 })

@@ -622,8 +622,8 @@ export function useSheetModel() {
   // Race speeds (a Winged tiefling's flight, which heavy armor grounds); a beast form has its own
   const raceSpeedNotes = wildShapeForm ? [] : [
     ...(raceDef?.extraSpeeds ?? [])
-      .filter(s => !(s.notInHeavyArmor && bodyArmorType === 'heavy'))
-      .map(s => `${s.mode[0].toUpperCase()}${s.mode.slice(1)} ${s.feet}ft`),
+      .filter(s => !((s.notInHeavyArmor || s.notInMediumArmor) && bodyArmorType === 'heavy') && !(s.notInMediumArmor && bodyArmorType === 'medium'))
+      .map(s => `${s.mode[0].toUpperCase()}${s.mode.slice(1)} ${s.feet ?? walkSpeed}ft`),
     ...(roving ? [`Climb ${walkSpeed}ft`, `Swim ${walkSpeed}ft`] : []),
   ]
   const sneakDice = sneakAttackDice(char)
