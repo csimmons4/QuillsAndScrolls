@@ -440,6 +440,25 @@ describe('Sheet numbers', () => {
     expect((await screen.findAllByText(/2× \(1d10 \+3\)/)).length).toBeGreaterThan(0)
   }, SLOW.timeout)
 
+  it('a spell of two damage types shows both, and Green-Flame Blade its leaping fire', async () => {
+    const char = makeChar([{ classSlug: 'cleric', level: 9 }, { classSlug: 'wizard', level: 1 }], { wis: 16, int: 14 }, {
+      name: 'Test Cleric',
+      spells: [
+        { spellSlug: 'flame-strike', name: 'Flame Strike', classSlug: 'cleric', prepared: true, isHomebrew: false },
+        { spellSlug: 'green-flame-blade', name: 'Green-Flame Blade', classSlug: 'wizard', prepared: true, isHomebrew: false },
+      ],
+    })
+    fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await user.click(await screen.findByRole('button', { name: 'Spells' }, find))
+    expect((await screen.findAllByText('4d6 fire + 4d6 radiant')).length).toBeGreaterThan(0)
+    // level 10: 1d8 on the target, 1d8 + INT (+2) on a second creature
+    expect(screen.getAllByText('1d8 fire + 1d8 +2 fire').length).toBeGreaterThan(0)
+    await user.click(screen.getByRole('button', { name: /Flame Strike/ }))
+    expect((await screen.findAllByText('radiant damage')).length).toBeGreaterThan(0)
+  }, SLOW.timeout)
+
   it('in Wild Shape, saves use the beast’s STR, DEX and CON', async () => {
     const char = makeChar([{ classSlug: 'druid', subclassSlug: 'moon', level: 4 }], { wis: 16, con: 12 },
       { name: 'Test Druid', hp: { current: 30, temp: 0 } })

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { computeFullAC, offHandWeapon, spellDurationMinutes, resolveWeapon, weaponAttackBonus, weaponDamageMod, isMonkWeapon, isWeaponProficient, baseWeaponOf, weaponUseOf, spellRole, spellHealing, computeUpcastDamage } from './helpers'
+import { computeFullAC, offHandWeapon, spellDurationMinutes, resolveWeapon, weaponAttackBonus, weaponDamageMod, isMonkWeapon, isWeaponProficient, baseWeaponOf, weaponUseOf, spellRole, spellHealing, computeUpcastDamage, spellDamageParts, spellDamageText, parseUpcastScaling } from './helpers'
 import { content, makeChar, equipped } from '../../test/fixtures'
 import type { Character } from '../../character/model'
 
@@ -169,5 +169,25 @@ describe('spell damage as the PHB prints it', () => {
   it('upcasting adds dice and keeps the flat amount (Disintegrate at 8th: 16d6 + 40)', () => {
     expect(computeUpcastDamage('10d6 +40', '3d6', 2)).toBe('16d6 +40')
     expect(computeUpcastDamage('8d6', '1d6', 1)).toBe('9d6')
+  })
+})
+
+describe('spells that deal more than one kind of damage', () => {
+  const spell = (slug: string) => content().spells.find(s => s.slug === slug)!
+  it('Flame Strike is 4d6 fire and 4d6 radiant, Ice Storm 2d8 bludgeoning and 4d6 cold (PHB)', () => {
+    expect(spellDamageText(spellDamageParts(spell('flame-strike'), 9, 3))).toBe('4d6 fire + 4d6 radiant')
+    expect(spellDamageText(spellDamageParts(spell('ice-storm'), 7, 3))).toBe('2d8 bludgeoning + 4d6 cold')
+    expect(spellDamageText(spellDamageParts(spell('meteor-swarm'), 17, 5))).toBe('20d6 fire + 20d6 bludgeoning')
+  })
+  it('Green-Flame Blade: the modifier to a second creature, then 1d8s on both from 5th level (SCAG p.143)', () => {
+    const gfb = spell('green-flame-blade')
+    expect(spellDamageParts(gfb, 1, 3)).toEqual([{ dice: '3', type: 'fire', note: 'a second creature within 5 ft of it' }])
+    expect(spellDamageText(spellDamageParts(gfb, 5, 3))).toBe('1d8 fire + 1d8 +3 fire')
+    expect(spellDamageText(spellDamageParts(gfb, 17, 4))).toBe('3d8 fire + 3d8 +4 fire')
+    expect(spellDamageText(spellDamageParts(gfb, 1, -1))).toBe('0 fire')
+  })
+  it('a higher slot raises the part its text names: Ice Knife’s cold, Ice Storm’s bludgeoning', () => {
+    expect(parseUpcastScaling(spell('ice-knife').higherLevels!)).toEqual({ dice: '1d6', type: 'cold' })
+    expect(parseUpcastScaling(spell('ice-storm').higherLevels!)).toEqual({ dice: '1d8', type: 'bludgeoning' })
   })
 })

@@ -1,12 +1,12 @@
 import { Link } from 'react-router-dom'
 import { useSheetModel } from './sheet/useSheetModel'
-import { ABILITIES, SKILLS, SKILL_LABELS, SKILL_ABILITY } from '../character/model'
+import { ABILITIES, SKILLS, SKILL_LABELS, SKILL_ABILITY, type Ability } from '../character/model'
 import { abilityModFor, saveMod, classSaveProficiencies, skillMod, formatMod, spellSaveDC, spellAttackBonus, spellcastingAbilityFor, totalLevel } from '../character/derive'
 import { cantripDiceAtLevel } from '../data/spellMeta'
 import { CLASS_OPTIONS, spellProgression } from '../data/classData'
 import { formatPurse } from '../character/currency'
 import { cleanFeatDesc } from '../components/FeatPicker'
-import { ABILITY_FULL, ABILITY_LABELS } from './sheet/helpers'
+import { ABILITY_FULL, ABILITY_LABELS, spellDamageParts, spellDamageText } from './sheet/helpers'
 import { characterBackground } from '../character/background'
 
 const ORDINAL = ['Cantrips', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th']
@@ -38,7 +38,7 @@ export default function PrintSheet() {
   const {
     char, content, level, pb, ac, acSource, maxHp, speed, initiative, passive, passiveInvestigation, passiveInsight,
     effectiveChar, effectiveCharSkills, itemBonuses, paladinAura, resistances, classResources, freeSpells,
-    multiclassMaxes, spellClassSlug, raceDef, featSlugs, attackRows, withSpellDamageMod,
+    multiclassMaxes, spellClassSlug, raceDef, featSlugs, attackRows, withSpellDamageMod, spellEntryAbility,
   } = model
 
   const className = (slug: string) => content.classes.find(c => c.slug === slug)?.name ?? slug
@@ -53,6 +53,12 @@ export default function PrintSheet() {
 
   // Spells: what's ready to cast, by level, plus anything granted
   const spellDef = (slug: string) => content.spells.find(d => d.slug === slug)
+  /** The modifier a spell adds to its damage (Green-Flame Blade): its own ability, else its class's */
+  const spellModOf = (ability?: Ability, classSlug?: string) => {
+    const cc = char.classes.find(c => c.classSlug === (classSlug ?? spellClassSlug))
+    const ab = ability ?? (cc ? spellcastingAbilityFor(cc, content) : undefined)
+    return ab ? abilityModFor(effectiveChar, ab) : 0
+  }
   const ready = char.spells.filter(s => {
     const lvl = spellDef(s.spellSlug)?.level ?? 0
     if (s.prepared || lvl === 0) return true
@@ -60,8 +66,8 @@ export default function PrintSheet() {
     return !!entry && !spellProgression(entry.classSlug, entry.subclassSlug)?.preparedCaster
   })
   const spellRows = [
-    ...ready.map(s => ({ key: `e-${s.spellSlug}`, name: s.name, def: spellDef(s.spellSlug), note: s.grantedBy ? 'always prepared' : s.usesPerLongRest ? `${s.usesPerLongRest}/long rest free` : '' })),
-    ...freeSpells.map(f => ({ key: `f-${f.key}`, name: f.name, def: spellDef(f.slug), note: f.alwaysPrepared ? `${f.source}, always prepared` : f.usesPerLongRest ? `${f.source}, ${f.usesPerLongRest}/long rest` : `${f.source}, at will` })),
+    ...ready.map(s => ({ key: `e-${s.spellSlug}`, name: s.name, def: spellDef(s.spellSlug), mod: spellModOf(spellEntryAbility(s), s.classSlug), note: s.grantedBy ? 'always prepared' : s.usesPerLongRest ? `${s.usesPerLongRest}/long rest free` : '' })),
+    ...freeSpells.map(f => ({ key: `f-${f.key}`, name: f.name, def: spellDef(f.slug), mod: spellModOf(f.ability), note: f.alwaysPrepared ? `${f.source}, always prepared` : f.usesPerLongRest ? `${f.source}, ${f.usesPerLongRest}/long rest` : `${f.source}, at will` })),
   ].sort((a, b) => (a.def?.level ?? 0) - (b.def?.level ?? 0) || a.name.localeCompare(b.name))
   const spellbookOnly = char.spells.filter(s => !ready.includes(s))
   const slotMax = (lvl: number) => multiclassMaxes ? (multiclassMaxes[String(lvl)] ?? 0) : (char.spellSlots[String(lvl)]?.max ?? 0)
@@ -260,7 +266,7 @@ export default function PrintSheet() {
                       {r.def?.concentration && <span className="ps-tag">C</span>}
                       {r.def?.ritual && <span className="ps-tag">R</span>}
                       <span className="ps-muted text-[9px]">
-                        {' '}{[r.def?.castingTime?.split(',')[0], r.def?.range, r.def?.savingThrow ? `${r.def.savingThrow.ability.toUpperCase()} save` : r.def?.attackRoll ? 'attack' : '', r.def?.damage ? `${withSpellDamageMod(r.def.slug, r.def.level === 0 ? cantripDiceAtLevel(r.def.slug, totalLevel(char), r.def.damage.dice) ?? r.def.damage.dice : r.def.damage.dice)} ${r.def.damage.type ?? ''}`.trim() : '', r.note].filter(Boolean).join(' · ')}
+                        {' '}{[r.def?.castingTime?.split(',')[0], r.def?.range, r.def?.savingThrow ? `${r.def.savingThrow.ability.toUpperCase()} save` : r.def?.attackRoll ? 'attack' : '', r.def ? spellDamageText(spellDamageParts(r.def, totalLevel(char), r.mod, r.def.damage ? withSpellDamageMod(r.def.slug, r.def.level === 0 ? cantripDiceAtLevel(r.def.slug, totalLevel(char), r.def.damage.dice) ?? r.def.damage.dice : r.def.damage.dice) : undefined)) : '', r.note].filter(Boolean).join(' · ')}
                       </span>
                     </div>
                   ))}

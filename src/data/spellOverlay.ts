@@ -20,6 +20,20 @@ export const SPELL_OVERLAY: Record<string, Partial<SpellDef>> = {
   // Three darts of 1d4 + 1 force each (one more per slot level above 1st)
   'magic-missile':      { damage: { dice: '3× (1d4 +1)', type: 'force' } },
 
+  // ── Damage of a second type (shown beside the first) ─────────────────────
+  // No dice on the target before 5th level; the fire that leaps adds the spellcasting modifier
+  // (both scale with the cantrip table, from 0 dice)
+  'green-flame-blade':  { damage: { dice: '1d8', type: 'fire', note: 'the target, on a hit' },
+                          damageAlso: [{ dice: '1d8', type: 'fire', addMod: true, note: 'a second creature within 5 ft of it' }] },
+  'flame-strike':       { damageAlso: [{ dice: '4d6', type: 'radiant' }] },
+  'ice-storm':          { damageAlso: [{ dice: '4d6', type: 'cold' }] },
+  'meteor-swarm':       { damageAlso: [{ dice: '20d6', type: 'bludgeoning' }] },
+  'ice-knife':          { damageAlso: [{ dice: '2d6', type: 'cold', note: 'the target and each creature within 5 ft of it, DEX save' }] },
+  'hunger-of-hadar':    { damage: { dice: '2d6', type: 'cold', note: 'starting a turn in it' },
+                          damageAlso: [{ dice: '2d6', type: 'acid', note: 'ending a turn in it, DEX save' }] },
+  'storm-sphere':       { damageAlso: [{ dice: '4d6', type: 'lightning', note: 'a bolt from the sphere (bonus action, spell attack)' }] },
+  'wall-of-thorns':     { damageAlso: [{ dice: '7d8', type: 'slashing', note: 'moving through the wall, DEX save' }] },
+
   // ── Variable-type damage (player chooses element / random table) ──────────
   'chaos-bolt':         { damage: { dice: '2d8+1d6', type: 'varies' } },
   'chromatic-orb':      { damage: { dice: '3d8',     type: 'varies' } },

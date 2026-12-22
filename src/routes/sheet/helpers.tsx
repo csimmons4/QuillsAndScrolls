@@ -10,6 +10,7 @@ import { itemIsActive } from '../../character/itemBonuses'
 import { armorKindsOf, type ArmorKind } from '../../character/proficiencies'
 import { characterRace } from '../../character/race'
 import { characterBackground } from '../../character/background'
+import { cantripDiceAtLevel } from '../../data/spellMeta'
 import type { WeaponStats, ArmorStats, ItemDef, SpellDef, ExtraDamage } from '../../content/loaders'
 
 // ── Weapon / armor resolution ─────────────────────────────────────────────
@@ -611,6 +612,7 @@ export function parseUpcastScaling(higherLevels: string): { dice: string; type?:
   const m = higherLevels.match(/(?:damage|healing)\s+increases?\s+by\s+(\d+d\d+)\s+for\s+each\s+(?:slot\s+)?level/i)
   if (m) {
     const typeM = higherLevels.match(/increases?\s+by\s+\d+d\d+\s+(radiant|necrotic|fire|cold|lightning|thunder|poison|acid|psychic|force)/i)
+      ?? higherLevels.match(/\b(radiant|necrotic|fire|cold|lightning|thunder|poison|acid|psychic|force|bludgeoning|piercing|slashing)\s+damage\s+increases?\s+by/i)
     return { dice: m[1], type: typeM?.[1]?.toLowerCase() }
   }
   return null
@@ -662,6 +664,27 @@ export function spellRole(def: Pick<SpellDef, 'slug' | 'school' | 'description' 
   if (INFLICTS.test(def.description) && (def.savingThrow || /^(Enchantment|Illusion)$/i.test(def.school))) return 'control'
   if (/^Abjuration$/i.test(def.school)) return 'ward'
   return 'utility'
+}
+
+export interface SpellDamagePart { dice: string; type: string; note?: string }
+
+/** A spell's damage as text, every part of it: cantrip dice at the character's level, a part that adds
+ *  the spellcasting modifier given `mod` (Green-Flame Blade's second creature: just the modifier
+ *  before 5th level), parts with nothing to roll yet left out. `mainDice` replaces the first part's
+ *  dice when the caller has worked them out (a spell cast with a higher slot, Agonizing Blast). */
+export function spellDamageParts(def: SpellDef, charLevel: number, mod: number, mainDice?: string): SpellDamagePart[] {
+  const parts = [...(def.damage ? [def.damage] : []), ...(def.damageAlso ?? [])]
+  return parts.flatMap((p, i) => {
+    const dice = i === 0 && mainDice !== undefined ? mainDice
+      : def.level === 0 ? cantripDiceAtLevel(def.slug, charLevel, p.dice) ?? p.dice : p.dice
+    const text = p.addMod ? (dice ? `${dice} ${mod < 0 ? '-' : '+'}${Math.abs(mod)}` : `${Math.max(0, mod)}`) : dice
+    return text ? [{ dice: text, type: p.type, ...(p.note ? { note: p.note } : {}) }] : []
+  })
+}
+
+/** "4d6 fire + 4d6 radiant" */
+export function spellDamageText(parts: SpellDamagePart[]): string {
+  return parts.map(p => `${p.dice} ${p.type}`).join(' + ')
 }
 
 /** How much a healing spell heals, read from its text: "1d8 + your spellcasting ability modifier" → { dice: '1d8', addMod: true } */

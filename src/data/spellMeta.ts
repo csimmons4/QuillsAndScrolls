@@ -61,5 +61,5 @@ export function cantripDiceAtLevel(spellSlug: string, charLevel: number, baseDic
   }
   if (spellSlug === 'eldritch-blast') return `${tier + 1}× 1${sc.die}`  // more beams, not more dice
   const count = sc.base + tier
-  return count > 0 ? `${count}${sc.die}` : null  // Green-Flame Blade adds no dice before level 5
+  return count > 0 ? `${count}${sc.die}` : ''  // Green-Flame Blade adds no dice before level 5
 }

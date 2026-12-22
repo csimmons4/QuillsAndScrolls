@@ -49,6 +49,8 @@ const SpellSavingThrowSchema = z.object({
 const SpellDamageSchema = z.object({
   dice: z.string(),
   type: z.string(),
+  addMod: z.boolean().optional(),   // + the spellcasting ability modifier (Green-Flame Blade's leaping fire)
+  note: z.string().optional(),      // who or when ("a second creature within 5 ft")
 })
 
 const SpellAreaSchema = z.object({
@@ -76,6 +78,8 @@ export const SpellSchema = z.object({
   concentration: z.boolean().optional(),
   componentsParsed: SpellComponentsSchema.optional(),
   damage: SpellDamageSchema.optional(),
+  /** Damage of another type the spell deals too (Flame Strike's radiant, Ice Storm's cold) */
+  damageAlso: z.array(SpellDamageSchema).optional(),
   savingThrow: SpellSavingThrowSchema.optional(),
   attackRoll: z.enum(['melee', 'ranged']).optional(),
   area: SpellAreaSchema.optional(),

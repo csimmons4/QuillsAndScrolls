@@ -5,7 +5,7 @@ import { cleanHigherLevels, levelLine, parseMaterial } from '../../components/Sp
 import { cantripDiceAtLevel } from '../../data/spellMeta'
 import { HourglassIcon, TargetIcon, ClockIcon, FlaskIcon, BookIcon } from '../../components/SheetIcons'
 import type { SpellDef } from '../../content/loaders'
-import { ABILITY_FULL, DAMAGE_TYPE_STYLE, SPELL_ROLE_STYLE, spellRole, spellHealing, computeUpcastDamage, parseUpcastScaling } from './helpers'
+import { ABILITY_FULL, DAMAGE_TYPE_STYLE, SPELL_ROLE_STYLE, spellRole, spellHealing, computeUpcastDamage, parseUpcastScaling, spellDamageParts, spellDamageText, type SpellDamagePart } from './helpers'
 import { SpellRoleIcon } from '../../components/SpellRoleIcon'
 import { useSheet } from './SheetContext'
 import { originExpandedSpells } from '../../character/race'
@@ -226,7 +226,7 @@ export function SpellsTab() {
           def?: SpellDef
           cls: string                                   // class whose DC and attack bonus it uses
           ability?: Ability                             // or an ability of its own (a feat's spells)
-          dmg: { dice: string; type?: string } | null   // at the character's level (cantrips scale)
+          dmg: SpellDamagePart[]                        // every part, at the character's level (cantrips scale)
           usesLeft?: number
           usesMax?: number
           useKey?: string                               // its counter in freeSpellUses
@@ -248,12 +248,13 @@ export function SpellsTab() {
           const uses = s.usesPerLongRest && s.freeUseKey
             ? { usesMax: s.usesPerLongRest, usesLeft: Math.max(0, s.usesPerLongRest - (char.freeSpellUses?.[s.freeUseKey] ?? 0)), useKey: s.freeUseKey }
             : {}
-          return {
+          const row: SpellRow = {
             key: `entry:${s.spellSlug}`, name: s.name, level: lvl, def, cls: classForEntry(s.classSlug), ability: spellEntryAbility(s),
-            dmg: dice ? { dice, type: def?.damage?.type } : null, ...uses,
+            dmg: [], ...uses,
             source, sourceNote: source ? `Always prepared · ${source}` : undefined,
             slotCast: lvl > 0, entry: s,
           }
+          return { ...row, dmg: def ? spellDamageParts(def, level, rowMod(row), dice) : [] }
         }
         const freeRow = (f: (typeof freeSpells)[number]): SpellRow => {
           const def = content.spells.find(d => d.slug === f.slug)
@@ -269,11 +270,11 @@ export function SpellsTab() {
           const uses = f.usesPerLongRest !== undefined
             ? { usesMax: f.usesPerLongRest, usesLeft: Math.max(0, f.usesPerLongRest - (char.freeSpellUses?.[f.key] ?? 0)), useKey: f.key }
             : {}
-          return {
+          const row: SpellRow = {
             key: `free:${f.key}`, name: f.name, level: f.level, def,
             cls: classForEntry(fromSubclass ? f.key.split(':')[1] : undefined),
             ability: f.ability,
-            dmg: dmgDice ? { dice: dmgDice, type: def?.damage?.type } : null, ...uses,
+            dmg: [], ...uses,
             source: f.source,
             sourceNote: f.alwaysPrepared ? `Always prepared · ${f.source}`
               : f.usesPerLongRest !== undefined ? `From ${f.source} · ${f.usesPerLongRest} free cast${f.usesPerLongRest > 1 ? 's' : ''} per ${f.shortRest ? 'short or long' : 'long'} rest${f.castLevel ? ` at ${ordinals[f.castLevel]} level` : ''}`
@@ -281,13 +282,13 @@ export function SpellsTab() {
             // Subclass spells use your slots; feats' spells can be cast with slots too, racial ones can't
             slotCast: f.level > 0 && (fromSubclass || f.key.startsWith('feat:')),
           }
+          return { ...row, dmg: def ? spellDamageParts(def, level, rowMod(row), dmgDice) : [] }
         }
 
-        const libraryRow = (def: SpellDef): SpellRow => ({
-          key: `lib:${def.slug}`, name: def.name, level: def.level, def, cls: primarySlug,
-          dmg: def.damage ? { dice: def.damage.dice, type: def.damage.type } : null,
-          slotCast: false, library: true,
-        })
+        const libraryRow = (def: SpellDef): SpellRow => {
+          const row: SpellRow = { key: `lib:${def.slug}`, name: def.name, level: def.level, def, cls: primarySlug, dmg: [], slotCast: false, library: true }
+          return { ...row, dmg: spellDamageParts(def, level, rowMod(row)) }
+        }
         /** Prepare or learn a spell from the library (a wizard can also just copy it into the spellbook) */
         const learnSpell = (def: SpellDef, prepared: boolean) => {
           patch({ spells: [...char.spells, { spellSlug: def.slug, name: def.name, classSlug: primarySlug, prepared, isHomebrew: def.source.site === 'homebrew' }] })
@@ -302,12 +303,13 @@ export function SpellsTab() {
           const conc = !!r.def && char.concentratingOn === r.def.slug
           const roll = r.def?.attackRoll ? formatMod(rowAtk(r))
             : r.def?.savingThrow ? `${r.def.savingThrow.ability.toUpperCase()} ${rowDC(r)}` : ''
-          const dmgStyle = r.dmg?.type ? DAMAGE_TYPE_STYLE[r.dmg.type] ?? DAMAGE_TYPE_STYLE.force : null
+          const dmgStyle = r.dmg[0] ? DAMAGE_TYPE_STYLE[r.dmg[0].type] ?? DAMAGE_TYPE_STYLE.force : null
           const dmgText = dmgStyle ? dmgStyle.text : 'text-parchment-700'
+          const dmgLine = spellDamageText(r.dmg)
           // A small mark for what the spell mostly does: damage in its type's colour, healing, control…
           const role = r.def ? spellRole(r.def) : 'utility'
           const mark = role === 'damage'
-            ? { chip: dmgStyle ? `${dmgStyle.bg} ${dmgStyle.text}` : 'bg-red-100 text-red-700', label: r.dmg?.type ? `${r.dmg.type[0].toUpperCase()}${r.dmg.type.slice(1)} damage` : 'Damage' }
+            ? { chip: dmgStyle ? `${dmgStyle.bg} ${dmgStyle.text}` : 'bg-red-100 text-red-700', label: r.dmg[0] ? `${r.dmg.map(p => p.type).filter((t, i, all) => all.indexOf(t) === i).join(' and ').replace(/^./, c => c.toUpperCase())} damage` : 'Damage' }
             : SPELL_ROLE_STYLE[role]
           const heals = role === 'heal' && r.def ? spellHealing(r.def) : null
           const healText = heals ? `${heals.dice}${heals.addMod ? ` + ${rowMod(r)}` : ''} healing` : ''
@@ -331,7 +333,7 @@ export function SpellsTab() {
                 <span className="hidden sm:block text-xs font-semibold text-violet-700 whitespace-nowrap">{roll}</span>
                 {heals
                   ? <span className="hidden sm:block text-xs font-semibold truncate text-green-700">{healText}</span>
-                  : <span className={`hidden sm:block text-xs font-semibold truncate ${dmgText}`}>{r.dmg ? `${r.dmg.dice}${r.dmg.type ? ` ${r.dmg.type}` : ''}` : ''}</span>}
+                  : <span className={`hidden sm:block text-xs font-semibold truncate ${dmgText}`} title={dmgLine || undefined}>{dmgLine}</span>}
                 <span className="flex items-center justify-end gap-1">
                   {r.usesMax !== undefined && (
                     <span className={`text-[10px] font-semibold rounded px-1 ${r.usesLeft! > 0 ? 'bg-indigo-50 text-indigo-700' : 'bg-parchment-100 text-parchment-400 line-through'}`}
@@ -411,13 +413,17 @@ export function SpellsTab() {
           const spent = r.useKey ? char.freeSpellUses?.[r.useKey] ?? 0 : 0
           const upcast = r.level > 0 && def.higherLevels ? parseUpcastScaling(def.higherLevels) : null
           const upcastLevels = slotLevels.filter(lvl => lvl > r.level)
+          // The part a higher slot adds to: the type its text names, else the one rolling the same die (Ice Knife's cold)
+          const damageParts = [...(def.damage ? [def.damage] : []), ...(def.damageAlso ?? [])]
+          const dieOf = (dice: string) => dice.match(/d\d+/)?.[0]
+          const upPart = !upcast ? undefined
+            : damageParts.find(p => p.type === upcast.type) ?? damageParts.find(p => dieOf(p.dice) === dieOf(upcast.dice)) ?? damageParts[0]
           const s = r.entry
           // "1 reaction, which you take when…": the short form up top, the trigger underneath
           const [castMain, ...castRest] = (def.castingTime ?? '').split(',')
           const material = parseMaterial(def.components)
           const materialText = def.components?.match(/\(([^)]+)\)/)?.[1]
           const componentLetters = (def.components ?? '').split('(')[0].split(',').map(c => c.trim()).filter(Boolean)
-          const dmgStyle = r.dmg?.type ? DAMAGE_TYPE_STYLE[r.dmg.type] ?? DAMAGE_TYPE_STYLE.force : null
           const heals = spellRole(def) === 'heal' ? spellHealing(def) : null
           const fact = (icon: React.ReactNode, label: string, value: React.ReactNode, sub?: string) => (
             <div className="bg-parchment-50 px-3 py-2 flex gap-2 min-w-0">
@@ -478,7 +484,7 @@ export function SpellsTab() {
               </div>
 
               {/* The numbers that matter in the moment */}
-              {(r.dmg || heals || def.savingThrow || def.attackRoll) && (
+              {(r.dmg.length > 0 || heals || def.savingThrow || def.attackRoll) && (
                 <div className="px-4 py-3 flex items-stretch gap-3 border-b border-parchment-200">
                   {(def.attackRoll || def.savingThrow) && (
                     <div className="flex-1 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-center">
@@ -493,12 +499,17 @@ export function SpellsTab() {
                       )}
                     </div>
                   )}
-                  {r.dmg && (
-                    <div className={`flex-1 rounded-lg border px-3 py-2 text-center ${dmgStyle ? `${dmgStyle.bg} ${dmgStyle.border}` : 'bg-red-50 border-red-200'}`}>
-                      <div className={`text-2xl font-bold leading-none ${dmgStyle ? dmgStyle.text : 'text-red-800'}`}>{r.dmg.dice}</div>
-                      <div className={`text-[10px] font-bold uppercase tracking-widest mt-1 ${dmgStyle ? dmgStyle.text : 'text-red-700'}`}>{r.dmg.type ? `${r.dmg.type} damage` : 'damage'}</div>
-                    </div>
-                  )}
+                  {/* One box per damage type: Flame Strike's fire and radiant, Green-Flame Blade's second creature */}
+                  {r.dmg.map((p, i) => {
+                    const dmgStyle = DAMAGE_TYPE_STYLE[p.type] ?? DAMAGE_TYPE_STYLE.force
+                    return (
+                      <div key={i} className={`flex-1 rounded-lg border px-3 py-2 text-center ${dmgStyle.bg} ${dmgStyle.border}`}>
+                        <div className={`text-2xl font-bold leading-none ${dmgStyle.text}`}>{p.dice}</div>
+                        <div className={`text-[10px] font-bold uppercase tracking-widest mt-1 ${dmgStyle.text}`}>{p.type} damage</div>
+                        {p.note && <div className={`text-[10px] leading-tight ${dmgStyle.text}`}>{p.note}</div>}
+                      </div>
+                    )
+                  })}
                   {heals && (
                     <div className="flex-1 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-center">
                       <div className="text-2xl font-bold leading-none text-green-800">{heals.dice}{heals.addMod ? ` + ${rowMod(r)}` : ''}</div>
@@ -603,15 +614,15 @@ export function SpellsTab() {
               {def.higherLevels && (
                 <div className="mx-4 mb-3 rounded-lg border border-parchment-200 border-l-[3px] bg-parchment-100/60 px-3 py-2 space-y-2" style={{ borderLeftColor: hex }}>
                   <div className="text-[10px] font-bold uppercase tracking-widest text-parchment-600">At Higher Levels</div>
-                  {upcast && def.damage && upcastLevels.length > 0 && (
+                  {upcast && upPart && upcastLevels.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
                       {[r.level, ...upcastLevels].map(lvl => {
-                        const total = lvl === r.level ? def.damage!.dice : computeUpcastDamage(def.damage!.dice, upcast.dice, lvl - r.level)
+                        const total = lvl === r.level ? upPart.dice : computeUpcastDamage(upPart.dice, upcast.dice, lvl - r.level)
                         const lit = castHighlight?.slug === def.slug && castHighlight.level === lvl
                         return (
                           <div key={lvl} className={`flex flex-col items-center px-2 py-1 rounded border text-xs ${lvl === r.level ? 'border-parchment-200 bg-parchment-50' : 'border-violet-200 bg-violet-50'} ${lit ? 'ring-2 ring-violet-400 ring-offset-1' : ''}`}>
                             <span className={lvl === r.level ? 'text-parchment-400' : 'text-violet-400'}>{slotOrdinals[lvl - 1]}</span>
-                            <span className={`font-semibold ${lvl === r.level ? 'text-parchment-700' : 'text-violet-800'}`}>{total ?? `+${upcast.dice}`}{def.damage!.type ? ` ${def.damage!.type}` : ''}</span>
+                            <span className={`font-semibold ${lvl === r.level ? 'text-parchment-700' : 'text-violet-800'}`}>{total ?? `+${upcast.dice}`} {upPart.type}</span>
                           </div>
                         )
                       })}
