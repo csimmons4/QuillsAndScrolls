@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useContent } from '../content/ContentProvider'
 import { newCharacter, touchUpdated } from '../character/create'
 import { applySubclassProficiencies } from '../character/levelUp'
-import { saveCharacterToDisk } from '../storage/charApi'
+import { problemText, saveCharacterToDisk } from '../storage/charApi'
 import { Character, EquipmentItem, SpellEntry, SKILLS, SKILL_LABELS, AbilityScores, ABILITIES } from '../character/model'
 import { abilityMod, hpMax } from '../character/derive'
 import { sumFeatBonuses } from '../character/featBonuses'
@@ -897,8 +897,8 @@ export default function Creator() {
     const final = touchUpdated(finalChar)
     try {
       await saveCharacterToDisk(final)
-    } catch {
-      setErrors([`Couldn’t save the character: the app isn’t answering. Start it again (double-click Start) and try once more.`])
+    } catch (err) {
+      setErrors([`Couldn’t save the character: ${problemText(err)}`])
       return
     }
     navigate(`/c/${final.id}`)

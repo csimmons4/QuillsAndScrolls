@@ -8,10 +8,48 @@ export class ApiError extends Error {
   }
 }
 
+/** The app didn't answer at all: it was closed, or the computer slept */
+export class AppUnreachable extends Error {
+  constructor(public path: string) { super(`No answer from the app (${path})`) }
+}
+
 async function apiFetch(path: string, options?: RequestInit) {
-  const res = await fetch(path, options)
-  if (!res.ok) throw new ApiError(path, res.status, await res.json().catch(() => undefined))
+  let res: Response
+  try { res = await fetch(path, options) } catch { throw new AppUnreachable(path) }
+  if (!res.ok) {
+    const body = await res.json().catch(() => undefined)
+    // The app's server always explains an error of its own; an empty one is something in between
+    // with nothing behind it (Vite's proxy while the server is down, in development)
+    if (res.status >= 500 && body === undefined) throw new AppUnreachable(path)
+    throw new ApiError(path, res.status, body)
+  }
   return res.json()
+}
+
+/** Why a request to the app failed, as the end of a sentence a player can act on:
+ *  `Couldn’t delete ${name}: ${problemText(err)}`. `otherwise` is said for an error that didn't come
+ *  from a request (a damaged file being read, say). */
+export function problemText(err: unknown, otherwise?: string): string {
+  if (err instanceof ApiError) {
+    const code = typeof err.body?.code === 'string' ? err.body.code : undefined
+    // A request the running app doesn't know: it's an older copy than this page (updated while it ran)
+    if (err.status === 404 && !err.body?.error) return 'the app that’s running is older than this page. Restart it (close the Start window and double-click Start again), then try once more.'
+    if (code === 'ENOSPC') return 'the computer’s disk is full. Make some room, then try once more.'
+    if (code === 'EACCES' || code === 'EPERM' || code === 'EROFS') return `the computer won’t let the app change its files (${code}). If the app’s folder is in iCloud Drive or OneDrive, wait for it to finish syncing; otherwise check that the folder isn’t locked or read-only. Then try once more.`
+    if (code === 'EBUSY') return 'another program has the file open (often a sync app such as OneDrive). Try once more in a moment.'
+    if (err.status === 413) return 'it’s larger than the app accepts.'
+    if (err.status === 409) return 'it was changed on another device or tab meanwhile. Reload the page and try once more.'
+    return `the app couldn’t do it (${code ?? `error ${err.status}`}). Try once more in a moment.`
+  }
+  if (err instanceof AppUnreachable) return 'the app isn’t answering. Start it again (double-click Start) and try once more.'
+  if (otherwise) return otherwise
+  return `something went wrong (${err instanceof Error ? err.message : String(err)}). Reload the page and try once more.`
+}
+
+/** problemText as a sentence of its own */
+export const problemSentence = (err: unknown, otherwise?: string) => {
+  const t = problemText(err, otherwise)
+  return t[0].toUpperCase() + t.slice(1)
 }
 
 // ── Characters ───────────────────────────────────────────────────────────────
@@ -235,13 +273,13 @@ export async function setNetworkAccess(lan: boolean): Promise<NetworkSettings> {
 
 export type HomebrewCategory = 'spells' | 'items' | 'feats' | 'races' | 'classes' | 'backgrounds'
 
+export const emptyHomebrew = (): HomebrewStore => ({ items: [], spells: [], feats: [], races: [], classes: [], backgrounds: [] })
+
+/** Throws when it can't be read: an empty list in its place would let a restore or an import write
+ *  over entries that are there */
 export async function loadHomebrewFromDisk(): Promise<HomebrewStore> {
-  try {
-    const data = await apiFetch('/api/homebrew')
-    return { classes: [], backgrounds: [], ...data }
-  } catch {
-    return { items: [], spells: [], feats: [], races: [], classes: [], backgrounds: [] }
-  }
+  const data = await apiFetch('/api/homebrew')
+  return { ...emptyHomebrew(), ...data }
 }
 
 export async function saveHomebrewEntry(

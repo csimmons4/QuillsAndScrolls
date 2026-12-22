@@ -77,15 +77,40 @@ powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort 5173,5174 -State
 timeout /t 1 /nobreak >nul
 
 echo Starting Quills ^& Scrolls...
-REM npm start builds the app first when it has changed (a few seconds), then serves it on port 5173
-start "" npm start
+REM npm start builds the app first when it has changed (a few seconds), then serves it on port 5173.
+REM Its window stays open if the app stops, so the reason can be read there, and it leaves
+REM .runtime\start-failed behind to tell this window.
+if not exist ".runtime" mkdir ".runtime"
+if exist ".runtime\start-failed" del ".runtime\start-failed"
+start "Quills & Scrolls" cmd /k "npm start || echo failed> .runtime\start-failed"
 
 echo Waiting for the app to be ready...
+set /a WAITED=0
 :wait_loop
 timeout /t 2 /nobreak >nul
 REM "localhost", which curl tries over IPv6 and IPv4
 curl -s http://localhost:5173/api/characters >nul 2>&1
-if errorlevel 1 goto wait_loop
+if not errorlevel 1 goto app_ready
+if exist ".runtime\start-failed" goto app_failed
+set /a WAITED+=2
+if %WAITED% LSS 180 goto wait_loop
 
+echo.
+echo The app still hasn't started after 3 minutes. The other window
+echo (Quills ^& Scrolls) may say why. Close both windows and double-click
+echo the launcher to try again. If it happens again, see "If something goes wrong"
+echo in README.md.
+pause
+exit /b 1
+
+:app_failed
+echo.
+echo The app stopped before it was ready. The other window (Quills ^& Scrolls)
+echo says why. Close both windows and double-click the launcher to try again.
+echo If it happens again, see "If something goes wrong" in README.md.
+pause
+exit /b 1
+
+:app_ready
 echo Ready! Opening your browser...
 start "" http://localhost:5173

@@ -1,6 +1,6 @@
 import { Fragment, useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
-import { SaveConflict, listCharactersFromDisk, saveCharacterToDisk, takeSnapshot } from '../storage/charApi'
+import { SaveConflict, listCharactersFromDisk, problemText, saveCharacterToDisk, takeSnapshot } from '../storage/charApi'
 import { useContent } from '../content/ContentProvider'
 import { applyLevelUp, LevelUpChoices, asiLevelsForClass, shiftBaselines, raiseResources } from '../character/levelUp'
 import { totalLevel, profBonus, hpMax, deriveClassResources } from '../character/derive'
@@ -651,7 +651,7 @@ export default function LevelUp() {
     } catch (err) {
       setSaveError(err instanceof SaveConflict
         ? `${char.name} was changed on another device or tab while this page was open, so the level-up wasn’t saved over it. Go back to the sheet and open Level Up again.`
-        : `Couldn’t save the level-up: the app isn’t answering. Start it again (double-click Start) and try once more.`)
+        : `Couldn’t save the level-up: ${problemText(err)}`)
       return
     }
     navigate(`/c/${char.id}`)

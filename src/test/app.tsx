@@ -45,8 +45,11 @@ export interface FakeServer {
   snapshots: FakeSnapshot[]
   /** Homebrew by category */
   homebrew: Record<string, Record<string, unknown>[]>
-  /** While true, saving a character fails (as when the app's server has been closed) */
-  failSaves: boolean
+  /** While set, saving a character fails: `true` as when the app has been closed (no answer), an
+   *  error code ('ENOSPC') as the real server answers when it can't write the file */
+  failSaves: boolean | string
+  /** While set, reading the homebrew fails with this error code (the folder can't be read) */
+  failHomebrewRead?: string
   /** Files the real server reports instead of listing: damaged ones (`unreadable`) and second files
    *  of a character (`copy`, which holds `character`) */
   problems: { kind: 'unreadable' | 'copy'; file: string; id?: string; name?: string; mainFile?: string; lastVersion?: { stamp: string; savedAt: string; label: string }; character?: Character; text?: string }[]
@@ -89,7 +92,8 @@ export function fakeServer(chars: Character[]): FakeServer {
     if (pathname === '/api/not-loaded') return reply(server.problems.map(p => ({ file: p.file, text: p.text ?? JSON.stringify(p.character ?? null) })))
     let m = pathname.match(/^\/api\/characters\/([^/]+)$/)
     if (m && method === 'PUT') {
-      if (server.failSaves) return reply({ error: 'server gone' }, 503)
+      if (server.failSaves === true) throw new TypeError('Failed to fetch')
+      if (server.failSaves) return reply({ error: 'could not save', code: server.failSaves }, 500)
       const next = body()
       // Like the real server: a save made to a version that has since changed is refused
       const base = (init?.headers as Record<string, string> | undefined)?.['X-QS-Base']
@@ -150,7 +154,7 @@ export function fakeServer(chars: Character[]): FakeServer {
       server.snapshots = server.snapshots.filter(s => s.id !== m![1])
       return reply({ ok: true })
     }
-    if (pathname === '/api/homebrew') return reply(server.homebrew)
+    if (pathname === '/api/homebrew') return server.failHomebrewRead ? reply({ error: 'could not save', code: server.failHomebrewRead }, 500) : reply(server.homebrew)
     m = pathname.match(/^\/api\/homebrew\/([^/]+)\/([^/]+)$/)
     if (m && server.homebrew[m[1]]) {
       const list = server.homebrew[m[1]].filter(e => e.slug !== m![2])

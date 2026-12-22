@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Character } from '../character/model'
-import { listHistory, loadSnapshot, type Snapshot } from '../storage/charApi'
+import { listHistory, loadSnapshot, problemText, type Snapshot } from '../storage/charApi'
 import { useConfirm } from './ConfirmDialog'
 import { ClockIcon } from './SheetIcons'
 
@@ -31,8 +31,7 @@ export function HistoryButton({ charId, charName, onRestore }: {
   useEffect(() => {
     if (!open) return
     setSnaps(null); setError('')
-    listHistory(charId).then(setSnaps).catch(() =>
-      setError('History needs the app to be restarted once: close it and open it again.'))
+    listHistory(charId).then(setSnaps).catch(err => setError(`Couldn’t list the earlier versions: ${problemText(err)}`))
   }, [open, charId])
 
   // Escape closes it (unless the Restore confirmation is up: that one takes the Escape)
@@ -53,8 +52,8 @@ export function HistoryButton({ charId, charName, onRestore }: {
     try {
       await onRestore(await loadSnapshot(charId, s.stamp))
       setOpen(false)
-    } catch {
-      setError('That snapshot could not be read.')
+    } catch (err) {
+      setError(`Couldn’t restore that version: ${problemText(err, 'its file couldn’t be read.')}`)
     } finally {
       setBusy(null)
     }

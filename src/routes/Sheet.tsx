@@ -768,9 +768,7 @@ export default function Sheet() {
             <div className="text-xs text-red-700">
               {!saveFailed.answered
                 ? 'The app isn’t answering. Start it again (double-click Start): your changes save as soon as it’s back. They’re kept in this browser meanwhile.'
-                : saveFailed.code === 'ENOSPC'
-                  ? 'The computer’s disk is full. Make some room, then press Try again. Your changes are kept in this browser meanwhile.'
-                  : `The app couldn’t write the character’s file${saveFailed.code ? ` (${saveFailed.code})` : ''}. Press Try again in a moment; your changes are kept in this browser meanwhile.`}
+                : `${saveFailed.why} Your changes are kept in this browser meanwhile.`}
             </div>
           </div>
           <button type="button" onClick={retrySave} className="rounded-full border border-red-400 px-3 py-1 text-xs font-semibold hover:bg-red-100">Try again</button>

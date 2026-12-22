@@ -52,7 +52,9 @@ The **first time** you run it, the launcher automatically installs everything it
 
 After you update the app (see [Updating to a new version](#updating-to-a-new-version)), the launcher notices and reinstalls the app files, and Node.js too if the app now needs a newer one. That launch takes a minute again. Whenever something has changed, the window also says **"Preparing the app…"** for a few seconds while it gets the app ready.
 
-Keep the launcher's window open while you're using the app — closing it stops the server. To stop, close that window; to use it again later, just double-click the launcher.
+Keep the launcher's window open while you're using the app — closing it stops the server. To stop, close that window; to use it again later, just double-click the launcher. (On Windows the app runs in a second window, called **Quills & Scrolls**: that's the one to keep open.)
+
+It runs on **macOS 11 (Big Sur) or newer** and **Windows 10 or newer**.
 
 **First-run notes:**
 
@@ -77,6 +79,7 @@ Keep the old copy until you've seen your characters in the new one. An empty Vau
 ### If something goes wrong
 
 - **The browser didn't open:** go to **http://localhost:5173** yourself while the launcher's window is open.
+- **"The app stopped before it was ready"** (or it still hasn't started after 3 minutes): the lines just above that message say why (on Windows, the **Quills & Scrolls** window). Close the windows and double-click the launcher again. If it stops the same way, a fresh download of the app usually fixes it; your characters can come across as described in [Updating to a new version](#updating-to-a-new-version).
 - **"Your changes aren't being saved"** on a character sheet: the app has stopped (usually because its window was closed). Double-click the launcher again and the changes save as soon as it's back. Until then they're kept in the browser, so even if the page is closed, opening the sheet again brings them back.
 - **"… was changed somewhere else"** on a character sheet: the same character was saved on another device (or in another browser tab) while this page had it open. Choose which version to keep; the other one goes into its History (the clock button), so nothing is lost.
 - **A character is missing from the Vault:** look under **Recently deleted** at the bottom, and for a box at the top listing files that couldn't be loaded. Every character also has its **History** (the clock button on the sheet). In that box:
@@ -255,7 +258,7 @@ When the launcher (or `npm install`) installs the app's files, npm checks every 
 
 ## For developers
 
-Needs Node.js 22.12 or newer (the launchers use Node 24).
+Needs Node.js 22.12 or newer (the launchers use Node 24, or Node 22 on macOS before 13.5, which Node 24 doesn't run on).
 
 ```bash
 npm start            # what the launchers run: build if needed, then serve the app + API on 5173

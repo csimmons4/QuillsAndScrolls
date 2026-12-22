@@ -2,7 +2,7 @@ import { useEffect, useState, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Character } from '../character/model'
 import { importCharacter } from '../storage/ioFile'
-import { listCharactersFromDisk, saveCharacterToDisk, deleteCharacterFromDisk, listDeleted, restoreDeleted, forgetDeleted, loadSnapshot, moveCopyToHistory, type CharacterLoadFailure, type DeletedCharacter } from '../storage/charApi'
+import { problemText, listCharactersFromDisk, saveCharacterToDisk, deleteCharacterFromDisk, listDeleted, restoreDeleted, forgetDeleted, loadSnapshot, moveCopyToHistory, type CharacterLoadFailure, type DeletedCharacter } from '../storage/charApi'
 import { when } from '../components/HistoryDialog'
 import { totalLevel } from '../character/derive'
 import { restingVitals } from '../character/vitals'
@@ -41,8 +41,8 @@ export default function Vault() {
       setFailures(failures)
       // An app started before Recently deleted existed has no such route: show none
       setDeleted(await listDeleted().catch(() => []))
-    } catch {
-      setError('Can’t reach the app’s server. Start the app again (double-click Start), then reload this page.')
+    } catch (err) {
+      setError(`Couldn’t list the characters: ${problemText(err)}`)
     } finally {
       setLoading(false)
     }
@@ -89,7 +89,7 @@ export default function Vault() {
 
   async function handleDelete(id: string, name: string) {
     if (!(await askConfirm({ title: 'Delete Character', message: `Delete “${name}”? You can bring it back from Recently deleted at the bottom of the Vault.`, confirmLabel: 'Delete', danger: true }))) return
-    try { await deleteCharacterFromDisk(id) } catch { setError(`Couldn’t delete ${name}: the app isn’t answering. Start it again (double-click Start) and try once more.`); return }
+    try { await deleteCharacterFromDisk(id) } catch (err) { setError(`Couldn’t delete ${name}: ${problemText(err)}`); return }
     if (recent?.id === id) setRecent(null)
     await refresh()
   }
@@ -98,15 +98,15 @@ export default function Vault() {
     try {
       await restoreDeleted(d)
       await refresh()
-    } catch {
-      setError(`Could not restore ${d.name ?? 'that character'}.`)
+    } catch (err) {
+      setError(`Couldn’t restore ${d.name ?? 'that character'}: ${problemText(err)}`)
     }
   }
 
   async function handleForget(d: DeletedCharacter) {
     const name = d.name ?? 'this character'
     if (!(await askConfirm({ title: 'Delete Forever', message: `Delete “${name}” for good? Its earlier versions are removed too, and this can't be undone.`, confirmLabel: 'Delete forever', danger: true }))) return
-    try { await forgetDeleted(d.id) } catch { setError(`Couldn’t delete ${name}: the app isn’t answering. Start it again (double-click Start) and try once more.`); return }
+    try { await forgetDeleted(d.id) } catch (err) { setError(`Couldn’t delete ${name}: ${problemText(err)}`); return }
     await refresh()
   }
 
@@ -117,8 +117,8 @@ export default function Vault() {
     try {
       await saveCharacterToDisk(await loadSnapshot(f.id, f.lastVersion.stamp))
       await refresh()
-    } catch {
-      setError(`Couldn’t bring back ${f.name ?? 'that character'}: the app isn’t answering. Start it again (double-click Start) and try once more.`)
+    } catch (err) {
+      setError(`Couldn’t bring back ${f.name ?? 'that character'}: ${problemText(err)}`)
     }
   }
 
@@ -128,8 +128,8 @@ export default function Vault() {
     try {
       await moveCopyToHistory(f.id, f.file)
       await refresh()
-    } catch {
-      setError(`Couldn’t move ${f.file}: the app isn’t answering. Start it again (double-click Start) and try once more.`)
+    } catch (err) {
+      setError(`Couldn’t move ${f.file}: ${problemText(err)}`)
     }
   }
 
@@ -142,7 +142,7 @@ export default function Vault() {
       createdAt: now,
       updatedAt: now,
     }
-    try { await saveCharacterToDisk(copy) } catch { setError(`Couldn’t duplicate ${char.name}: the app isn’t answering. Start it again (double-click Start) and try once more.`); return }
+    try { await saveCharacterToDisk(copy) } catch (err) { setError(`Couldn’t duplicate ${char.name}: ${problemText(err)}`); return }
     await refresh()
   }
 

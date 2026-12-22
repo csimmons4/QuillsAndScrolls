@@ -1,7 +1,7 @@
 import { v4 as uuidv4 } from 'uuid'
-import { Character } from '../character/model'
+import { Character, CharacterSchema } from '../character/model'
 import { migrate } from './localStore'
-import { listCharactersFromDisk, saveCharacterToDisk, loadHomebrewFromDisk, saveHomebrewEntry, importSnapshot, type HomebrewCategory } from './charApi'
+import { listCharactersFromDisk, saveCharacterToDisk, loadHomebrewFromDisk, saveHomebrewEntry, importSnapshot, problemText, type HomebrewCategory } from './charApi'
 
 export function exportCharacter(char: Character): void {
   const blob = new Blob([JSON.stringify(char, null, 2)], { type: 'application/json' })
@@ -16,13 +16,15 @@ export function exportCharacter(char: Character): void {
 
 export async function importCharacter(file: File): Promise<Character> {
   const text = await file.text()
-  return withUsableId(migrate(JSON.parse(text)))
+  return migrate(withUsableId(JSON.parse(text)))
 }
 
-/** The server names files after ids and refuses anything but letters, digits and dashes (8–64 of
- *  them): a hand-made file with another kind of id gets a fresh one */
-const withUsableId = (char: Character): Character =>
-  /^[A-Za-z0-9-]{8,64}$/.test(char.id) ? char : { ...char, id: uuidv4() }
+/** A character's id is a uuid (the server names files after it): a hand-made file with another kind
+ *  of id, or none, gets a fresh one. Done before migrate(), which would refuse it. */
+function withUsableId(raw: unknown): unknown {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw
+  return CharacterSchema.shape.id.safeParse((raw as { id?: unknown }).id).success ? raw : { ...raw, id: uuidv4() }
+}
 
 export function exportHomebrew(data: unknown): void {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
@@ -74,7 +76,7 @@ export async function exportEverything(
 export interface RestoreSummary {
   characters: { added: string[]; copies: string[]; alreadyHere: string[]; unreadable: string[] }
   homebrew: { added: string[]; alreadyHere: number; keptYours: string[] }
-  history: { added: number; couldNotAdd: boolean }
+  history: { added: number; couldNotAdd: string }   // why some couldn't be added ('' = all were)
 }
 
 /** JSON with sorted keys, so two copies of the same data compare equal whatever their key order */
@@ -98,14 +100,14 @@ export async function restoreBackup(file: File): Promise<RestoreSummary> {
   const summary: RestoreSummary = {
     characters: { added: [], copies: [], alreadyHere: [], unreadable: [] },
     homebrew: { added: [], alreadyHere: 0, keptYours: [] },
-    history: { added: 0, couldNotAdd: false },
+    history: { added: 0, couldNotAdd: '' },
   }
 
   const { characters: existing } = await listCharactersFromDisk()
   const byId = new Map(existing.map(c => [c.id, c]))
   for (const f of charFiles) {
     let char: Character
-    try { char = withUsableId(migrate(JSON.parse(await f.async('string')))) }
+    try { char = migrate(withUsableId(JSON.parse(await f.async('string')))) }
     catch { summary.characters.unreadable.push(f.name.split('/').pop()!); continue }
     const here = byId.get(char.id)
     // Already here: the same character, or a copy an earlier restore brought in beside it
@@ -135,8 +137,9 @@ export async function restoreBackup(file: File): Promise<RestoreSummary> {
     const [, , id, name] = f.name.split('/')
     try {
       if (await importSnapshot(id, name.replace(/\.json$/, ''), JSON.parse(await f.async('string')))) summary.history.added++
-    } catch {
-      summary.history.couldNotAdd = true   // a server from before restoring existed, or a damaged file
+    } catch (err) {
+      // an app from before restoring existed, a damaged file in the zip, a full disk…
+      summary.history.couldNotAdd ||= problemText(err, 'a file in the backup is damaged.')
     }
   }
   return summary

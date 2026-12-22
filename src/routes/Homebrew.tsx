@@ -1,6 +1,6 @@
 import { useState, useEffect, useId, isValidElement, cloneElement, type ReactElement } from 'react'
 import { HomebrewStore } from '../storage/localStore'
-import { loadHomebrewFromDisk, saveHomebrewEntry, deleteHomebrewEntry, HomebrewCategory } from '../storage/charApi'
+import { loadHomebrewFromDisk, saveHomebrewEntry, deleteHomebrewEntry, problemText, HomebrewCategory } from '../storage/charApi'
 import { exportHomebrew, importHomebrew, stableJson } from '../storage/ioFile'
 import { useContent } from '../content/ContentProvider'
 import type { SpellDef } from '../content/loaders'
@@ -1163,11 +1163,16 @@ export default function Homebrew() {
   const [notice, setNotice] = useState('')   // what an import added or left alone
   const { reload } = useContent()
 
-  useEffect(() => { loadHomebrewFromDisk().then(setStore) }, [])
+  // Until your entries are read, nothing is saved or imported: the page couldn't tell which IDs are taken
+  const [loadProblem, setLoadProblem] = useState('')
+  useEffect(() => {
+    loadHomebrewFromDisk().then(setStore).catch(err => setLoadProblem(`Couldn’t read your homebrew: ${problemText(err)} Then reload this page.`))
+  }, [])
   useEffect(() => { setEditEntry(null); setEditIdx(null); setError('') }, [category])
 
   async function refreshStore() {
-    const fresh = await loadHomebrewFromDisk()
+    const fresh = await loadHomebrewFromDisk().catch(() => null)
+    if (!fresh) return   // what was saved is saved; the list catches up on the next read
     setStore(fresh)
     reload()
   }
@@ -1182,10 +1187,16 @@ export default function Homebrew() {
       setError(`There's already a homebrew entry with the ID “${slug}” (${String(clash.name ?? slug)}). Change the name, or change the ID.`)
       return
     }
+    if (loadProblem) { setError(loadProblem); return }
     setError('')
-    await saveHomebrewEntry(category as HomebrewCategory, entry)
-    // The ID was changed while editing: the old file goes, or the entry would be there twice
-    if (previousSlug && previousSlug !== slug) await deleteHomebrewEntry(category as HomebrewCategory, previousSlug)
+    try {
+      await saveHomebrewEntry(category as HomebrewCategory, entry)
+      // The ID was changed while editing: the old file goes, or the entry would be there twice
+      if (previousSlug && previousSlug !== slug) await deleteHomebrewEntry(category as HomebrewCategory, previousSlug)
+    } catch (err) {
+      setError(`Couldn’t save ${String(entry.name)}: ${problemText(err)}`)
+      return
+    }
     await refreshStore()
     setEditEntry(null)
     setEditIdx(null)
@@ -1198,7 +1209,11 @@ export default function Homebrew() {
 
   async function handleDelete(idx: number) {
     const entry = store[category][idx] as Record<string, unknown>
-    await deleteHomebrewEntry(category as HomebrewCategory, String(entry.slug ?? ''))
+    try { await deleteHomebrewEntry(category as HomebrewCategory, String(entry.slug ?? '')) } catch (err) {
+      setError(`Couldn’t delete ${String(entry.name ?? entry.slug)}: ${problemText(err)}`)
+      return
+    }
+    setError('')
     await refreshStore()
     if (editIdx === idx) { setEditEntry(null); setEditIdx(null) }
   }
@@ -1206,8 +1221,14 @@ export default function Homebrew() {
   async function handleImport(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file) return
+    if (loadProblem) { setError(loadProblem); e.target.value = ''; return }
+    let data: HomebrewStore
+    try { data = await importHomebrew(file) as HomebrewStore } catch {
+      setError('Failed to import — check the file is a valid homebrew entry or pack.')
+      e.target.value = ''
+      return
+    }
     try {
-      const data = await importHomebrew(file) as HomebrewStore
       const isSingleEntry = data && !Array.isArray(data) && 'name' in data
       const categories: HomebrewCategory[] = ['spells', 'items', 'feats', 'races', 'classes', 'backgrounds']
       const incoming: [HomebrewCategory, Record<string, unknown>][] = isSingleEntry
@@ -1229,8 +1250,10 @@ export default function Homebrew() {
         added.length ? `Imported ${added.length} entr${added.length > 1 ? 'ies' : 'y'}: ${added.join(', ')}.` : 'Nothing new to import.',
         kept.length ? `Kept your version of ${kept.join(', ')} (the file has a different one; delete yours first to take it).` : '',
       ].filter(Boolean).join(' '))
-    } catch {
-      setError('Failed to import — check the file is a valid homebrew entry or pack.')
+    } catch (err) {
+      // Entries saved before it stopped are there; importing again adds only what's still missing
+      await refreshStore()
+      setError(`The import stopped part way: ${problemText(err, 'check the file is a valid homebrew entry or pack.')}`)
     }
     e.target.value = ''
   }
@@ -1262,7 +1285,7 @@ export default function Homebrew() {
         ))}
       </div>
 
-      {error && <div className="mb-4 p-3 rounded bg-red-50 border border-red-200 text-red-700 text-sm">{error}</div>}
+      {(error || loadProblem) && <div role="alert" className="mb-4 p-3 rounded bg-red-50 border border-red-200 text-red-700 text-sm">{error || loadProblem}</div>}
       {notice && <div className="mb-4 p-3 rounded bg-green-50 border border-green-200 text-green-800 text-sm">{notice}</div>}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">

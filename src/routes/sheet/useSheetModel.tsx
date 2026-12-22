@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback, useRef } from 'react'
 import { useParams } from 'react-router-dom'
 import { Character, ABILITIES, type Ability, type Summon } from '../../character/model'
 import type { Beast } from '../../data/wildShapeBeasts'
-import { ApiError, SaveConflict, importSnapshot, listCharactersFromDisk, saveCharacterToDisk } from '../../storage/charApi'
+import { ApiError, SaveConflict, importSnapshot, listCharactersFromDisk, problemSentence, saveCharacterToDisk } from '../../storage/charApi'
 import { forgetUnsaved, keepUnsaved, readUnsaved, savedUpTo } from '../../storage/unsaved'
 import { migrate } from '../../storage/localStore'
 import { useContent } from '../../content/ContentProvider'
@@ -51,8 +51,8 @@ export function useSheetModel() {
   const [inventorySearch, setInventorySearch] = useState('')
   const [saveFlash, setSaveFlash] = useState<'idle' | 'saved'>('idle')
   // A save that didn't reach the server (the app was closed, say): the sheet says so and keeps trying.
-  // `answered`: the app is running but couldn't write the file (`code` says why: ENOSPC, a full disk)
-  const [saveFailed, setSaveFailed] = useState<false | { answered: boolean; code?: string }>(false)
+  // `answered`: the app is running but couldn't write the file (`why` says why: a full disk…)
+  const [saveFailed, setSaveFailed] = useState<false | { answered: boolean; why: string }>(false)
   // The saved version this sheet's changes are made to (its `updatedAt`): each save sends it, and the
   // app refuses one whose file has changed since, on another device or in another tab
   const baseRef = useRef<string | undefined>(undefined)
@@ -67,9 +67,7 @@ export function useSheetModel() {
         // Kept in this browser until a save gets through, so leaving the page doesn't lose them
         keepUnsaved(c, baseRef.current)
         if (err instanceof SaveConflict) { setConflict(err.current); setSaveFailed(false) }   // the app is answering
-        else setSaveFailed(err instanceof ApiError
-          ? { answered: true, code: typeof err.body?.code === 'string' ? err.body.code : undefined }
-          : { answered: false })
+        else setSaveFailed({ answered: err instanceof ApiError, why: problemSentence(err) })
         return false
       }), [])
   const [journeyOpen, setJourneyOpen] = useState(true)
@@ -174,7 +172,7 @@ export function useSheetModel() {
         charRef.current = found
         if (changed) persist(found)
       })
-      .catch(() => setLoadError('Could not reach the character server. Make sure you started the app with "npm run dev" or the launch script.'))
+      .catch(err => setLoadError(`Couldn’t open the character. ${problemSentence(err)}`))
   }, [id])
 
   const diskSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)

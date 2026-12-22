@@ -313,11 +313,27 @@ describe('Sheet', () => {
     server.failSaves = true
     await user.type(await screen.findByLabelText(/Amount to damage/, undefined, find), '2')
     await user.click(screen.getByRole('button', { name: /^Damage/ }))
-    expect((await screen.findByRole('alert', undefined, find)).textContent).toMatch(/aren’t being saved/)
+    expect((await screen.findByRole('alert', undefined, find)).textContent).toMatch(/aren’t being saved.*isn’t answering/)
     server.failSaves = false
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     await waitFor(() => expect(screen.queryByText(/aren’t being saved/)).toBeNull())
     expect(server.characters.get(char.id)!.hp.current).toBe(4)
+  }, SLOW.timeout)
+
+  it('says why when the app answers but can’t write the file: a full disk, a locked folder', async () => {
+    const char = wizard(1, { hp: { current: 6, temp: 0 } })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    server.failSaves = 'ENOSPC'
+    await user.type(await screen.findByLabelText(/Amount to damage/, undefined, find), '2')
+    await user.click(screen.getByRole('button', { name: /^Damage/ }))
+    const alert = await screen.findByRole('alert', undefined, find)
+    expect(alert.textContent).toMatch(/disk is full/)
+    expect(alert.textContent).not.toMatch(/isn’t answering|Start it again/)
+    server.failSaves = 'EACCES'
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/won’t let the app change its files \(EACCES\)/))
   }, SLOW.timeout)
 
   it('a change saved on another device meanwhile isn’t written over: the player chooses, and the other goes into History', async () => {
@@ -600,6 +616,21 @@ describe('Settings: restore a backup', () => {
     expect(screen.getByText(/1 character brought back \(Gone Gwen\)/)).toBeTruthy()
     expect(screen.getByText(/Kept your version of Lucky Coin/)).toBeTruthy()
   }, SLOW.timeout)
+
+  it('stops, writing over nothing, when your homebrew can’t be read', async () => {
+    const server = fakeServer([])
+    server.homebrew.items.push({ slug: 'lucky-coin', name: 'Lucky Coin', type: 'Wondrous Item', rarity: 'Common' })
+    server.failHomebrewRead = 'EACCES'
+    const { default: JSZip } = await import('jszip')
+    const zip = new JSZip()
+    zip.file('homebrew.json', JSON.stringify({ items: [{ slug: 'lucky-coin', name: 'Lucky Coin', type: 'Wondrous Item', rarity: 'Rare' }] }))
+    const file = new File([await zip.generateAsync({ type: 'arraybuffer' })], 'backup.zip', { type: 'application/zip' })
+    const user = userEvent.setup()
+    renderApp('/settings')
+    await user.upload(await screen.findByLabelText('Backup to restore', undefined, find), file)
+    expect(await screen.findByText(/The restore stopped part way: the computer won’t let the app change its files/, undefined, find)).toBeTruthy()
+    expect(server.homebrew.items[0].rarity).toBe('Common')
+  }, SLOW.timeout)
 })
 
 describe('Homebrew', () => {
@@ -673,6 +704,18 @@ describe('Homebrew', () => {
     expect(await screen.findByText(/Imported 1 entry: Old Map\. Kept your version of Pistol/)).toBeTruthy()
     expect(server.homebrew.items.find(i => i.slug === 'pistol')?.description).toBe('mine')
     expect(server.homebrew.items.map(i => i.slug).sort()).toEqual(['old-map', 'pistol'])
+  }, SLOW.timeout)
+
+  it('when your homebrew can’t be read, says why and imports nothing over it', async () => {
+    const server = fakeServer([])
+    server.homebrew.items.push({ slug: 'pistol', name: 'Pistol', type: 'Weapon', rarity: 'Common', description: 'mine' })
+    server.failHomebrewRead = 'EACCES'
+    const user = userEvent.setup()
+    const { container } = renderApp('/homebrew')
+    expect((await screen.findByRole('alert', undefined, find)).textContent).toMatch(/Couldn’t read your homebrew: the computer won’t let/)
+    await user.upload(container.querySelector('input[type=file][accept=".json"]') as HTMLInputElement,
+      new File([JSON.stringify({ items: [{ slug: 'pistol', name: 'Pistol', type: 'Weapon', rarity: 'Rare', description: 'theirs' }] })], 'pack.json', { type: 'application/json' }))
+    expect(server.homebrew.items).toEqual([expect.objectContaining({ description: 'mine' })])
   }, SLOW.timeout)
 
   it('won’t overwrite another entry with the same ID, and changing an ID leaves one copy', async () => {

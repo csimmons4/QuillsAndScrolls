@@ -7,6 +7,14 @@
 cd "$(dirname "$0")" || exit 1
 
 NODE_VERSION="v24.22.3"
+# Node 24 needs macOS 13.5 or newer. Node 22, which the app runs on too, needs macOS 11.
+NODE_VERSION_OLDER_MAC="v22.24.0"
+MAC_VERSION="$(sw_vers -productVersion)"
+MAC_MAJOR="${MAC_VERSION%%.*}"
+MAC_MINOR="$(echo "$MAC_VERSION" | cut -d. -f2)"
+if [ "$MAC_MAJOR" -lt 13 ] || { [ "$MAC_MAJOR" -eq 13 ] && [ "${MAC_MINOR:-0}" -lt 5 ]; }; then
+  NODE_VERSION="$NODE_VERSION_OLDER_MAC"
+fi
 
 # Exit code 0 if the given node is 22.12 or newer (what the app's tools need)
 node_new_enough() {
@@ -20,6 +28,12 @@ elif [ -x ".runtime/node/bin/node" ] && [ "$(.runtime/node/bin/node -v)" = "$NOD
   # The private copy from an earlier run is the right version — use it.
   export PATH="$PWD/.runtime/node/bin:$PATH"
 else
+  if [ "$MAC_MAJOR" -lt 11 ]; then
+    echo ""
+    echo "This Mac runs macOS $MAC_VERSION. Quills & Scrolls needs macOS 11 (Big Sur) or newer."
+    read -n 1 -s -r -p "Press any key to close..."
+    exit 1
+  fi
   echo ""
   echo "Setting up Node.js (only needed once, please wait a minute)..."
   case "$(uname -m)" in
@@ -32,9 +46,16 @@ else
   mkdir -p .runtime
   if curl -fL "$URL" -o .runtime/node.tar.gz \
      && tar -xzf .runtime/node.tar.gz -C .runtime \
-     && mv ".runtime/node-$NODE_VERSION-darwin-$NODE_ARCH" .runtime/node; then
+     && mv ".runtime/node-$NODE_VERSION-darwin-$NODE_ARCH" .runtime/node \
+     && .runtime/node/bin/node -v > /dev/null 2>&1; then
     rm -f .runtime/node.tar.gz
     export PATH="$PWD/.runtime/node/bin:$PATH"
+  elif [ -x .runtime/node/bin/node ]; then
+    echo ""
+    echo "Node.js was downloaded but won't run on this Mac (macOS $MAC_VERSION)."
+    echo "Install it yourself from https://nodejs.org (version 22 or newer) and try again."
+    read -n 1 -s -r -p "Press any key to close..."
+    exit 1
   else
     echo ""
     echo "Could not set up Node.js automatically (are you online?)."
@@ -69,11 +90,31 @@ sleep 1
 echo "Starting Quills & Scrolls..."
 # npm start builds the app first when it has changed (a few seconds), then serves it on port 5173
 npm start &
+APP_PID=$!
 
 echo "Waiting for the app to be ready..."
-# "localhost", which curl tries over IPv6 and IPv4
+# "localhost", which curl tries over IPv6 and IPv4. Give up if the app stops, or after 3 minutes.
+WAITED=0
 until curl -s http://localhost:5173/api/characters > /dev/null; do
+  if ! kill -0 "$APP_PID" 2>/dev/null; then
+    echo ""
+    echo "The app stopped before it was ready: the reason is in the lines above."
+    echo "Double-click the launcher to try again. If it happens again, see"
+    echo "\"If something goes wrong\" in README.md."
+    read -n 1 -s -r -p "Press any key to close..."
+    exit 1
+  fi
+  if [ "$WAITED" -ge 180 ]; then
+    echo ""
+    echo "The app still hasn't started after 3 minutes; the lines above may say why."
+    echo "Close this window and double-click the launcher to try again. If it happens"
+    echo "again, see \"If something goes wrong\" in README.md."
+    kill "$APP_PID" 2>/dev/null
+    read -n 1 -s -r -p "Press any key to close..."
+    exit 1
+  fi
   sleep 1
+  WAITED=$((WAITED + 1))
 done
 
 echo "Ready! Opening your browser..."

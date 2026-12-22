@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react'
 import { loadAllContent, SpellDef, ItemDef, RaceDef, ClassDef, BackgroundDef, FeatDef, DataMeta } from './loaders'
-import { loadHomebrewFromDisk } from '../storage/charApi'
+import { emptyHomebrew, loadHomebrewFromDisk } from '../storage/charApi'
 import { mergeSpells, mergeItems, mergeRaces, mergeFeats, mergeBackgrounds, mergeClasses } from './merge'
 import { SPELL_OVERLAY } from '../data/spellOverlay'
 import { FEAT_OVERLAY } from '../data/featOverlay'
@@ -36,7 +36,8 @@ export function ContentProvider({ children }: { children: ReactNode }) {
   async function load() {
     setData(prev => ({ ...prev, loading: true }))
     try {
-      const [official, hb] = await Promise.all([loadAllContent(), loadHomebrewFromDisk()])
+      // Without the app's server (or with an unreadable homebrew folder) the official content still loads
+      const [official, hb] = await Promise.all([loadAllContent(), loadHomebrewFromDisk().catch(() => emptyHomebrew())])
       setData({
         spells: mergeSpells(official.spells, hb.spells, SPELL_OVERLAY),
         items: mergeItems(official.items, hb.items, ITEM_OVERLAY),

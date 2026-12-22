@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
 import { useContent } from '../content/ContentProvider'
-import { listCharactersFromDisk, loadHomebrewFromDisk, exportHistory, notLoadedFiles, getNetworkSettings, setNetworkAccess, type NetworkSettings } from '../storage/charApi'
+import { listCharactersFromDisk, loadHomebrewFromDisk, exportHistory, notLoadedFiles, getNetworkSettings, setNetworkAccess, problemText, AppUnreachable, ApiError, type NetworkSettings } from '../storage/charApi'
 import { exportEverything, restoreBackup, type RestoreSummary } from '../storage/ioFile'
 import { CLASS_OPTIONS } from '../data/classData'
 import { deriveClassResources } from '../character/derive'
@@ -189,8 +189,11 @@ export default function Settings() {
       const summary = await restoreBackup(file)
       setRestored(summary)
       if (summary.homebrew.added.length) content.reload()
-    } catch {
-      setRestoreError('That file doesn’t look like a Quills & Scrolls backup (the .zip from Download Backup).')
+    } catch (err) {
+      // Restoring never writes over anything, so doing it again only adds what's still missing
+      setRestoreError(err instanceof AppUnreachable || err instanceof ApiError
+        ? `The restore stopped part way: ${problemText(err)} Restoring the same backup again adds only what’s still missing.`
+        : 'That file doesn’t look like a Quills & Scrolls backup (the .zip from Download Backup).')
     } finally {
       setRestoring(false)
     }
@@ -198,17 +201,22 @@ export default function Settings() {
 
   async function handleBackup() {
     let list: Awaited<ReturnType<typeof listCharactersFromDisk>>
-    try { list = await listCharactersFromDisk() } catch {
-      setBackupNote('The app isn’t answering, so there’s nothing to back up yet. Start it again (double-click Start) and try once more.')
+    let hb: Awaited<ReturnType<typeof loadHomebrewFromDisk>>
+    try { [list, hb] = await Promise.all([listCharactersFromDisk(), loadHomebrewFromDisk()]) } catch (err) {
+      setBackupNote(`Nothing was backed up: ${problemText(err)}`)
       return
     }
-    const hb = await loadHomebrewFromDisk()
+    // What couldn't be included is named rather than left out quietly
+    const missing: string[] = []
     let history: Awaited<ReturnType<typeof exportHistory>> | undefined
-    if (backupHistory) history = await exportHistory().catch(() => undefined)
+    if (backupHistory) history = await exportHistory().catch(err => { missing.push(`Earlier versions couldn’t be included: ${problemText(err)}`); return undefined })
     // Characters the app can't load go in too: a newer copy of the app may read them
-    const files = await notLoadedFiles().catch(() => [])
+    const files = await notLoadedFiles().catch(err => {
+      if (list.failures.length) missing.push(`Characters that didn’t load couldn’t be included: ${problemText(err)}`)
+      return []
+    })
     const unloadable = list.failures.filter(f => f.raw !== undefined).map(f => f.raw)
-    setBackupNote(backupHistory && !history ? 'Earlier versions couldn’t be included: restart the app once, then try again.' : '')
+    setBackupNote(missing.join(' '))
     await exportEverything(list.characters, hb, history, { characters: unloadable, files })
   }
 
@@ -291,7 +299,7 @@ export default function Settings() {
               <div className="font-semibold">Backup restored</div>
               {lines.length ? lines.map(l => <div key={l}>{l}</div>) : <div>Everything in this backup was already here.</div>}
               {c.unreadable.length > 0 && <div className="text-red-700">Couldn’t read: {c.unreadable.join(', ')}.</div>}
-              {history.couldNotAdd && <div className="text-amber-800">Some earlier versions couldn’t be added: restart the app once and restore again (nothing is added twice).</div>}
+              {history.couldNotAdd && <div className="text-amber-800">Some earlier versions couldn’t be added: {history.couldNotAdd} Restoring again adds only what’s missing.</div>}
             </div>
           )
         })()}

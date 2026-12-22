@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { migrate, NewerSaveError } from './localStore'
+import { importCharacter } from './ioFile'
 import { SCHEMA_VERSION } from '../character/model'
 import { makeChar } from '../test/fixtures'
 
@@ -52,5 +53,19 @@ describe('migrating saved characters', () => {
     const newer = { ...makeChar([{ classSlug: 'wizard', level: 3 }]), schemaVersion: SCHEMA_VERSION + 1, somethingNew: true }
     expect(() => migrate(newer)).toThrow(NewerSaveError)
     expect(() => migrate(newer)).toThrow(/newer version/)
+  })
+})
+
+describe('importing a character file', () => {
+  const file = (o: unknown) => new File([JSON.stringify(o)], 'char.json', { type: 'application/json' })
+  it('a hand-made file whose id isn’t a uuid comes in with a fresh one (it used to be refused)', async () => {
+    const c = await importCharacter(file({ ...makeChar([{ classSlug: 'fighter', level: 1 }]), id: 'bob' }))
+    expect(c.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
+    const { id: _, ...noId } = makeChar([{ classSlug: 'fighter', level: 1 }])
+    expect((await importCharacter(file(noId))).id).toHaveLength(36)
+  })
+  it('a uuid is kept', async () => {
+    const char = makeChar([{ classSlug: 'fighter', level: 1 }])
+    expect((await importCharacter(file(char))).id).toBe(char.id)
   })
 })
