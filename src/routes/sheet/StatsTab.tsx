@@ -71,6 +71,12 @@ export function StatsTab() {
     jackOfAllTrades,
     spellClassSlug,
     raging,
+    bladesong,
+    setBladesong,
+    startBladesong,
+    classDefs,
+    saveTotal,
+    skillAdvantages,
     setRaging,
     blessed,
     setBlessed,
@@ -251,7 +257,7 @@ export function StatsTab() {
                       patch({ saveProficiencies: [...s] })
                     }}
                   />
-                  <span className="w-10 font-semibold tabular-nums text-right text-parchment-700">{formatMod(saveMod(effectiveChar, a) + itemBonuses.savingThrowBonus + paladinAura)}</span>
+                  <span className="w-10 font-semibold tabular-nums text-right text-parchment-700">{formatMod(saveTotal(a))}</span>
                   <span className="flex-1">{ABILITY_FULL[a]}</span>
                   {savesChanged.includes(a) && (
                     <button type="button" onClick={() => resetSave(a)}
@@ -263,6 +269,7 @@ export function StatsTab() {
                     <span className="text-xs text-parchment-500 italic">{classSaves[a]}</span>
                   )}
                   {paladinAura > 0 && <span className="text-xs bg-yellow-100 text-yellow-700 rounded px-1.5 py-0.5">+{paladinAura} Aura</span>}
+                  {classDefs.saveBonus.map(b => <span key={b.source} className="text-xs bg-yellow-100 text-yellow-700 rounded px-1.5 py-0.5">+{b.bonus} {b.source}</span>)}
                   {a === 'con' && featBonuses.concentrationAdvantage && (
                     <span className="text-xs bg-amber-100 text-amber-700 rounded px-1.5 py-0.5">War Caster</span>
                   )}
@@ -465,7 +472,7 @@ export function StatsTab() {
                     <span className="w-8 font-semibold tabular-nums text-right text-parchment-700 shrink-0">{formatMod(skillMod(effectiveCharSkills, skill) + itemBonuses.abilityCheckBonus)}</span>
                     <span className={`flex-1 min-w-0 ${effectiveExpert ? 'font-semibold' : ''}`}>{SKILL_LABELS[skill]}</span>
                     {/* Advantage or disadvantage on this skill's ability checks (potions, Rage, conditions, exhaustion) */}
-                    <RollMarkChip mark={checkMarks[SKILL_ABILITY[skill]]} small />
+                    <RollMarkChip mark={skillAdvantages[skill] ? { ...checkMarks[SKILL_ABILITY[skill]], adv: [...checkMarks[SKILL_ABILITY[skill]].adv, ...skillAdvantages[skill]] } : checkMarks[SKILL_ABILITY[skill]]} small />
                     {isModified && (
                       <button type="button" onClick={() => resetSkill(skill)}
                         title={`Changed by hand. Originally ${skillBaseProf.has(skill) ? (skillBaseExpert.has(skill) ? 'expertise' : 'proficient') : 'not proficient'}. Click to reset.`}
@@ -515,6 +522,9 @@ export function StatsTab() {
               const rage = classResources.find(r => r.key === 'rage-uses')
               const rageLeft = rage ? (rage.max === null ? Infinity : rage.current) : 0
               const bear = char.featuresChosen.some(fc => fc.key === 'totem-spirit' && fc.value === 'bear')
+              const bladesongUse = classResources.find(r => r.key === 'bladesong')
+              const bladesongWorks = classDefs.acBonus.some(b => b.source === 'Bladesong')
+              const intBonus = classDefs.concentrationBonus.find(b => b.source === 'Bladesong')?.bonus
               return (
                 <div className="mb-4">
                   <div className="flex flex-wrap gap-1.5">
@@ -524,6 +534,12 @@ export function StatsTab() {
                         className={`px-3 py-1 rounded-full border text-xs font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${raging ? 'bg-red-600 border-red-600 text-white shadow-[0_0_10px_rgba(220,38,38,0.45)]' : 'border-red-300 text-red-700 hover:bg-red-50'}`}
                       >{raging ? 'Raging · end' : `Rage${rage?.max !== null ? ` (${rageLeft} left)` : ''}`}</button>
                     )}
+                    {bladesongUse && (
+                      <button type="button" onClick={bladesong ? () => setBladesong(false) : startBladesong} disabled={!bladesong && bladesongUse.current <= 0}
+                        title={bladesong ? 'End the Bladesong' : bladesongUse.current <= 0 ? 'No Bladesongs left — a long rest restores them' : 'Start a Bladesong (uses one)'}
+                        className={`px-3 py-1 rounded-full border text-xs font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${bladesong ? 'bg-sky-600 border-sky-600 text-white shadow-[0_0_10px_rgba(2,132,199,0.45)]' : 'border-sky-300 text-sky-700 hover:bg-sky-50'}`}
+                      >{bladesong ? 'Bladesong · end' : `Bladesong (${bladesongUse.current} left)`}</button>
+                    )}
                     <button type="button" onClick={() => setBlessed(b => !b)}
                       title={blessed ? 'Bless has ended' : 'An ally cast Bless on you: +1d4 to attack rolls and saving throws'}
                       className={`px-3 py-1 rounded-full border text-xs font-semibold transition-colors ${blessed ? 'bg-amber-400 border-amber-400 text-white' : 'border-amber-300 text-amber-700 hover:bg-amber-50'}`}
@@ -532,6 +548,13 @@ export function StatsTab() {
                   {raging && (
                     <p className="text-[11px] text-red-700 mt-1.5 leading-snug">
                       +{rageDamage} melee damage with Strength · advantage on Strength checks and saves · resistance to {bear ? 'all damage but psychic' : 'bludgeoning, piercing and slashing'} · no spells or concentration
+                    </p>
+                  )}
+                  {bladesong && (
+                    <p className="text-[11px] text-sky-700 mt-1.5 leading-snug">
+                      {bladesongWorks
+                        ? `+${intBonus} AC · +10 ft speed · advantage on Acrobatics · +${intBonus} to concentration saves`
+                        : 'Does nothing in medium or heavy armor or with a shield'}
                     </p>
                   )}
                   {blessed && <p className="text-[11px] text-amber-700 mt-1.5 leading-snug">+1d4 to attack rolls and saving throws</p>}

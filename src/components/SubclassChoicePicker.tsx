@@ -37,11 +37,12 @@ export function SubclassChoicePicker({ choice, count, picks, has, spells, onChan
     <div className="flex flex-wrap gap-1">
       {items.map(o => {
         const on = picks.includes(o.key)
-        const full = !on && picks.length >= count
+        // With only one to choose, picking another swaps it
+        const full = !on && picks.length >= count && count > 1
         return (
           <button key={o.key} type="button" aria-pressed={on} disabled={full || (!on && o.had)}
             title={!on && o.had ? 'You already have it' : full ? `You know ${count}; drop one to choose another` : o.title}
-            onClick={() => onChange(on ? picks.filter(k => k !== o.key) : [...picks, o.key])}
+            onClick={() => onChange(on ? picks.filter(k => k !== o.key) : count === 1 ? [o.key] : [...picks, o.key])}
             className={`text-xs rounded px-2 py-0.5 border transition-colors ${on ? 'bg-indigo-100 border-indigo-300 text-indigo-700 font-semibold' : 'border-parchment-300 text-parchment-700 hover:bg-parchment-100 disabled:opacity-40 disabled:hover:bg-transparent'}`}
           >{on ? '✓ ' : ''}{o.name}</button>
         )

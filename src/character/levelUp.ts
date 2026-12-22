@@ -71,7 +71,8 @@ export function raiseResources(stored: Record<string, number>, before: ClassReso
   const next = { ...stored }
   for (const r of after) {
     const old = before.find(b => b.key === r.key)
-    if (next[r.key] === undefined || r.max === null) continue
+    // (an Arcane Ward's hit points don't grow with its maximum)
+    if (next[r.key] === undefined || r.max === null || r.fades) continue
     if (old?.max === null || old === undefined) { delete next[r.key]; continue }   // new or unlimited before: full
     if (r.max > old.max) next[r.key] = Math.min(r.max, next[r.key] + r.max - old.max)
   }

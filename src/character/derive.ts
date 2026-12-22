@@ -45,6 +45,13 @@ export function saveMod(char: Character, ability: Ability): number {
 export function classSaveProficiencies(char: Character): Partial<Record<Ability, string>> {
   const out: Partial<Record<Ability, string>> = {}
   if (char.classes.some(c => c.classSlug === 'rogue' && c.level >= 15)) out.wis = 'Slippery Mind'
+  // Iron Mind (Gloom Stalker 7) and Elegant Courtier (Samurai 7): Wisdom saves (INT or CHA instead
+  // when you already have them: tick it on the card)
+  if (char.classes.some(c => c.classSlug === 'ranger' && c.subclassSlug === 'gloom-stalker' && c.level >= 7)) out.wis = 'Iron Mind'
+  if (char.classes.some(c => c.classSlug === 'fighter' && c.subclassSlug === 'samurai' && c.level >= 7)) out.wis = 'Elegant Courtier'
+  // A Transmuter's Stone set to Constitution saves
+  const stone = char.featuresChosen.find(f => f.key === 'transmuters-stone')?.value
+  if (char.classes.some(c => c.classSlug === 'wizard' && c.subclassSlug === 'transmutation' && c.level >= 6) && (Array.isArray(stone) ? stone[0] : stone) === 'con-save') out.con = "Transmuter's Stone"
   if (char.classes.some(c => c.classSlug === 'monk' && c.level >= 14)) {
     for (const a of ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const) out[a] = 'Diamond Soul'
   }
@@ -107,6 +114,8 @@ export function initiativeFeatures(char: Character): Array<{ name: string; bonus
   if (has('rogue', 'swashbuckler', 3)) add('Rakish Audacity', 'cha')
   if (has('wizard', 'war-magic', 2)) add('Tactical Wit', 'int')
   if (has('wizard', 'chronurgy', 2)) add('Temporal Awareness', 'int')
+  // Aura of the Sentinel (Oath of the Watchers 7): the proficiency bonus
+  if (has('paladin', 'watchers', 7)) out.push({ name: 'Aura of the Sentinel', bonus: profBonus(char) })
   return out
 }
 
@@ -181,6 +190,9 @@ export interface ClassResource {
   recharge: 'short' | 'long' | 'dawn'
   display?: string    // e.g. "d8", "+3 dmg", "5×Lvl HP"
   classSlug: string
+  /** A long rest takes it away rather than refilling it, and it starts at 0 (Arcane Ward: gone until
+   *  an abjuration spell makes it again) */
+  fades?: boolean
 }
 
 // Class features whose name doesn't match the resource they track
@@ -191,6 +203,7 @@ const RESOURCE_FEATURE: Record<string, string> = {
   'sorcery-points': 'Font of Magic',
   'soul-trinkets': 'Tokens of the Departed',
   'paladin-channel-divinity': 'Sacred Oath',
+  'bottled-respite': "Genie's Vessel",
 }
 
 /** A feature or resource name reduced for matching: "Channel Divinity (2/rest)" → "channel divinity",
@@ -1308,6 +1321,48 @@ export function deriveClassResources(char: Character): ClassResource[] {
       case 'warlock:undead':
         use('form-of-dread', 'Form of Dread', pb, 'long', `Bonus action for 1 minute: 1d10+${lvl} temp HP, frighten on a hit`)
         if (lvl >= 10) use('necrotic-husk', 'Necrotic Husk', 1, 'long', 'At 0 HP: drop to 1 and erupt (2d10 + level necrotic); 1d4 long rests to recover')
+        break
+      case 'barbarian:wild-magic':
+        if (lvl >= 3) use('magic-awareness', 'Magic Awareness', pb, 'long', 'Action: sense spells and magic items within 60 ft until the end of your next turn')
+        break
+      case 'cleric:forge':
+        use('blessing-of-the-forge', 'Blessing of the Forge', 1, 'long', 'End of a long rest: a nonmagical weapon gets +1 to attack and damage, or armor +1 AC, until your next long rest')
+        break
+      case 'warlock:fathomless':
+        use('tentacle-of-the-deeps', 'Tentacle of the Deeps', pb, 'long', `Bonus action, 1 minute: a spectral tentacle; on a hit ${lvl >= 10 ? '2d8' : '1d8'} cold damage and speed −10 ft`)
+        if (lvl >= 10) use('grasping-tentacles', 'Grasping Tentacles', 1, 'long', `Cast Evard's Black Tentacles without a slot: ${lvl} temporary HP, and damage can't break your concentration on it`)
+        if (lvl >= 14) use('fathomless-plunge', 'Fathomless Plunge', 1, 'short', 'Action: you and five willing creatures within 30 ft teleport up to 1 mile to water you have seen')
+        break
+      case 'warlock:genie':
+        use('bottled-respite', 'Bottled Respite', 1, 'long', `Action: vanish into your vessel for up to ${2 * pb} hours`)
+        if (lvl >= 14) use('limited-wish', 'Limited Wish', 1, 'long', 'Action: the effect of a spell of 6th level or lower from any list, without components; then 1d4 long rests before you can again')
+        break
+      case 'wizard:transmutation':
+        if (lvl >= 10) use('shapechanger', 'Shapechanger', 1, 'short', 'Cast Polymorph on yourself without a slot, into a beast of challenge rating 1 or lower')
+        if (lvl >= 14) use('master-transmuter', 'Master Transmuter', 1, 'long', "Action: use up your transmuter's stone: Major Transformation, Panacea, Restore Life or Restore Youth")
+        break
+      case 'wizard:order-of-scribes':
+        use('awakened-spellbook', 'Awakened Spellbook', 1, 'long', 'Cast a wizard ritual in its normal casting time')
+        if (lvl >= 6) use('manifest-mind', 'Manifest Mind', pb, 'long', "Cast a wizard spell as if you were in the spectral mind's space")
+        if (lvl >= 10) use('master-scrivener', 'Master Scrivener', 1, 'long', 'After a long rest: copy a 1st- or 2nd-level spell onto a scroll that casts it one level higher')
+        if (lvl >= 14) use('one-with-the-word', 'One with the Word', 1, 'long', 'Reaction while the mind is out: prevent all the damage; spells worth 3d6 levels leave your book for 1d6 long rests')
+        break
+      case 'wizard:bladesinging': {
+        const int = Math.max(1, abilityModFor(char, 'int'))
+        if (lvl >= 2) use('bladesong', 'Bladesong', pb, 'long', `Bonus action, 1 minute: +${int} AC, +10 ft speed, advantage on Acrobatics, +${int} to concentration saves`)
+        break
+      }
+      case 'wizard:abjuration':
+        // The ward's hit points: none until an abjuration spell of 1st level or higher makes it, and a
+        // long rest ends it (a missing value is no ward, not a full one)
+        if (lvl >= 2) {
+          const made = stored['arcane-ward'] !== undefined
+          resources.push({
+            key: 'arcane-ward', name: 'Arcane Ward', classSlug: slug, current: stored['arcane-ward'] ?? 0,
+            max: 2 * lvl + abilityModFor(char, 'int'), recharge: 'long', fades: true,
+            display: made ? 'Takes damage before you; an abjuration spell restores 2 HP per spell level' : 'No ward yet: cast an abjuration spell of 1st level or higher',
+          })
+        }
         break
       case 'warlock:undying':
         if (lvl >= 6) use('defy-death', 'Defy Death', 1, 'long', 'Regain 1d8 + CON when you succeed on a death save or stabilize with Spare the Dying')

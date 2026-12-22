@@ -12,8 +12,9 @@ import { runningPotions, sumPotionEffects } from './potionEffects'
 import { conditionEffects } from './conditionEffects'
 import { featProficiencies } from './featProficiencies'
 import { subclassChoiceEffects } from '../data/subclassChoices'
+import { classDefenses } from './classDefenses'
 import { infusionBonus } from '../data/classData'
-import { artificerLevelOf, computeFullAC, toSkillKey } from '../routes/sheet/helpers'
+import { artificerLevelOf, computeFullAC, resolveArmor, toSkillKey } from '../routes/sheet/helpers'
 import { characterRace } from './race'
 import { characterBackground } from './background'
 
@@ -101,12 +102,17 @@ export function restingVitals(char: Character, content: Content): RestingVitals 
   const form = char.summons.find(s => s.templateKey === 'wild-shape')
   const armor = computeFullAC(effectiveChar, featBonuses.naturalArmorBase, content.items, raceDef, itemBonuses.acBonus, featSlugs.includes('medium-armor-master') ? 3 : 2)
   const dcs = char.classes.map(c => spellSaveDC(effectiveChar, c.classSlug, content)).filter(dc => dc > 0)
+  // Class features that add to AC at rest: Soul of the Forge in heavy armor, Durable Magic while concentrating
+  const worn = char.equipment.filter(e => e.equipped).map(e => resolveArmor(e, content.items)).filter(a => !!a)
+  const classAc = form ? [] : classDefenses(effectiveChar, {
+    bodyArmor: worn.find(a => a.type !== 'shield')?.type, shield: worn.some(a => a.type === 'shield'), concentrating: !!char.concentratingOn,
+  }).acBonus
   return {
     // exhaustion 4 halves it, as on the sheet
     maxHp: Math.floor((hpMax(effectiveChar, content) + featBonuses.hpBonusPerLevel * totalLevel(char)) * fx.hpMultiplier
       / (conditionEffects(char.conditions, char.exhaustionLevel, []).maxHpHalved ? 2 : 1)),
-    ac: (form ? form.ac : armor.ac) + fx.acBonus,
-    acSource: (form ? `${form.name} (Wild Shape)` : armor.source) + (fx.acBonus ? ` +${fx.acBonus} potion` : ''),
+    ac: (form ? form.ac : armor.ac) + fx.acBonus + classAc.reduce((s, b) => s + b.bonus, 0),
+    acSource: (form ? `${form.name} (Wild Shape)` : armor.source) + (fx.acBonus ? ` +${fx.acBonus} potion` : '') + classAc.map(b => ` +${b.bonus} ${b.source}`).join(''),
     passivePerception: passivePerception(skillChar) + featBonuses.passivePerceptionBonus + itemBonuses.abilityCheckBonus,
     passiveInvestigation: 10 + skillMod(skillChar, 'investigation') + featBonuses.passiveInvestigationBonus + itemBonuses.abilityCheckBonus,
     passiveInsight: 10 + skillMod(skillChar, 'insight') + itemBonuses.abilityCheckBonus,

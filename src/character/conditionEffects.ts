@@ -21,21 +21,25 @@ export interface DamageTaken {
   how?: 'immune' | 'resisted'
   /** A defense that only works against nonmagical attacks applies, so whether the attack was magical matters */
   askMagical: boolean
+  /** You resist damage from spells (Aura of Warding, Spell Resistance), so whether it came from one matters */
+  askSpell?: boolean
 }
 
 /** How much of a hit you take (PHB p.197): immunity takes none, resistance halves it (rounded down).
- *  With no type picked the hit is taken as it is. */
-export function damageAfterDefenses(amount: number, type: DamageType | '', defenses: { resistances: string[]; immunities: string[] }, magical: boolean): DamageTaken {
-  if (!type) return { taken: amount, askMagical: false }
+ *  With no type picked the hit is taken as it is, unless it's from a spell and you resist those. */
+export function damageAfterDefenses(amount: number, type: DamageType | '', defenses: { resistances: string[]; immunities: string[] }, magical: boolean, fromSpell = false): DamageTaken {
+  const spellRes = defenses.resistances.some(d => d.toLowerCase() === 'damage from spells')
+  const ask = spellRes ? { askSpell: true } : {}
+  if (!type) return spellRes && fromSpell ? { taken: Math.floor(amount / 2), how: 'resisted', askMagical: false, ...ask } : { taken: amount, askMagical: false, ...ask }
   const check = (list: string[]) => {
     const found = list.map(d => covers(d, type))
     return { always: found.includes('yes'), nonmagical: found.includes('nonmagical') }
   }
   const imm = check(defenses.immunities), res = check(defenses.resistances)
   const askMagical = (imm.nonmagical && !imm.always) || (res.nonmagical && !res.always && !imm.always)
-  if (imm.always || (imm.nonmagical && !magical)) return { taken: 0, how: 'immune', askMagical }
-  if (res.always || (res.nonmagical && !magical)) return { taken: Math.floor(amount / 2), how: 'resisted', askMagical }
-  return { taken: amount, askMagical }
+  if (imm.always || (imm.nonmagical && !magical)) return { taken: 0, how: 'immune', askMagical, ...ask }
+  if (res.always || (res.nonmagical && !magical) || (spellRes && fromSpell)) return { taken: Math.floor(amount / 2), how: 'resisted', askMagical, ...ask }
+  return { taken: amount, askMagical, ...ask }
 }
 
 /** Conditions that leave you incapacitated (PHB p.290-292), which ends concentration (PHB p.203) */

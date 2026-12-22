@@ -6,13 +6,14 @@ import { ApiError, SaveConflict, importSnapshot, listCharactersFromDisk, problem
 import { forgetUnsaved, keepUnsaved, readUnsaved, savedUpTo } from '../../storage/unsaved'
 import { migrate } from '../../storage/localStore'
 import { useContent } from '../../content/ContentProvider'
-import { attunementSlots, profBonus, skillMod, hpMax, totalLevel, passivePerception, spellAttackBonus, spellSaveDC, abilityModFor, formatMod, deriveClassResources, featureKey, resourceMatchesFeature, hasBardJackOfAllTrades, monkSpeedBonus, sneakAttackDice, paladinAuraBonus, initiativeBonus, spellcastingAbilityFor, type ClassResource } from '../../character/derive'
+import { attunementSlots, profBonus, saveMod, skillMod, hpMax, totalLevel, passivePerception, spellAttackBonus, spellSaveDC, abilityModFor, formatMod, deriveClassResources, featureKey, resourceMatchesFeature, hasBardJackOfAllTrades, monkSpeedBonus, sneakAttackDice, paladinAuraBonus, initiativeBonus, spellcastingAbilityFor, type ClassResource } from '../../character/derive'
 import { touchUpdated } from '../../character/create'
 import { CLASS_OPTIONS, LAND_CIRCLE_SPELLS, OPTIONAL_CLASS_FEATURES, isMulticlassSpellcaster, multiclassSpellSlotsMax, optionalFeaturesTaken } from '../../data/classData'
 import { featChoicesOf, featPicksOf, featResources, featSpellAbility, featWithChoice, sumFeatBonuses } from '../../character/featBonuses'
 import { featSlugsOf, itemBonusesOf, effectiveCharOf, skillCharOf } from '../../character/vitals'
 import { grantedProficiencies, withFeatProficiencies } from '../../character/featProficiencies'
 import { subclassChoiceEffects } from '../../data/subclassChoices'
+import { classDefenses, elementalAffinityType } from '../../character/classDefenses'
 import { characterRace, chosenRaceVariants, fizbanBreath, raceResources, raceSpellAbility, raceVariantPicks } from '../../character/race'
 import type { Coin } from '../../character/currency'
 import { useRecentCharacter } from '../../storage/recentCharacter'
@@ -82,6 +83,7 @@ export function useSheetModel() {
   // resistance to nonmagical attacks only)
   const [damageType, setDamageType] = useState<DamageType | ''>('')
   const [damageMagical, setDamageMagical] = useState(false)
+  const [damageFromSpell, setDamageFromSpell] = useState(false)
   // A hit that would drop you to 0 with Relentless Endurance left: asks whether to use it
   const [enduranceOffer, setEnduranceOffer] = useState<{ amount: number; label: string } | null>(null)
   const [txAmount, setTxAmount] = useState('')
@@ -372,12 +374,13 @@ export function useSheetModel() {
   // (maybe you) cast on you that change AC or speed. They aren't saved with the character and end on a
   // rest; the tab's sessionStorage keeps them through a page refresh (per character, `qs:fight:<id>`).
   type SpellOnYou = 'mage-armor' | 'shield' | 'shield-of-faith' | 'haste' | 'barkskin'
-  type FightEffects = { raging?: boolean; blessed?: boolean; spellsOnYou?: SpellOnYou[] }
+  type FightEffects = { raging?: boolean; bladesong?: boolean; blessed?: boolean; spellsOnYou?: SpellOnYou[] }
   const readFight = (charId: string | undefined): FightEffects => {
     try { return JSON.parse(sessionStorage.getItem(`qs:fight:${charId}`) ?? '{}') } catch { return {} }
   }
   const [fightFor, setFightFor] = useState(id)     // the character the effects below belong to
   const [raging, setRaging] = useState(() => !!readFight(id).raging)
+  const [bladesong, setBladesong] = useState(() => !!readFight(id).bladesong)
   const [blessed, setBlessed] = useState(() => !!readFight(id).blessed)
   const [spellsOnYou, setSpellsOnYou] = useState<Set<SpellOnYou>>(() => new Set(readFight(id).spellsOnYou ?? []))
   const toggleSpellOnYou = (key: SpellOnYou) => setSpellsOnYou(prev => {
@@ -389,15 +392,15 @@ export function useSheetModel() {
   useEffect(() => {
     if (fightFor === id) return
     const f = readFight(id)
-    setFightFor(id); setRaging(!!f.raging); setBlessed(!!f.blessed); setSpellsOnYou(new Set(f.spellsOnYou ?? []))
+    setFightFor(id); setRaging(!!f.raging); setBladesong(!!f.bladesong); setBlessed(!!f.blessed); setSpellsOnYou(new Set(f.spellsOnYou ?? []))
   }, [id, fightFor])
   useEffect(() => {
     if (fightFor !== id) return   // mid-switch: these values are still the previous character's
     try {
-      if (raging || blessed || spellsOnYou.size) sessionStorage.setItem(`qs:fight:${id}`, JSON.stringify({ raging, blessed, spellsOnYou: [...spellsOnYou] }))
+      if (raging || bladesong || blessed || spellsOnYou.size) sessionStorage.setItem(`qs:fight:${id}`, JSON.stringify({ raging, bladesong, blessed, spellsOnYou: [...spellsOnYou] }))
       else sessionStorage.removeItem(`qs:fight:${id}`)
     } catch { /* storage unavailable: the effects just won't survive a refresh */ }
-  }, [id, fightFor, raging, blessed, spellsOnYou])
+  }, [id, fightFor, raging, bladesong, blessed, spellsOnYou])
 
   // Whether the tab bar is pinned to the top of the window (scrolled past its place); the status strip shows then
   const [tabsPinned, setTabsPinned] = useState(false)
@@ -501,9 +504,22 @@ export function useSheetModel() {
   // The race with the character's variant traits applied (Drow Magic in place of Skill Versatility…)
   const raceDef = characterRace(content.races, char)
 
+  // Armor worn affects movement features: Monk needs no armor or shield, Barbarian no heavy armor
+  const wornArmor = char.equipment.filter(e => e.equipped).map(e => resolveArmor(e, content.items)).filter((a): a is ArmorStats => !!a)
+  const bodyArmorType = wornArmor.find(a => a.type !== 'shield')?.type
+  const shieldWorn = wornArmor.some(a => a.type === 'shield')
+
+  // What class and subclass features give right now: resistances, advantages, speeds, AC and save
+  // bonuses (Danger Sense, Aura of Courage, Bladesong, Durable Magic…), each naming its feature
+  const classDefs = classDefenses(effectiveChar, {
+    raging: raging && barbarianLevel > 0, bladesong, conditions: char.conditions,
+    bodyArmor: bodyArmorType, shield: shieldWorn, concentrating: !!char.concentratingOn,
+    attuned: char.equipment.filter(e => e.attuned).length,
+  })
+
   // Conditions and exhaustion (PHB appendix A): what they change, unless you're immune. A beast
   // form's immunities count too (an elemental can't be grappled or poisoned).
-  const baseDefenses = deriveResistances(raceDef, featBonuses, itemBonuses, potionFx)
+  const baseDefenses = deriveResistances(raceDef, featBonuses, itemBonuses, potionFx, classDefs)
   const formImmunities = wildShapeForm?.immunities ?? []
   const conditionImmunities = [...baseDefenses.conditionImmunities, ...formImmunities.filter(i => !(DAMAGE_TYPES as readonly string[]).includes(i.toLowerCase()))]
   const conditionFx = conditionEffects(char.conditions, char.exhaustionLevel, conditionImmunities)
@@ -526,6 +542,16 @@ export function useSheetModel() {
     const m = adv.match(/^(STR|DEX|CON|INT|WIS|CHA) saving throws$/)
     if (m) saveMarks[m[1].toLowerCase() as Ability].adv.push(raceDef?.name ?? 'Race')
   }
+  for (const s of classDefs.saveAdvantage) saveMarks[s.ability].adv.push(s.source)
+  // Advantage on one skill's checks (Bladesong's Acrobatics, a Rune Knight's runes)
+  const skillAdvantages: Record<string, string[]> = {}
+  for (const s of classDefs.skillAdvantage) (skillAdvantages[s.skill] ??= []).push(s.source)
+  // Bonuses to every saving throw (Aura of Protection, Durable Magic, Soul of Artifice)
+  const classSaveBonus = classDefs.saveBonus.reduce((sum, b) => sum + b.bonus, 0)
+  // Bladesong is up and working (no medium or heavy armor, no shield); Song of Victory's damage at 14th
+  const bladesongOn = classDefs.acBonus.some(b => b.source === 'Bladesong')
+  const songOfVictory = bladesongOn && char.classes.some(c => c.classSlug === 'wizard' && c.subclassSlug === 'bladesinging' && c.level >= 14)
+    ? Math.max(1, abilityModFor(effectiveChar, 'int')) : 0
   for (const a of ABILITIES) {
     checkMarks[a].dis.push(...conditionFx.checkDisadvantage)
     saveMarks[a].dis.push(...(conditionFx.saveDisadvantage[a] ?? []))
@@ -649,7 +675,9 @@ export function useSheetModel() {
   // Haste cast on you while a Potion of Speed (Haste) runs is the same spell: its +2 counts once
   const hasteAc = spellsOnYou.has('haste') && !potionFx.spells.has('haste')
   const spellAc = (spellsOnYou.has('shield') ? 5 : 0) + (spellsOnYou.has('shield-of-faith') ? 2 : 0) + (hasteAc ? 2 : 0)
-  const acBeforeBarkskin = (wildShapeForm ? wildShapeForm.ac : armorAc) + potionFx.acBonus + spellAc  // potion of Speed (Haste) +2
+  // Class features: Soul of the Forge in heavy armor, Bladesong, Durable Magic (not in a beast form)
+  const classAc = wildShapeForm ? [] : classDefs.acBonus
+  const acBeforeBarkskin = (wildShapeForm ? wildShapeForm.ac : armorAc) + potionFx.acBonus + spellAc + classAc.reduce((s, b) => s + b.bonus, 0)  // potion of Speed (Haste) +2
   // Barkskin: AC can't be less than 16
   const ac = spellsOnYou.has('barkskin') ? Math.max(16, acBeforeBarkskin) : acBeforeBarkskin
   const stealthDisadv = !wildShapeForm && armorStealthDisadv
@@ -658,6 +686,7 @@ export function useSheetModel() {
     + (spellsOnYou.has('shield') ? ' + Shield spell' : '')
     + (spellsOnYou.has('shield-of-faith') ? ' + Shield of Faith' : '')
     + (hasteAc ? ' + Haste' : '')
+    + classAc.map(b => ` +${b.bonus} ${b.source}`).join('')
     + (spellsOnYou.has('barkskin') && acBeforeBarkskin < 16 ? ' (Barkskin: 16)' : '')
   // Hare-Trigger (harengon): the proficiency bonus is added to initiative
   const initiative = initiativeBonus(effectiveChar) + featBonuses.initiativeBonus + itemBonuses.abilityCheckBonus + (raceDef?.initiativePb ? pb : 0)
@@ -665,15 +694,13 @@ export function useSheetModel() {
   const passiveInvestigation = 10 + skillMod(effectiveCharSkills, 'investigation') + featBonuses.passiveInvestigationBonus + itemBonuses.abilityCheckBonus
   const passiveInsight = 10 + skillMod(effectiveCharSkills, 'insight') + itemBonuses.abilityCheckBonus
   const raceSpeed = subraceOpts?.speed ?? raceDef?.speed ?? 30
-  // Armor worn affects movement features: Monk needs no armor or shield, Barbarian no heavy armor
-  const wornArmor = char.equipment.filter(e => e.equipped).map(e => resolveArmor(e, content.items)).filter((a): a is ArmorStats => !!a)
-  const bodyArmorType = wornArmor.find(a => a.type !== 'shield')?.type
-  const shieldWorn = wornArmor.some(a => a.type === 'shield')
   const monkMovement = !bodyArmorType && !shieldWorn ? monkSpeedBonus(char) : 0
   const fastMovement = char.classes.some(c => c.classSlug === 'barbarian' && c.level >= 5) && bodyArmorType !== 'heavy' ? 10 : 0
   // Deft Explorer's Roving (ranger 6): +5 ft, and climbing and swimming speeds equal to walking
   const roving = optionalTaken.has('ranger:deft-explorer') && (primalRanger?.level ?? 0) >= 6
-  const walkSpeed = raceSpeed + featBonuses.speedBonus + monkMovement + fastMovement + (roving ? 5 : 0)
+  // Aura of Alacrity, Superior Mobility, Bladesong, a Transmuter's Stone
+  const classWalk = classDefs.walkBonus.reduce((s, b) => s + b.feet, 0)
+  const walkSpeed = raceSpeed + featBonuses.speedBonus + monkMovement + fastMovement + (roving ? 5 : 0) + classWalk
   // Grappled, restrained, paralyzed… and exhaustion 5 make every speed 0; exhaustion 2 halves them
   const moveScale = (feet: number) => conditionFx.speedZero.length ? 0 : conditionFx.speedHalved.length ? Math.floor(feet / 2) : feet
   const speedSource = conditionFx.speedZero.length ? `0 (${conditionFx.speedZero.join(', ')})` : conditionFx.speedHalved.length ? `halved (${conditionFx.speedHalved.join(', ')})` : ''
@@ -688,8 +715,15 @@ export function useSheetModel() {
       .map(s => `${s.mode[0].toUpperCase()}${s.mode.slice(1)} ${moveScale(s.feet ?? walkSpeed)}ft`),
     ...(roving ? [`Climb ${moveScale(walkSpeed)}ft`, `Swim ${moveScale(walkSpeed)}ft`] : []),
   ]
+  // Class speeds (Dragon Wings, Gift of the Sea, Wind Soul) and what adds to the walking speed
+  const classSpeedNotes = wildShapeForm ? [] : [
+    ...classDefs.walkBonus.map(b => `+${b.feet}ft ${b.source}`),
+    ...classDefs.speeds.map(s => `${s.mode[0].toUpperCase()}${s.mode.slice(1)} ${moveScale(s.feet ?? walkSpeed)}ft (${s.source}${s.when ? `, ${s.when}` : ''})`),
+  ]
   const sneakDice = sneakAttackDice(char)
   const paladinAura = paladinAuraBonus(char)
+  /** A saving throw's whole bonus: ability, proficiency, items, Aura of Protection and class features */
+  const saveTotal = (a: Ability) => saveMod(effectiveChar, a) + itemBonuses.savingThrowBonus + paladinAura + classSaveBonus
 
   const attuned = char.equipment.filter(e => e.attuned).length
   const attuneMax = attunementSlots(char)
@@ -957,10 +991,13 @@ export function useSheetModel() {
     resistances: [...resistances.resistances, ...(wildShapeForm?.resistances ?? [])],
     immunities: [...resistances.immunities, ...formImmunities],
   }
-  const quickHit = quickValid ? damageAfterDefenses(quickN, damageType, damageDefenses, damageMagical) : null
+  const quickHit = quickValid ? damageAfterDefenses(quickN, damageType, damageDefenses, damageMagical, damageFromSpell) : null
+  // An Arcane Ward takes damage before you do
+  const wardHp = classResources.find(r => r.key === 'arcane-ward')?.current ?? 0
+  const quickPast = quickHit ? Math.max(0, quickHit.taken - wardHp) : 0
   const quickAfterDamage = !quickHit ? null
-    : wildShapeForm && quickHit.taken < wildShapeForm.hp.current ? wildShapeForm.hp.current - quickHit.taken
-    : Math.max(0, char.hp.current - Math.max(0, quickHit.taken - (wildShapeForm?.hp.current ?? 0) - char.hp.temp))
+    : wildShapeForm && quickPast < wildShapeForm.hp.current ? wildShapeForm.hp.current - quickPast
+    : Math.max(0, char.hp.current - Math.max(0, quickPast - (wildShapeForm?.hp.current ?? 0) - char.hp.temp))
   const quickAfterHeal = !quickValid ? null
     : wildShapeForm ? Math.min(wildShapeForm.hp.max, wildShapeForm.hp.current + quickN)
     : Math.min(maxHp, char.hp.current + quickN)
@@ -982,13 +1019,19 @@ export function useSheetModel() {
     if (quickHit.taken > 0) {
       applyDamage(quickHit.taken, { label: quickHit.how === 'resisted' ? `Took ${quickHit.taken}${typed} damage (resisted, half of ${quickN})` : `Took ${quickHit.taken}${typed} damage` })
     }
-    setDamageInput(''); setDamageType(''); setDamageMagical(false)
+    setDamageInput(''); setDamageType(''); setDamageMagical(false); setDamageFromSpell(false)
   }
 
-  /** Takes damage: the beast form first, then temporary hit points, then you. `endurance` answers
-   *  Relentless Endurance's offer (undefined: ask, if it would save you) */
-  function applyDamage(amount: number, opts: { label?: string; endurance?: boolean } = {}) {
+  /** Takes damage: an Arcane Ward first, then the beast form, then temporary hit points, then you.
+   *  `endurance` answers Relentless Endurance's offer (undefined: ask, if it would save you) */
+  function applyDamage(total: number, opts: { label?: string; endurance?: boolean } = {}) {
     if (!char) return
+    // The ward takes the damage instead of you; what's left over reaches you (PHB p.115)
+    const ward = classResources.find(r => r.key === 'arcane-ward')
+    const absorbed = ward ? Math.min(ward.current, total) : 0
+    const amount = total - absorbed
+    const wardUpdate = absorbed > 0 ? { classResources: { ...char.classResources, 'arcane-ward': ward!.current - absorbed } } : {}
+    const wardNote = absorbed > 0 ? ` (Arcane Ward took ${absorbed})` : ''
     // In Wild Shape the beast takes it first; at 0 HP you change back and the rest carries over to you
     let hpDamage = amount
     let summons: Character['summons'] | undefined
@@ -1014,14 +1057,14 @@ export function useSheetModel() {
     const endurance = classResources.find(r => r.key === 'race:relentless-endurance')
     const canEndure = newCurrent === 0 && char.hp.current > 0 && !massive && !!endurance && endurance.current > 0
     if (canEndure && opts.endurance === undefined) {
-      setEnduranceOffer({ amount, label: opts.label ?? `Took ${amount} damage` })
+      setEnduranceOffer({ amount: total, label: opts.label ?? `Took ${total} damage` })
       return
     }
     const endured = canEndure && opts.endurance === true
     if (endured) newCurrent = 1
 
-    const update: Partial<Character> = { hp: { ...char.hp, temp: newTemp, current: newCurrent }, ...(summons ? { summons } : {}) }
-    if (endured) update.classResources = { ...char.classResources, 'race:relentless-endurance': endurance!.current - 1 }
+    const update: Partial<Character> = { hp: { ...char.hp, temp: newTemp, current: newCurrent }, ...(summons ? { summons } : {}), ...wardUpdate }
+    if (endured) update.classResources = { ...(update.classResources ?? char.classResources), 'race:relentless-endurance': endurance!.current - 1 }
     if (massive) update.deathSaves = { successes: 0, failures: 3 }
 
     // Concentration check on damage (RAW: CON save DC = max(10, damage/2); auto-fail at 0 HP).
@@ -1035,7 +1078,8 @@ export function useSheetModel() {
       }
     }
 
-    offerUndo(endured ? `${opts.label ?? `Took ${amount} damage`}; Relentless Endurance kept you at 1` : opts.label ?? `Took ${amount} damage`)
+    const label = (opts.label ?? `Took ${total} damage`) + wardNote
+    offerUndo(endured ? `${label}; Relentless Endurance kept you at 1` : label)
     patch(update)
   }
 
@@ -1081,7 +1125,13 @@ export function useSheetModel() {
     const v = char.featuresChosen.find(f => f.key === 'invocations')?.value
     return v === undefined ? [] : Array.isArray(v) ? v : [v]
   })()
+  // Elemental Affinity (Draconic 6): CHA to one damage roll of a spell of the ancestor's damage type
+  const affinityType = elementalAffinityType(char, DRACONIC_ANCESTRIES)
   const withSpellDamageMod = (slug: string, dice: string): string => {
+    if (affinityType && content.spells.find(s => s.slug === slug)?.damage?.type?.toLowerCase() === affinityType) {
+      const cha = abilityModFor(effectiveChar, 'cha')
+      return cha > 0 ? `${dice} ${formatMod(cha)}` : dice
+    }
     if (slug !== 'eldritch-blast' || !invocationSlugs.includes('agonizing-blast')) return dice
     const cha = abilityModFor(effectiveChar, 'cha')
     if (cha === 0) return dice
@@ -1163,8 +1213,10 @@ export function useSheetModel() {
       // Rage adds to melee attacks made with Strength
       const usesStr = !ws.ranged && !ability.label && (!(ws.finesse || isMonkWeapon(char, ws, use.base)) || strMod >= dexMod)
       const rageBonus = raging && barbarianLevel > 0 && usesStr ? rageDamage : 0
+      // Song of Victory (Bladesinging 14): INT to melee weapon damage while Bladesong lasts
+      const songBonus = songOfVictory && !ws.ranged ? songOfVictory : 0
       const atk = weaponAttackBonus(effectiveChar, ws, proficient ? pb : 0, bonus, use) + pw.bonus
-      const dmgMod = weaponDamageMod(effectiveChar, ws, bonus, use) + (dueling ? 2 : 0) + pw.bonus + rageBonus
+      const dmgMod = weaponDamageMod(effectiveChar, ws, bonus, use) + (dueling ? 2 : 0) + pw.bonus + rageBonus + songBonus
       rows.push({
         key: `weapon-${idx}`, name: item.name,
         toHit: formatMod(atk) + pw.attackDice,
@@ -1189,6 +1241,7 @@ export function useSheetModel() {
           ws.ranged && styles.has('archery') ? 'Archery +2' : '',
           dueling ? 'Dueling +2 dmg' : '',
           rageBonus ? `Rage +${rageBonus}` : '',
+          songBonus ? `Song of Victory +${songBonus}` : '',
           styles.has('great-weapon') && !ws.ranged && (ws.twoHanded || ws.versatile) ? `Great Weapon Fighting: reroll 1s and 2s${ws.twoHanded ? '' : ' when two-handed'}` : '',
           pw.bonus ? `Oil of Sharpness +${pw.bonus}` : '',
           item.attuned ? '✦ Attuned' : '',
@@ -1200,7 +1253,7 @@ export function useSheetModel() {
       // its damage unless it's negative, or with the fighting style; the magic bonus and Rage still add.
       if (idx === offIdx && ws.damage !== '—') {
         const twfStyle = styles.has('two-weapon')
-        const offMod = (twfStyle ? ability.mod : Math.min(0, ability.mod)) + bonus + pw.bonus + rageBonus
+        const offMod = (twfStyle ? ability.mod : Math.min(0, ability.mod)) + bonus + pw.bonus + rageBonus + songBonus
         rows.push({
           key: `offhand-${idx}`, name: `${item.name} (off-hand)`,
           toHit: formatMod(atk) + pw.attackDice,
@@ -1291,10 +1344,31 @@ export function useSheetModel() {
     setRaging(true)
   }
 
+  /** Start a Bladesong: spends one of its uses (a minute; a rest ends it) */
+  const startBladesong = () => {
+    const use = classResources.find(r => r.key === 'bladesong')
+    if (!use || use.current <= 0) return
+    patch({ classResources: { ...char.classResources, bladesong: use.current - 1 } })
+    setBladesong(true)
+  }
+
+  /** Arcane Ward (Abjuration 2): casting an abjuration spell of 1st level or higher makes the ward at
+   *  full strength the first time after a long rest, and after that restores 2 HP per spell level */
+  const arcaneWardAfterCast = (spell: { school: string }, level: number): Partial<Character> => {
+    const ward = classResources.find(r => r.key === 'arcane-ward')
+    if (!ward || ward.max === null || level < 1 || spell.school.toLowerCase() !== 'abjuration') return {}
+    const made = char.classResources['arcane-ward'] !== undefined
+    return { classResources: { ...char.classResources, 'arcane-ward': made ? Math.min(ward.max, ward.current + 2 * level) : ward.max } }
+  }
+
   return {
     ready: true as const,
     raging,
     setRaging,
+    bladesong,
+    setBladesong,
+    startBladesong,
+    arcaneWardAfterCast,
     spellsOnYou,
     toggleSpellOnYou,
     setSpellsOnYou,
@@ -1375,6 +1449,8 @@ export function useSheetModel() {
     damageType,
     setDamageType,
     damageMagical,
+    damageFromSpell,
+    setDamageFromSpell,
     setDamageMagical,
     enduranceOffer,
     setEnduranceOffer,
@@ -1518,6 +1594,10 @@ export function useSheetModel() {
     speed,
     potionSpeedNotes,
     raceSpeedNotes,
+    classSpeedNotes,
+    classDefs,
+    saveTotal,
+    skillAdvantages,
     breathRecharge,
     sneakDice,
     paladinAura,

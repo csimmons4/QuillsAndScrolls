@@ -136,6 +136,9 @@ export default function Sheet() {
     speed,
     potionSpeedNotes,
     raceSpeedNotes,
+    classSpeedNotes,
+    classDefs,
+    saveTotal,
     breathRecharge,
     paladinAura,
     classResources,
@@ -157,6 +160,8 @@ export default function Sheet() {
     damageType,
     setDamageType,
     damageMagical,
+    damageFromSpell,
+    setDamageFromSpell,
     setDamageMagical,
     enduranceOffer,
     setEnduranceOffer,
@@ -169,6 +174,8 @@ export default function Sheet() {
     conditionFx,
     maxHpAt,
     raging,
+    bladesong,
+    setBladesong,
     setRaging,
     blessed,
     setBlessed,
@@ -385,6 +392,12 @@ export default function Sheet() {
                 From a magical attack
               </label>
             )}
+            {quickHit?.askSpell && (
+              <label className="flex items-center gap-1.5 text-parchment-600">
+                <input type="checkbox" checked={damageFromSpell} onChange={e => setDamageFromSpell(e.target.checked)} />
+                From a spell
+              </label>
+            )}
             {quickHit?.how && (
               <span className={quickHit.how === 'immune' ? 'text-green-700 font-semibold' : 'text-amber-700 font-semibold'}>
                 {quickHit.how === 'immune' ? `Immune: you take no ${damageType} damage` : `Resisted: you take ${quickHit.taken} of ${quickN}`}
@@ -399,7 +412,7 @@ export default function Sheet() {
         <div className="flex-1 grid grid-cols-4 sm:grid-cols-5 gap-1.5 sm:gap-2">
           {[
             { label: 'AC', value: ac, note: acSource + (stealthDisadv ? ' ⚠ Stealth disadv.' : '') },
-            { label: 'Initiative', value: formatMod(initiative), note: [featBonuses.initiativeBonus ? `+${featBonuses.initiativeBonus} Alert` : '', raceDef?.initiativePb ? `+${pb} Hare-Trigger` : '', ...initiativeFeatures(effectiveChar).filter(f => f.bonus > 0).map(f => `+${f.bonus} ${f.name}`), checkMarks.dex.dis.length && !checkMarks.dex.adv.length ? `Disadvantage: ${checkMarks.dex.dis.join(', ')}` : '', checkMarks.dex.adv.length && !checkMarks.dex.dis.length ? `Advantage: ${checkMarks.dex.adv.join(', ')}` : ''].filter(Boolean).join(' · ') || undefined },
+            { label: 'Initiative', value: formatMod(initiative), note: [featBonuses.initiativeBonus ? `+${featBonuses.initiativeBonus} Alert` : '', raceDef?.initiativePb ? `+${pb} Hare-Trigger` : '', ...initiativeFeatures(effectiveChar).filter(f => f.bonus > 0).map(f => `+${f.bonus} ${f.name}`), checkMarks.dex.dis.length && !checkMarks.dex.adv.length ? `Disadvantage: ${checkMarks.dex.dis.join(', ')}` : '', (checkMarks.dex.adv.length || classDefs.initiativeAdvantage.length) && !checkMarks.dex.dis.length ? `Advantage: ${[...checkMarks.dex.adv, ...classDefs.initiativeAdvantage].join(', ')}` : ''].filter(Boolean).join(' · ') || undefined },
             { label: 'Speed', value: `${speed}ft`, note: [
               speedSource ? `Speed ${speedSource}` : '',
               wildShapeForm ? `${wildShapeForm.name}${wildShapeForm.notes ? `, ${wildShapeForm.notes.replace(/^Also /, '')}` : ''}` : '',
@@ -407,6 +420,7 @@ export default function Sheet() {
                 : wildShapeForm ? ''
                 : monkMovement ? `+${monkMovement}ft Unarmored Movement` : fastMovement ? `+${fastMovement}ft Fast Movement` : featBonuses.speedBonus ? `+${featBonuses.speedBonus}ft feat` : '',
               ...raceSpeedNotes,
+              ...classSpeedNotes,
               ...potionSpeedNotes,
             ].filter(Boolean).join(' · ') || undefined },
             { label: 'Prof. Bonus', value: formatMod(pb) },
@@ -757,6 +771,10 @@ export default function Sheet() {
             <button type="button" onClick={() => setRaging(false)} tabIndex={tabsPinned ? 0 : -1} title="Stop raging"
               className="rounded-full bg-red-600 text-white text-xs font-semibold px-2 py-0.5 hover:bg-red-700">Raging ✕</button>
           )}
+          {bladesong && (
+            <button type="button" onClick={() => setBladesong(false)} tabIndex={tabsPinned ? 0 : -1} title="End the Bladesong"
+              className="rounded-full bg-sky-600 text-white text-xs font-semibold px-2 py-0.5 hover:bg-sky-700">Bladesong ✕</button>
+          )}
           {[...spellsOnYou].map(key => (
             <button key={key} type="button" onClick={() => toggleSpellOnYou(key)} tabIndex={tabsPinned ? 0 : -1} title="This spell has ended"
               className="rounded-full bg-indigo-600 text-white text-xs font-semibold px-2 py-0.5 hover:bg-indigo-700">
@@ -967,9 +985,12 @@ export default function Sheet() {
               </div>
               <div>
                 <div className="text-xs uppercase tracking-wider text-parchment-500">CON save</div>
-                <div className="text-3xl font-bold text-parchment-900">{formatMod(saveMod(effectiveChar, 'con') + itemBonuses.savingThrowBonus + paladinAura)}</div>
+                <div className="text-3xl font-bold text-parchment-900">{formatMod(saveTotal('con') + classDefs.concentrationBonus.reduce((s, b) => s + b.bonus, 0))}</div>
               </div>
             </div>
+            {classDefs.concentrationBonus.length > 0 && (
+              <p className="text-xs text-center text-parchment-600 -mt-3 mb-4">Includes {classDefs.concentrationBonus.map(b => `+${b.bonus} ${b.source}`).join(', ')}</p>
+            )}
             {featBonuses.concentrationAdvantage && (
               <p className="text-xs text-center text-green-700 -mt-3 mb-4">Roll with advantage (War Caster)</p>
             )}
@@ -1012,12 +1033,15 @@ export default function Sheet() {
                 className="btn btn-primary text-sm"
                 onClick={() => {
                   offerUndo('Long rest taken')
-                  setRaging(false); setBlessed(false); setSpellsOnYou(new Set())
+                  setRaging(false); setBladesong(false); setBlessed(false); setSpellsOnYou(new Set())
                   const resets: Record<string, number> = {}
                   longRestResourceKeys(classResources).forEach(k => {
                     const r = classResources.find(x => x.key === k)!
                     resets[k] = r.max ?? (char.classResources?.[k] ?? 0)
                   })
+                  // What a long rest ends rather than refills (an Arcane Ward)
+                  const restedResources: Record<string, number> = { ...char.classResources, ...resets, 'breath-weapon-used': 0 }
+                  for (const r of classResources) if (r.fades) delete restedResources[r.key]
                   // Reset custom resources on long rest
                   ;(char.customResources ?? []).forEach(r => { resets[r.key] = r.max })
                   const freshSlots: Character['spellSlots'] = {}
@@ -1043,7 +1067,7 @@ export default function Sheet() {
                     hp: { ...char.hp, current: maxHpAt(Math.max(0, char.exhaustionLevel - 1)), temp: 0 },
                     concentratingOn: undefined,
                     summons: char.summons.filter(s => s.templateKey !== 'wild-shape'),  // Wild Shape has run out
-                    classResources: { ...char.classResources, ...resets, 'breath-weapon-used': 0 },
+                    classResources: restedResources,
                     spellSlots: freshSlots,
                     hitDiceUsed: newHitDiceUsed,
                     freeSpellUses: {},
@@ -1219,7 +1243,7 @@ export default function Sheet() {
                 onClick={() => {
                   offerUndo('Short rest taken')
                   // An hour's rest: Mage Armor (8 hours) lasts, the shorter spells end
-                  setRaging(false); setBlessed(false); setSpellsOnYou(prev => new Set([...prev].filter(k => k === 'mage-armor')))
+                  setRaging(false); setBladesong(false); setBlessed(false); setSpellsOnYou(prev => new Set([...prev].filter(k => k === 'mage-armor')))
                   const conMod = abilityModFor(effectiveChar, 'con')
                   const totalHeal = Math.max(0, char.classes.reduce((sum, cc) => {
                     const spent = shortRestDice[cc.classSlug] ?? 0

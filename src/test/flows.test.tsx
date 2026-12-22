@@ -637,6 +637,73 @@ describe('Feats that teach class options and proficiencies', () => {
   }, SLOW.timeout)
 })
 
+describe('Class defences and trackers', () => {
+  it('Bladesong spends a use and adds INT to AC and 10 ft to speed until it ends', async () => {
+    const char = makeChar([{ classSlug: 'wizard', subclassSlug: 'bladesinging', level: 2 }], { int: 16, dex: 14 }, { name: 'Test Bladesinger' })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await screen.findByLabelText('Character name', undefined, find)
+    expect(document.querySelector('.stat-box')!.textContent).toMatch(/^AC\s*12/)
+    await user.click(screen.getByRole('button', { name: 'Bladesong (2 left)' }))
+    await saved(server, char.id, c => c.classResources.bladesong === 1)
+    expect(document.querySelector('.stat-box')!.textContent).toMatch(/^AC\s*15/)
+    expect(screen.getByText('40ft')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Bladesong · end' }))
+    expect(document.querySelector('.stat-box')!.textContent).toMatch(/^AC\s*12/)
+  }, SLOW.timeout)
+
+  it('an abjurer’s Arcane Ward appears with an abjuration spell and takes damage first', async () => {
+    const char = makeChar([{ classSlug: 'wizard', subclassSlug: 'abjuration', level: 2 }], { int: 16 }, {
+      name: 'Test Abjurer', hp: { current: 20, temp: 0 },
+      spellSlots: { '1': { max: 3, used: 0 } },
+      spells: [{ spellSlug: 'mage-armor', name: 'Mage Armor', classSlug: 'wizard', prepared: true, isHomebrew: false }],
+    })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await user.click(await screen.findByRole('button', { name: 'Spells' }, find))
+    const row = [...document.querySelectorAll<HTMLElement>('[data-spell-key]')]
+      .find(r => !r.dataset.spellKey!.startsWith('lib:') && r.textContent!.includes('Mage Armor'))!
+    await user.click(within(row).getAllByRole('button')[0])
+    await user.click((await screen.findAllByTitle(/Cast Mage Armor with a 1st-level slot/, undefined, find))[0])
+    // 2 × wizard level + INT modifier
+    await saved(server, char.id, c => c.classResources['arcane-ward'] === 7)
+    await user.type(screen.getByLabelText(/Amount to damage/), '10')
+    expect(screen.getByRole('button', { name: /^Damage/ }).textContent).toMatch(/→ 17/)
+    await user.click(screen.getByRole('button', { name: /^Damage/ }))
+    const after = await saved(server, char.id, c => c.hp.current === 17)
+    expect(after.classResources['arcane-ward']).toBe(0)
+    expect(await screen.findByText(/Arcane Ward took 7/)).toBeTruthy()
+  }, SLOW.timeout)
+
+  it('a fiend warlock picks Fiendish Resilience, and the damage box resists that type', async () => {
+    const char = makeChar([{ classSlug: 'warlock', subclassSlug: 'fiend', level: 10 }], { cha: 16 }, { name: 'Test Warlock', hp: { current: 40, temp: 0 } })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await user.click(await screen.findByRole('button', { name: 'Features' }, find))
+    const card = document.getElementById('subclass-choices')!
+    await user.click(within(card).getByRole('button', { name: 'Fire' }))
+    // one pick: choosing another swaps it
+    await user.click(within(card).getByRole('button', { name: 'Cold' }))
+    await saved(server, char.id, c => c.featuresChosen.some(f => f.key === 'fiendish-resilience' && f.value[0] === 'cold'))
+    const defenses = document.getElementById('defenses-card')!
+    expect(within(defenses).getByText('cold').getAttribute('title')).toBe('From Fiendish Resilience')
+    await user.type(screen.getByLabelText(/Amount to damage/), '9')
+    await user.selectOptions(screen.getByLabelText('Damage type'), 'cold')
+    expect(screen.getByText('Resisted: you take 4 of 9')).toBeTruthy()
+  }, SLOW.timeout)
+
+  it('Danger Sense marks a barbarian’s DEX save with advantage', async () => {
+    const char = makeChar([{ classSlug: 'barbarian', level: 2 }], { str: 16, con: 14 }, { name: 'Test Barbarian' })
+    fakeServer([char])
+    renderApp(`/c/${char.id}`)
+    await screen.findByLabelText('Character name', undefined, find)
+    expect(screen.getAllByTitle(/Danger Sense/).length).toBeGreaterThan(0)
+  }, SLOW.timeout)
+})
+
 describe('Subclass choices', () => {
   it('a Knowledge cleric chooses two skills with expertise and two languages on the Features tab', async () => {
     const char = makeChar([{ classSlug: 'cleric', subclassSlug: 'knowledge', level: 1 }], { wis: 16 }, { name: 'Test Cleric' })

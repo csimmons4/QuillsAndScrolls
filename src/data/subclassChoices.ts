@@ -1,6 +1,7 @@
 import type { Ability, Character } from '../character/model'
 import { BATTLE_MASTER_MANEUVERS } from './classData'
 import { DRACONIC_ANCESTRIES } from './raceData'
+import { DAMAGE_TYPES } from '../character/conditionEffects'
 
 /** One option of a subclass choice (a divine affinity, an Arcane Shot) */
 export interface SubclassChoiceOption {
@@ -75,6 +76,16 @@ export const SUBCLASS_CHOICES: SubclassChoice[] = [
   { key: 'draconic-ancestor', classSlug: 'sorcerer', subclassSlug: 'draconic', feature: 'Dragon Ancestor', label: 'Your dragon ancestor', kind: 'option', counts: [[1, 1]],
     options: DRACONIC_ANCESTRIES.filter(a => ['black', 'blue', 'brass', 'bronze', 'copper', 'gold', 'green', 'red', 'silver', 'white'].includes(a.slug))
       .map(a => ({ key: a.slug, name: a.name, description: `${a.damageType} damage: Elemental Affinity adds your Charisma modifier to a spell's ${a.damageType.toLowerCase()} damage.` })) },
+  // Fiendish Resilience (PHB p.109): a damage type chosen after each rest; magical and silvered weapons ignore it
+  { key: 'fiendish-resilience', classSlug: 'warlock', subclassSlug: 'fiend', feature: 'Fiendish Resilience', label: 'Resistance until you change it after a rest', kind: 'option', counts: [[10, 1]],
+    options: DAMAGE_TYPES.map(t => ({ key: t, name: `${t[0].toUpperCase()}${t.slice(1)}`, description: `Resistance to ${t} damage${['bludgeoning', 'piercing', 'slashing'].includes(t) ? ', but not from magical or silvered weapons' : ''}. Choose again when you finish a short or long rest.` })) },
+  // Transmuter's Stone (PHB p.119): the benefit its carrier gets, changed when you cast a transmutation spell
+  { key: 'transmuters-stone', classSlug: 'wizard', subclassSlug: 'transmutation', feature: "Transmuter's Stone", label: 'What the stone gives you while you carry it', kind: 'option', counts: [[6, 1]], options: [
+    { key: 'darkvision', name: 'Darkvision', description: 'Darkvision out to 60 feet' },
+    { key: 'speed', name: '+10 ft speed', description: 'Your speed increases by 10 feet while you are unencumbered' },
+    { key: 'con-save', name: 'CON saves', description: 'Proficiency in Constitution saving throws' },
+    ...['acid', 'cold', 'fire', 'lightning', 'thunder'].map(t => ({ key: `resist-${t}`, name: `${t[0].toUpperCase()}${t.slice(1)} resistance`, description: `Resistance to ${t} damage` })),
+  ] },
   // Genie (TCoE p.73): the kind of genie sets Genie's Wrath's damage, the expanded spells and Elemental Gift's resistance
   { key: 'genie-kind', classSlug: 'warlock', subclassSlug: 'genie', feature: "Genie's Vessel", label: 'Your patron’s kind', kind: 'option', counts: [[1, 1]], options: [
     { key: 'dao', name: 'Dao', description: "Earth. Genie's Wrath: bludgeoning. Expanded spells: Sanctuary, Spike Growth, Meld into Stone, Stone Shape, Wall of Stone. Elemental Gift: resistance to bludgeoning." },

@@ -148,7 +148,7 @@ export default function PrintSheet() {
               {ABILITIES.map(a => (
                 <div key={a} className="flex items-center gap-1.5">
                   <span className={`ps-dot ${char.saveProficiencies.includes(a) || classSaveProficiencies(char)[a] ? 'ps-dot-on' : ''}`} />
-                  <span className="w-6 text-right font-semibold tabular-nums">{formatMod(saveMod(effectiveChar, a) + itemBonuses.savingThrowBonus + paladinAura)}</span>
+                  <span className="w-6 text-right font-semibold tabular-nums">{formatMod(model.saveTotal(a))}</span>
                   <span>{ABILITY_FULL[a]}</span>
                 </div>
               ))}

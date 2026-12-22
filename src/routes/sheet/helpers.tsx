@@ -10,6 +10,7 @@ import { itemIsActive } from '../../character/itemBonuses'
 import { armorKindsOf, type ArmorKind } from '../../character/proficiencies'
 import { featProficiencies } from '../../character/featProficiencies'
 import { kenseiWeapons, subclassChoiceEffects } from '../../data/subclassChoices'
+import type { ClassDefenses, Sourced } from '../../character/classDefenses'
 import { characterRace } from '../../character/race'
 import { characterBackground } from '../../character/background'
 import { cantripDiceAtLevel } from '../../data/spellMeta'
@@ -520,17 +521,26 @@ export function isArmorProficient(char: Character, as_: ArmorStats, featArmor: M
 
 // Aggregate all resistances, immunities, condition immunities and advantages
 export function deriveResistances(
-  raceDef: { resistances?: string[]; immunities?: string[]; conditionImmunities?: string[]; advantages?: string[] } | undefined,
+  raceDef: { name?: string; resistances?: string[]; immunities?: string[]; conditionImmunities?: string[]; advantages?: string[] } | undefined,
   featBonuses: ReturnType<typeof sumFeatBonuses>,
   itemBonuses: { resistances: string[]; immunities: string[]; conditionImmunities: string[] },
   potionFx: { resistances: string[]; conditionImmunities: string[]; advantages: string[] },
+  classDefs?: Pick<ClassDefenses, 'resistances' | 'immunities' | 'conditionImmunities' | 'advantages' | 'notes'>,
 ) {
   const unique = (arr: string[]) => [...new Set(arr.map(s => s.toLowerCase()))]
+  const names = (list: Sourced[] | undefined) => (list ?? []).map(d => d.name)
+  // What gives each one, where it's known: the race and class features (for the chips' hover text)
+  const sources: Record<string, string[]> = {}
+  const from = (name: string, source: string) => { const k = name.toLowerCase(); if (!(sources[k] ??= []).includes(source)) sources[k].push(source) }
+  if (raceDef?.name) for (const n of [...(raceDef.resistances ?? []), ...(raceDef.immunities ?? []), ...(raceDef.conditionImmunities ?? []), ...(raceDef.advantages ?? [])]) from(n, raceDef.name)
+  for (const d of [...(classDefs?.resistances ?? []), ...(classDefs?.immunities ?? []), ...(classDefs?.conditionImmunities ?? []), ...(classDefs?.advantages ?? [])]) from(d.name, d.source)
   return {
-    resistances: unique([...(raceDef?.resistances ?? []), ...featBonuses.resistances, ...itemBonuses.resistances, ...potionFx.resistances]),
-    immunities: unique([...(raceDef?.immunities ?? []), ...featBonuses.immunities, ...itemBonuses.immunities]),
-    conditionImmunities: unique([...(raceDef?.conditionImmunities ?? []), ...featBonuses.conditionImmunities, ...itemBonuses.conditionImmunities, ...potionFx.conditionImmunities]),
-    advantages: unique([...(raceDef?.advantages ?? []), ...featBonuses.advantages, ...potionFx.advantages]),
+    resistances: unique([...(raceDef?.resistances ?? []), ...featBonuses.resistances, ...itemBonuses.resistances, ...potionFx.resistances, ...names(classDefs?.resistances)]),
+    immunities: unique([...(raceDef?.immunities ?? []), ...featBonuses.immunities, ...itemBonuses.immunities, ...names(classDefs?.immunities)]),
+    conditionImmunities: unique([...(raceDef?.conditionImmunities ?? []), ...featBonuses.conditionImmunities, ...itemBonuses.conditionImmunities, ...potionFx.conditionImmunities, ...names(classDefs?.conditionImmunities)]),
+    advantages: unique([...(raceDef?.advantages ?? []), ...featBonuses.advantages, ...potionFx.advantages, ...names(classDefs?.advantages)]),
+    sources,
+    notes: classDefs?.notes.filter((n, i, all) => all.findIndex(o => o.name === n.name) === i) ?? [],
   }
 }
 

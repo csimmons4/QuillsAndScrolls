@@ -50,6 +50,7 @@ export function SpellsTab() {
     spellClassSlug,
     raceDef,
     withSpellDamageMod,
+    arcaneWardAfterCast,
     attackMark,
   } = useSheet()
 
@@ -385,6 +386,7 @@ export function SpellsTab() {
             patch({
               spellSlots: { ...char.spellSlots, [String(lvl)]: { max, used: used + 1 } },
               ...(startConc ? { concentratingOn: def.slug } : {}),
+              ...arcaneWardAfterCast(def, lvl),
             })
             setCastHighlight({ slug: def.slug, level: lvl })
           }
@@ -401,6 +403,7 @@ export function SpellsTab() {
             patch({
               pactSlots: { ...char.pactSlots, used: char.pactSlots.used + 1 },
               ...(startConc ? { concentratingOn: def.slug } : {}),
+              ...arcaneWardAfterCast(def, char.pactSlots.level),
             })
             setCastHighlight({ slug: def.slug, level: char.pactSlots.level })
           }

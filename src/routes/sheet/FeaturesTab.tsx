@@ -1844,8 +1844,8 @@ export function FeaturesTab() {
       </div>
 
       {/* Resistances & Immunities */}
-      {(resistances.resistances.length > 0 || resistances.immunities.length > 0 || resistances.conditionImmunities.length > 0 || resistances.advantages.length > 0) && (
-        <div className="card order-3">
+      {(resistances.resistances.length > 0 || resistances.immunities.length > 0 || resistances.conditionImmunities.length > 0 || resistances.advantages.length > 0 || resistances.notes.length > 0) && (
+        <div className="card order-3" id="defenses-card">
           <h2 className="section-header">Resistances &amp; Immunities</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {resistances.resistances.length > 0 && (
@@ -1853,7 +1853,7 @@ export function FeaturesTab() {
                 <div className="text-xs font-semibold text-parchment-600 uppercase mb-1">Damage Resistance</div>
                 <div className="flex flex-wrap gap-1">
                   {resistances.resistances.map(r => (
-                    <span key={r} className="text-xs bg-blue-100 text-blue-700 rounded px-2 py-0.5 capitalize">{r}</span>
+                    <span key={r} className="text-xs bg-blue-100 text-blue-700 rounded px-2 py-0.5 capitalize" title={resistances.sources[r] ? `From ${resistances.sources[r].join(', ')}` : undefined}>{r}</span>
                   ))}
                 </div>
               </div>
@@ -1863,7 +1863,7 @@ export function FeaturesTab() {
                 <div className="text-xs font-semibold text-parchment-600 uppercase mb-1">Damage Immunity</div>
                 <div className="flex flex-wrap gap-1">
                   {resistances.immunities.map(r => (
-                    <span key={r} className="text-xs bg-green-100 text-green-700 rounded px-2 py-0.5 capitalize">{r}</span>
+                    <span key={r} className="text-xs bg-green-100 text-green-700 rounded px-2 py-0.5 capitalize" title={resistances.sources[r] ? `From ${resistances.sources[r].join(', ')}` : undefined}>{r}</span>
                   ))}
                 </div>
               </div>
@@ -1873,7 +1873,7 @@ export function FeaturesTab() {
                 <div className="text-xs font-semibold text-parchment-600 uppercase mb-1">Condition Immunity</div>
                 <div className="flex flex-wrap gap-1">
                   {resistances.conditionImmunities.map(r => (
-                    <span key={r} className="text-xs bg-purple-100 text-purple-700 rounded px-2 py-0.5 capitalize">{r}</span>
+                    <span key={r} className="text-xs bg-purple-100 text-purple-700 rounded px-2 py-0.5 capitalize" title={resistances.sources[r] ? `From ${resistances.sources[r].join(', ')}` : undefined}>{r}</span>
                   ))}
                 </div>
               </div>
@@ -1883,12 +1883,18 @@ export function FeaturesTab() {
                 <div className="text-xs font-semibold text-parchment-600 uppercase mb-1">Advantage On</div>
                 <div className="flex flex-wrap gap-1">
                   {resistances.advantages.map(r => (
-                    <span key={r} className="text-xs bg-amber-100 text-amber-700 rounded px-2 py-0.5 capitalize">{r}</span>
+                    <span key={r} className="text-xs bg-amber-100 text-amber-700 rounded px-2 py-0.5 capitalize" title={resistances.sources[r] ? `From ${resistances.sources[r].join(', ')}` : undefined}>{r}</span>
                   ))}
                 </div>
               </div>
             )}
           </div>
+          {/* What the sheet can't apply itself: Evasion, Purity of Spirit, breathing underwater */}
+          {resistances.notes.length > 0 && (
+            <ul className="mt-3 space-y-0.5 text-xs text-parchment-600">
+              {resistances.notes.map(n => <li key={n.name}><span className="font-semibold text-parchment-700">{n.source}:</span> {n.name}</li>)}
+            </ul>
+          )}
         </div>
       )}
 
