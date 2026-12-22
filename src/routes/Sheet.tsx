@@ -52,6 +52,10 @@ export default function Sheet() {
     saveFlash,
     saveFailed,
     retrySave,
+    conflict,
+    resolveConflict,
+    recovered,
+    setRecovered,
     damageInput,
     setDamageInput,
     tabsAnchor,
@@ -756,9 +760,39 @@ export default function Sheet() {
         <div role="alert" className="fixed top-3 left-1/2 -translate-x-1/2 z-[60] w-[min(36rem,calc(100%-1.5rem))] rounded-lg border border-red-300 bg-red-50 shadow-lg px-4 py-3 text-sm text-red-800 flex flex-wrap items-center gap-x-3 gap-y-2">
           <div className="flex-1 min-w-[14rem]">
             <div className="font-semibold">Your changes aren’t being saved</div>
-            <div className="text-xs text-red-700">The app isn’t answering. Keep this page open and start the app again (double-click Start): your changes save as soon as it’s back.</div>
+            <div className="text-xs text-red-700">
+              {!saveFailed.answered
+                ? 'The app isn’t answering. Start it again (double-click Start): your changes save as soon as it’s back. They’re kept in this browser meanwhile.'
+                : saveFailed.code === 'ENOSPC'
+                  ? 'The computer’s disk is full. Make some room, then press Try again. Your changes are kept in this browser meanwhile.'
+                  : `The app couldn’t write the character’s file${saveFailed.code ? ` (${saveFailed.code})` : ''}. Press Try again in a moment; your changes are kept in this browser meanwhile.`}
+            </div>
           </div>
           <button type="button" onClick={retrySave} className="rounded-full border border-red-400 px-3 py-1 text-xs font-semibold hover:bg-red-100">Try again</button>
+        </div>
+      )}
+      {/* Saving found the character changed on another device or tab: the player chooses */}
+      {conflict && (
+        <div role="alertdialog" aria-labelledby="conflict-title" className="fixed top-3 left-1/2 -translate-x-1/2 z-[60] w-[min(36rem,calc(100%-1.5rem))] rounded-lg border border-amber-300 bg-amber-50 shadow-lg px-4 py-3 text-sm text-amber-900">
+          <div id="conflict-title" className="font-semibold">{char.name} was changed somewhere else</div>
+          <div className="text-xs text-amber-800 mt-0.5">
+            Another device or tab saved this character while this page had it open, so your latest change wasn’t saved over it.
+            Choose which to keep; the other goes into History (the clock), so nothing is lost.
+          </div>
+          <div className="flex flex-wrap gap-2 mt-2">
+            <button type="button" onClick={() => resolveConflict('theirs')} className="rounded-full border border-amber-400 px-3 py-1 text-xs font-semibold hover:bg-amber-100">Use the saved version</button>
+            <button type="button" onClick={() => resolveConflict('mine')} className="rounded-full border border-amber-400 px-3 py-1 text-xs font-semibold hover:bg-amber-100">Keep this page’s</button>
+          </div>
+        </div>
+      )}
+      {recovered && (
+        <div role="status" className="fixed bottom-3 left-1/2 -translate-x-1/2 z-[60] w-[min(36rem,calc(100%-1.5rem))] rounded-lg border border-parchment-300 bg-parchment-50 shadow-lg px-4 py-3 text-sm text-parchment-800 flex items-start gap-3">
+          <div className="flex-1">
+            {recovered === 'restored'
+              ? 'Changes you made here that hadn’t been saved were brought back and saved.'
+              : 'Changes you made here that were never saved are in History (the clock): the character was changed elsewhere in the meantime.'}
+          </div>
+          <button type="button" onClick={() => setRecovered(null)} className="text-xs font-semibold underline">OK</button>
         </div>
       )}
       {findOpen && (() => {

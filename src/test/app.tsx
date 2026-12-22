@@ -7,6 +7,7 @@ import { afterEach, vi } from 'vitest'
 import { cleanup, render, waitFor } from '@testing-library/react'
 import App from '../App'
 import type { Character } from '../character/model'
+import { migrate } from '../storage/localStore'
 
 // What jsdom leaves out
 Element.prototype.scrollIntoView = () => {}
@@ -23,6 +24,9 @@ Blob.prototype.text ??= function (this: Blob) {
   })
 }
 
+// Saves the app couldn't load again (the real app would hide that character on the next start)
+const unloadableSaves: string[] = []
+
 afterEach(async () => {
   cleanup()
   // A sheet's debounced save (800 ms) can still be on its way: let it reach this test's server,
@@ -30,6 +34,8 @@ afterEach(async () => {
   await new Promise(r => setTimeout(r, 1000))
   vi.unstubAllGlobals()
   sessionStorage.clear()
+  localStorage.clear()
+  if (unloadableSaves.length) throw new Error(`Saved a character that wouldn’t load again: ${unloadableSaves.splice(0).join('; ')}`)
 })
 
 export interface FakeSnapshot { id: string; stamp: string; label: string; savedAt: string; character: Character }
@@ -41,6 +47,9 @@ export interface FakeServer {
   homebrew: Record<string, Record<string, unknown>[]>
   /** While true, saving a character fails (as when the app's server has been closed) */
   failSaves: boolean
+  /** Files the real server reports instead of listing: damaged ones (`unreadable`) and second files
+   *  of a character (`copy`, which holds `character`) */
+  problems: { kind: 'unreadable' | 'copy'; file: string; id?: string; name?: string; mainFile?: string; lastVersion?: { stamp: string; savedAt: string; label: string }; character?: Character; text?: string }[]
 }
 
 /** Answers the app's fetches: /data/wikidot from public/, the /api routes from memory */
@@ -50,6 +59,7 @@ export function fakeServer(chars: Character[]): FakeServer {
     snapshots: [],
     homebrew: { spells: [], items: [], feats: [], races: [], classes: [], backgrounds: [] },
     failSaves: false,
+    problems: [],
   }
   let clock = 0
   const snapshot = (id: string, label: string) => {
@@ -73,15 +83,35 @@ export function fakeServer(chars: Character[]): FakeServer {
       const file = join(__dirname, '../../public', pathname)
       return existsSync(file) ? reply(JSON.parse(readFileSync(file, 'utf8'))) : reply({}, 404)
     }
-    if (pathname === '/api/characters') return reply([...server.characters.values()])
+    if (pathname === '/api/characters') {
+      return reply({ characters: [...server.characters.values()], problems: server.problems.map(({ character: _c, text: _t, ...p }) => p) })
+    }
+    if (pathname === '/api/not-loaded') return reply(server.problems.map(p => ({ file: p.file, text: p.text ?? JSON.stringify(p.character ?? null) })))
     let m = pathname.match(/^\/api\/characters\/([^/]+)$/)
     if (m && method === 'PUT') {
       if (server.failSaves) return reply({ error: 'server gone' }, 503)
-      server.characters.set(m[1], body())
+      const next = body()
+      // Like the real server: a save made to a version that has since changed is refused
+      const base = (init?.headers as Record<string, string> | undefined)?.['X-QS-Base']
+      const current = server.characters.get(m[1])
+      if (base && current && current.updatedAt !== base) return reply({ error: 'changed elsewhere', character: current }, 409)
+      try { migrate(structuredClone(next)) } catch (err) { unloadableSaves.push(`${next?.name}: ${err instanceof Error ? err.message.slice(0, 300) : err}`) }
+      server.characters.set(m[1], next)
+      // A damaged file of this character is put aside
+      server.problems = server.problems.filter(p => !(p.kind === 'unreadable' && p.id === m![1]))
       return reply({ ok: true })
     }
     if (m && method === 'DELETE') {
       if (snapshot(m[1], 'Deleted')) server.characters.delete(m[1])
+      return reply({ ok: true })
+    }
+    m = pathname.match(/^\/api\/characters\/([^/]+)\/copies$/)
+    if (m && method === 'POST') {
+      const copy = server.problems.find(p => p.kind === 'copy' && p.id === m![1] && p.file === body().file)
+      if (!copy) return reply({ error: 'no such copy' }, 404)
+      clock++
+      server.snapshots.push({ id: m[1], label: `Extra copy (${copy.file})`, stamp: `s${String(clock).padStart(4, '0')}`, savedAt: new Date(Date.UTC(2026, 10, 17, 12, 0, clock)).toISOString(), character: structuredClone(copy.character!) })
+      server.problems = server.problems.filter(p => p !== copy)
       return reply({ ok: true })
     }
     m = pathname.match(/^\/api\/characters\/([^/]+)\/history$/)
@@ -108,7 +138,7 @@ export function fakeServer(chars: Character[]): FakeServer {
       return reply(out)
     }
     if (pathname === '/api/deleted' && method === 'GET') {
-      const gone = [...new Set(server.snapshots.map(s => s.id))].filter(id => !server.characters.has(id))
+      const gone = [...new Set(server.snapshots.map(s => s.id))].filter(id => !server.characters.has(id) && !server.problems.some(p => p.id === id))
       return reply(gone.map(id => newestFirst(id)[0]).map(s => ({
         id: s.id, stamp: s.stamp, label: s.label, savedAt: s.savedAt, name: s.character.name,
         level: s.character.classes.reduce((n, c) => n + c.level, 0),

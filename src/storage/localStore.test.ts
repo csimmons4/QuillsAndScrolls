@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { migrate } from './localStore'
+import { migrate, NewerSaveError } from './localStore'
 import { SCHEMA_VERSION } from '../character/model'
 import { makeChar } from '../test/fixtures'
 
@@ -47,5 +47,10 @@ describe('migrating saved characters', () => {
   })
   it('rejects something that isn’t a character', () => {
     expect(() => migrate({ name: 'not a character' })).toThrow()
+  })
+  it('won’t read a character saved by a newer version (its next save would drop what this one doesn’t know)', () => {
+    const newer = { ...makeChar([{ classSlug: 'wizard', level: 3 }]), schemaVersion: SCHEMA_VERSION + 1, somethingNew: true }
+    expect(() => migrate(newer)).toThrow(NewerSaveError)
+    expect(() => migrate(newer)).toThrow(/newer version/)
   })
 })

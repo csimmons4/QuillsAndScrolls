@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
 import { useContent } from '../content/ContentProvider'
-import { listCharactersFromDisk, loadHomebrewFromDisk, exportHistory, getNetworkSettings, setNetworkAccess, type NetworkSettings } from '../storage/charApi'
+import { listCharactersFromDisk, loadHomebrewFromDisk, exportHistory, notLoadedFiles, getNetworkSettings, setNetworkAccess, type NetworkSettings } from '../storage/charApi'
 import { exportEverything, restoreBackup, type RestoreSummary } from '../storage/ioFile'
 import { CLASS_OPTIONS } from '../data/classData'
 import { deriveClassResources } from '../character/derive'
@@ -197,11 +197,19 @@ export default function Settings() {
   }
 
   async function handleBackup() {
-    const [{ characters }, hb] = await Promise.all([listCharactersFromDisk(), loadHomebrewFromDisk()])
+    let list: Awaited<ReturnType<typeof listCharactersFromDisk>>
+    try { list = await listCharactersFromDisk() } catch {
+      setBackupNote('The app isn’t answering, so there’s nothing to back up yet. Start it again (double-click Start) and try once more.')
+      return
+    }
+    const hb = await loadHomebrewFromDisk()
     let history: Awaited<ReturnType<typeof exportHistory>> | undefined
     if (backupHistory) history = await exportHistory().catch(() => undefined)
+    // Characters the app can't load go in too: a newer copy of the app may read them
+    const files = await notLoadedFiles().catch(() => [])
+    const unloadable = list.failures.filter(f => f.raw !== undefined).map(f => f.raw)
     setBackupNote(backupHistory && !history ? 'Earlier versions couldn’t be included: restart the app once, then try again.' : '')
-    await exportEverything(characters, hb, history)
+    await exportEverything(list.characters, hb, history, { characters: unloadable, files })
   }
 
   return (

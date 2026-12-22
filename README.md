@@ -77,8 +77,12 @@ Keep the old copy until you've seen your characters in the new one. An empty Vau
 ### If something goes wrong
 
 - **The browser didn't open:** go to **http://localhost:5173** yourself while the launcher's window is open.
-- **"Your changes aren't being saved"** on a character sheet: the app has stopped (usually because its window was closed). Leave the page open, double-click the launcher again, and the changes save as soon as it's back.
-- **A character is missing from the Vault:** look under **Recently deleted** at the bottom, and for a red box at the top listing files that couldn't be loaded. Every character also has its **History** (the clock button on the sheet).
+- **"Your changes aren't being saved"** on a character sheet: the app has stopped (usually because its window was closed). Double-click the launcher again and the changes save as soon as it's back. Until then they're kept in the browser, so even if the page is closed, opening the sheet again brings them back.
+- **"… was changed somewhere else"** on a character sheet: the same character was saved on another device (or in another browser tab) while this page had it open. Choose which version to keep; the other one goes into its History (the clock button), so nothing is lost.
+- **A character is missing from the Vault:** look under **Recently deleted** at the bottom, and for a box at the top listing files that couldn't be loaded. Every character also has its **History** (the clock button on the sheet). In that box:
+  - *"its file isn't whole"*: saving was cut off, for example by the computer switching off. Click **Bring back the version from …** to restore the latest version kept in its History. The damaged file is kept beside it.
+  - *"a second file of this character"*: a sync service such as iCloud or OneDrive, or copying the file, made a second copy. Click **Move to History**: the copy goes into the character's History, where you can still restore it.
+  - *"saved by a newer version"*: you're in an older copy of the app. Open that character in the newer copy.
 - **"Something went wrong on this page":** click **Back to the Vault** or **Reload**. Your characters are saved as you play.
 - **Port already in use / it won't start:** close every Quills & Scrolls window and double-click the launcher again (it stops an old copy first).
 - **A phone or tablet can't connect:** check Settings → Phones & Tablets is on and the app was restarted after switching it on, that both are on the same Wi-Fi, and that your computer allowed "node" through its firewall.

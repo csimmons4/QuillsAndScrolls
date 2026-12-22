@@ -2,7 +2,7 @@ import { useEffect, useState, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Character } from '../character/model'
 import { importCharacter } from '../storage/ioFile'
-import { listCharactersFromDisk, saveCharacterToDisk, deleteCharacterFromDisk, listDeleted, restoreDeleted, forgetDeleted, type CharacterLoadFailure, type DeletedCharacter } from '../storage/charApi'
+import { listCharactersFromDisk, saveCharacterToDisk, deleteCharacterFromDisk, listDeleted, restoreDeleted, forgetDeleted, loadSnapshot, moveCopyToHistory, type CharacterLoadFailure, type DeletedCharacter } from '../storage/charApi'
 import { when } from '../components/HistoryDialog'
 import { totalLevel } from '../character/derive'
 import { restingVitals } from '../character/vitals'
@@ -108,6 +108,29 @@ export default function Vault() {
     if (!(await askConfirm({ title: 'Delete Forever', message: `Delete “${name}” for good? Its earlier versions are removed too, and this can't be undone.`, confirmLabel: 'Delete forever', danger: true }))) return
     try { await forgetDeleted(d.id) } catch { setError(`Couldn’t delete ${name}: the app isn’t answering. Start it again (double-click Start) and try once more.`); return }
     await refresh()
+  }
+
+  /** A character whose file was cut short: its newest snapshot in History becomes its file again
+   *  (the damaged file is kept beside it, renamed) */
+  async function handleBringBack(f: CharacterLoadFailure) {
+    if (!f.id || !f.lastVersion) return
+    try {
+      await saveCharacterToDisk(await loadSnapshot(f.id, f.lastVersion.stamp))
+      await refresh()
+    } catch {
+      setError(`Couldn’t bring back ${f.name ?? 'that character'}: the app isn’t answering. Start it again (double-click Start) and try once more.`)
+    }
+  }
+
+  /** A second file of a character goes into its History, where it can still be restored */
+  async function handleMoveCopy(f: CharacterLoadFailure) {
+    if (!f.id || !f.file) return
+    try {
+      await moveCopyToHistory(f.id, f.file)
+      await refresh()
+    } catch {
+      setError(`Couldn’t move ${f.file}: the app isn’t answering. Start it again (double-click Start) and try once more.`)
+    }
   }
 
   async function handleDuplicate(char: Character) {
@@ -333,15 +356,26 @@ export default function Vault() {
             {failures.length} character{failures.length > 1 ? 's' : ''} couldn’t be loaded and{' '}
             {failures.length > 1 ? 'were' : 'was'} hidden:
           </p>
-          <ul className="mt-1 list-disc list-inside space-y-0.5">
+          <ul className="mt-1 list-disc list-inside space-y-1">
             {failures.map((f, i) => (
-              <li key={f.id ?? i}>
+              <li key={f.file ?? f.id ?? i}>
                 <span className="font-medium">{f.name || f.id || 'Unknown character'}</span>
                 <span className="text-amber-700"> — {f.error}</span>
+                {f.kind === 'unreadable' && f.lastVersion && (
+                  <button type="button" onClick={() => handleBringBack(f)} className="ml-2 rounded-full border border-amber-400 px-2.5 py-0.5 text-xs font-semibold hover:bg-amber-100">
+                    Bring back the version from {when(f.lastVersion.savedAt)}
+                  </button>
+                )}
+                {f.kind === 'copy' && (
+                  <button type="button" onClick={() => handleMoveCopy(f)} className="ml-2 rounded-full border border-amber-400 px-2.5 py-0.5 text-xs font-semibold hover:bg-amber-100"
+                    title="The copy goes into the character’s History (the clock on its sheet), where you can still restore it">
+                    Move to History
+                  </button>
+                )}
               </li>
             ))}
           </ul>
-          <p className="mt-1 text-amber-700">The file is still on disk; nothing was deleted.</p>
+          <p className="mt-1 text-amber-700">The files are still on disk, and Download Backup in Settings includes them; nothing was deleted.</p>
         </div>
       )}
 

@@ -2,7 +2,9 @@ import { useEffect, useState, useCallback, useRef } from 'react'
 import { useParams } from 'react-router-dom'
 import { Character, ABILITIES, type Ability, type Summon } from '../../character/model'
 import type { Beast } from '../../data/wildShapeBeasts'
-import { listCharactersFromDisk, saveCharacterToDisk } from '../../storage/charApi'
+import { ApiError, SaveConflict, importSnapshot, listCharactersFromDisk, saveCharacterToDisk } from '../../storage/charApi'
+import { forgetUnsaved, keepUnsaved, readUnsaved, savedUpTo } from '../../storage/unsaved'
+import { migrate } from '../../storage/localStore'
 import { useContent } from '../../content/ContentProvider'
 import { profBonus, skillMod, hpMax, totalLevel, passivePerception, spellAttackBonus, spellSaveDC, abilityModFor, formatMod, deriveClassResources, featureKey, resourceMatchesFeature, hasBardJackOfAllTrades, monkSpeedBonus, sneakAttackDice, paladinAuraBonus, initiativeBonus, spellcastingAbilityFor, type ClassResource } from '../../character/derive'
 import { touchUpdated } from '../../character/create'
@@ -48,10 +50,28 @@ export function useSheetModel() {
   const [expandedInventoryItem, setExpandedInventoryItem] = useState<number | null>(null)
   const [inventorySearch, setInventorySearch] = useState('')
   const [saveFlash, setSaveFlash] = useState<'idle' | 'saved'>('idle')
-  // A save that didn't reach the server (the app was closed, say): the sheet says so and keeps trying
-  const [saveFailed, setSaveFailed] = useState(false)
+  // A save that didn't reach the server (the app was closed, say): the sheet says so and keeps trying.
+  // `answered`: the app is running but couldn't write the file (`code` says why: ENOSPC, a full disk)
+  const [saveFailed, setSaveFailed] = useState<false | { answered: boolean; code?: string }>(false)
+  // The saved version this sheet's changes are made to (its `updatedAt`): each save sends it, and the
+  // app refuses one whose file has changed since, on another device or in another tab
+  const baseRef = useRef<string | undefined>(undefined)
+  // That happened: the version saved now, for the player to choose between it and this sheet's
+  const [conflict, setConflict] = useState<Character | null>(null)
+  // Changes that hadn't been saved, found when the sheet opened: carried on from, or put in History
+  const [recovered, setRecovered] = useState<'restored' | 'history' | null>(null)
   const persist = useCallback((c: Character, opts?: { keepalive?: boolean }) =>
-    saveCharacterToDisk(c, opts).then(() => { setSaveFailed(false); return true }, () => { setSaveFailed(true); return false }), [])
+    saveCharacterToDisk(c, { ...opts, base: () => baseRef.current }).then(
+      () => { baseRef.current = c.updatedAt; savedUpTo(c.id, c.updatedAt); setSaveFailed(false); return true },
+      err => {
+        // Kept in this browser until a save gets through, so leaving the page doesn't lose them
+        keepUnsaved(c, baseRef.current)
+        if (err instanceof SaveConflict) { setConflict(err.current); setSaveFailed(false) }   // the app is answering
+        else setSaveFailed(err instanceof ApiError
+          ? { answered: true, code: typeof err.body?.code === 'string' ? err.body.code : undefined }
+          : { answered: false })
+        return false
+      }), [])
   const [journeyOpen, setJourneyOpen] = useState(true)
   // Feature descriptions show one line until clicked; "Show all text" flips the default for every card
   const [openFeatures, setOpenFeatures] = useState<Set<string>>(new Set())
@@ -122,18 +142,37 @@ export function useSheetModel() {
     listCharactersFromDisk()
       .then(({ characters: chars }) => {
         let found = chars.find(c => c.id === id)
+        if (!found) { setLoadError('Character not found — it may have been deleted.'); return }
+        baseRef.current = found.updatedAt
+        let changed = false
+        // Changes this browser kept because they couldn't be saved (the app had stopped, or the page
+        // closed first). If the saved version is still the one they were made to, carry on from them;
+        // if it has changed since (another device), they go into History rather than over it.
+        const kept = readUnsaved(found.id)
+        if (kept) {
+          let mine: Character | null = null
+          try { mine = migrate(kept.character) } catch { /* not a character any more */ }
+          if (!mine || mine.updatedAt === found.updatedAt) forgetUnsaved(found.id)   // the save got through after all
+          else if (kept.base === found.updatedAt) { found = mine; changed = true; setRecovered('restored') }
+          else {
+            const lost = mine
+            importSnapshot(found.id, lost.updatedAt.replace(/[:.]/g, '-'), { label: 'Unsaved changes made on this device', savedAt: lost.updatedAt, character: lost })
+              .then(() => { forgetUnsaved(lost.id); setRecovered('history') }, () => {})
+          }
+        }
         // Characters made before skill/score/save tracking existed: their current values become the baseline
-        if (found && (!found.skillBaseline || !found.abilityBaseline || !found.saveBaseline)) {
+        if (!found.skillBaseline || !found.abilityBaseline || !found.saveBaseline) {
           found = {
             ...found,
             skillBaseline: found.skillBaseline ?? { proficiencies: [...found.skillProficiencies], expertise: [...found.skillExpertise] },
             abilityBaseline: found.abilityBaseline ?? { ...found.abilityScores },
             saveBaseline: found.saveBaseline ?? [...found.saveProficiencies],
           }
-          saveCharacterToDisk(found).catch(err => console.warn('Saving baselines failed:', err))
+          changed = true
         }
-        if (found) { setChar(found); charRef.current = found }
-        else setLoadError('Character not found — it may have been deleted.')
+        setChar(found)
+        charRef.current = found
+        if (changed) persist(found)
       })
       .catch(() => setLoadError('Could not reach the character server. Make sure you started the app with "npm run dev" or the launch script.'))
   }, [id])
@@ -168,6 +207,31 @@ export function useSheetModel() {
   }, [saveFailed, persist])
   const retrySave = () => { if (charRef.current) persist(charRef.current) }
 
+  /** Saving found the character changed elsewhere since this sheet's version: keep this sheet's
+   *  changes or take the saved version. Whichever isn't kept goes into History, so neither is lost. */
+  const resolveConflict = async (keep: 'mine' | 'theirs') => {
+    const theirs = conflict, mine = charRef.current
+    if (!theirs || !mine) return
+    if (diskSaveTimer.current) { clearTimeout(diskSaveTimer.current); diskSaveTimer.current = null }
+    const now = new Date().toISOString()
+    const replaced = keep === 'mine'
+      ? { label: 'Changes from another device (replaced)', character: theirs }
+      : { label: 'Changes made here (replaced)', character: mine }
+    await importSnapshot(mine.id, now.replace(/[:.]/g, '-'), { ...replaced, savedAt: now }).catch(() => {})
+    setConflict(null)
+    baseRef.current = theirs.updatedAt
+    if (keep === 'mine') {
+      const next = touchUpdated(mine)
+      setChar(next)
+      charRef.current = next
+      persist(next)
+    } else {
+      setChar(theirs)
+      charRef.current = theirs
+      forgetUnsaved(mine.id)
+    }
+  }
+
   // Escape closes the rest and Add Feat windows, like their Cancel buttons (a confirmation on top
   // takes the Escape itself)
   useEffect(() => {
@@ -186,19 +250,22 @@ export function useSheetModel() {
   // The same when the sheet closes for another page (Level Up, the Vault…): that page loads the
   // character straight away, and a save landing after it would be undone by the page's own save.
   useEffect(() => {
-    const flush = () => {
+    const flush = (closing: boolean) => {
       if (!diskSaveTimer.current || !charRef.current) return
       clearTimeout(diskSaveTimer.current)
       diskSaveTimer.current = null
-      persist(charRef.current, { keepalive: true })
+      // A closing page may be gone before the save is: the changes wait in this browser until it lands
+      if (closing) keepUnsaved(charRef.current, baseRef.current)
+      persist(charRef.current, { keepalive: closing })
     }
-    const onHide = () => { if (document.visibilityState === 'hidden') flush() }
-    window.addEventListener('pagehide', flush)
+    const onPageHide = () => flush(true)
+    const onHide = () => { if (document.visibilityState === 'hidden') flush(true) }
+    window.addEventListener('pagehide', onPageHide)
     document.addEventListener('visibilitychange', onHide)
     return () => {
-      window.removeEventListener('pagehide', flush)
+      window.removeEventListener('pagehide', onPageHide)
       document.removeEventListener('visibilitychange', onHide)
-      flush()
+      flush(false)
     }
   }, [])
 
@@ -211,10 +278,11 @@ export function useSheetModel() {
       listCharactersFromDisk()
         .then(({ characters }) => {
           const disk = characters.find(c => c.id === id)
-          const mine = charRef.current
-          if (disk && mine && !diskSaveTimer.current && disk.updatedAt > mine.updatedAt) {
+          // Saved since this sheet's version, and this sheet has no changes of its own waiting
+          if (disk && charRef.current && !diskSaveTimer.current && !readUnsaved(id) && disk.updatedAt !== baseRef.current) {
             setChar(disk)
             charRef.current = disk
+            baseRef.current = disk.updatedAt
           }
         })
         .catch(() => {})
@@ -1117,6 +1185,10 @@ export function useSheetModel() {
     setInventorySearch,
     saveFlash,
     saveFailed,
+    conflict,
+    resolveConflict,
+    recovered,
+    setRecovered,
     retrySave,
     setSaveFlash,
     journeyOpen,

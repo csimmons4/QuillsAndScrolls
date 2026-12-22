@@ -1,21 +1,39 @@
 import { Character } from '../character/model'
-import { migrate, type HomebrewStore } from './localStore'
+import { migrate, NewerSaveError, type HomebrewStore } from './localStore'
+
+/** A request the server answered with an error (rather than not answering at all) */
+export class ApiError extends Error {
+  constructor(public path: string, public status: number, public body: Record<string, unknown> | undefined) {
+    super(`API ${path} returned ${status}`)
+  }
+}
 
 async function apiFetch(path: string, options?: RequestInit) {
   const res = await fetch(path, options)
-  if (!res.ok) throw new Error(`API ${path} returned ${res.status}`)
+  if (!res.ok) throw new ApiError(path, res.status, await res.json().catch(() => undefined))
   return res.json()
 }
 
 // ── Characters ───────────────────────────────────────────────────────────────
 
-/** A character file the server returned but that couldn't be migrated/parsed. */
+/** A character file that isn't in the list: its id and name as far as they could be read, and why */
 export interface CharacterLoadFailure {
-  /** Best-effort identity pulled from the raw object (may be missing if badly malformed). */
+  /** Best-effort identity (may be missing if badly malformed). */
   id?: string
   name?: string
-  /** Short, human-readable reason (Zod issues summarized, or the raw error message). */
+  /** Short, human-readable reason. */
   error: string
+  /** `invalid`: the app can't read what's in it; `newer`: saved by a newer version of the app;
+   *  `unreadable`: not a whole file (cut short by a crash); `copy`: a second file of a character */
+  kind: 'invalid' | 'newer' | 'unreadable' | 'copy'
+  /** The file's name in the characters folder (known for unreadable files and copies) */
+  file?: string
+  /** What the file holds, for the backup zip (invalid and newer ones) */
+  raw?: unknown
+  /** An unreadable character's newest snapshot in its History, which can bring it back */
+  lastVersion?: { stamp: string; savedAt: string; label: string }
+  /** A copy: the file the app uses for the character */
+  mainFile?: string
 }
 
 export interface CharacterListResult {
@@ -36,13 +54,19 @@ function describeLoadError(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
+interface FileProblem { kind: 'unreadable' | 'copy'; file: string; id?: string; name?: string; lastVersion?: CharacterLoadFailure['lastVersion']; mainFile?: string }
+
 /**
  * Load every character file from disk. Files that fail to migrate/parse are not
  * silently dropped — they're returned in `failures` so the UI can tell the user
  * which characters are hidden and why. The underlying files are left untouched.
+ * A save still on its way is waited for first, so a page opened straight after
+ * another (the sheet, then Level Up) never loads the character from before it.
  */
 export async function listCharactersFromDisk(): Promise<CharacterListResult> {
-  const raw: unknown[] = await apiFetch('/api/characters')
+  await Promise.allSettled([...saving.values()])
+  const reply: unknown[] | { characters: unknown[]; problems?: FileProblem[] } = await apiFetch('/api/characters')
+  const raw = Array.isArray(reply) ? reply : reply.characters
   const characters: Character[] = []
   const failures: CharacterLoadFailure[] = []
   for (const r of raw) {
@@ -54,28 +78,83 @@ export async function listCharactersFromDisk(): Promise<CharacterListResult> {
         id: typeof o.id === 'string' ? o.id : undefined,
         name: typeof o.name === 'string' ? o.name : undefined,
         error: describeLoadError(err),
+        kind: err instanceof NewerSaveError ? 'newer' : 'invalid',
+        raw: r,
       })
       console.warn('[storage] skipping unreadable character from disk:', err)
     }
+  }
+  for (const p of Array.isArray(reply) ? [] : reply.problems ?? []) {
+    failures.push({
+      ...p,
+      error: p.kind === 'copy'
+        ? `a second file of this character (${p.file}), made by a sync service such as iCloud or OneDrive or by copying it. The app uses ${p.mainFile}.`
+        : `its file (${p.file}) isn’t whole: saving it was cut off, perhaps by the computer switching off.`,
+    })
   }
   characters.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   return { characters, failures }
 }
 
-/** `keepalive` lets the save finish after the page closes; browsers allow it for bodies under 64 KB,
- *  so a bigger character (a portrait) is sent as an ordinary request */
-export async function saveCharacterToDisk(char: Character, opts: { keepalive?: boolean } = {}): Promise<void> {
-  const body = JSON.stringify(char)
-  await apiFetch(`/api/characters/${char.id}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body,
-    keepalive: !!opts.keepalive && body.length < 60_000,
-  })
+/** The raw files the list leaves out (damaged ones, copies), for the backup zip */
+export async function notLoadedFiles(): Promise<{ file: string; text: string }[]> {
+  return apiFetch('/api/not-loaded')
+}
+
+/** Saving was refused because the character was changed elsewhere (another device or tab) after
+ *  the version these changes were made to; `current` is the version that's saved now */
+export class SaveConflict extends Error {
+  constructor(public current: Character) { super('changed elsewhere') }
+}
+
+// Each character's saves go one after another, so a later one can never land first, and a load
+// waits for them (listCharactersFromDisk)
+const saving = new Map<string, Promise<void>>()
+
+export interface SaveOptions {
+  /** Send it even if the page is closing (browsers allow bodies under 64 KB). Sent straight away,
+   *  not after a save still on its way, since a closing page can't wait. */
+  keepalive?: boolean
+  /** The `updatedAt` of the saved version these changes were made to (read when the save is sent,
+   *  after the ones before it): the server refuses the save if its file has changed since. Without
+   *  it the save is written whatever the file holds (a new character, a restore). */
+  base?: string | (() => string | undefined)
+}
+
+export function saveCharacterToDisk(char: Character, opts: SaveOptions = {}): Promise<void> {
+  const send = async () => {
+    const body = JSON.stringify(char)
+    const base = typeof opts.base === 'function' ? opts.base() : opts.base
+    try {
+      await apiFetch(`/api/characters/${char.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...(base ? { 'X-QS-Base': base } : {}) },
+        body,
+        keepalive: !!opts.keepalive && new TextEncoder().encode(body).length < 60_000,
+      })
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409 && err.body?.character) throw new SaveConflict(migrate(err.body.character))
+      throw err
+    }
+  }
+  const before = saving.get(char.id)
+  const run = opts.keepalive || !before ? send() : before.catch(() => {}).then(send)
+  saving.set(char.id, run)
+  run.catch(() => {}).finally(() => { if (saving.get(char.id) === run) saving.delete(char.id) })
+  return run
 }
 
 export async function deleteCharacterFromDisk(id: string): Promise<void> {
   await apiFetch(`/api/characters/${id}`, { method: 'DELETE' })
+}
+
+/** Puts a copy of a character (a second file beside its own) into its History and removes the file */
+export async function moveCopyToHistory(id: string, file: string): Promise<void> {
+  await apiFetch(`/api/characters/${id}/copies`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ file }),
+  })
 }
 
 // ── Character history (snapshots kept by the server) ─────────────────────────

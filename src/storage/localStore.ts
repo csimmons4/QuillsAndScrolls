@@ -44,6 +44,14 @@ const MIGRATIONS: Record<number, (c: Record<string, unknown>) => Record<string, 
   },
 }
 
+/** A character saved by a newer version of the app. Reading it here would drop what this version
+ *  doesn't know about, and its next save would write it back without them, so it isn't read. */
+export class NewerSaveError extends Error {
+  constructor(public version: number) {
+    super(`saved by a newer version of Quills & Scrolls (save format ${version}; this copy reads up to ${SCHEMA_VERSION}). Open it in the newer copy.`)
+  }
+}
+
 /**
  * Upgrade a raw stored character to the current schema and validate it.
  * Throws if the result can't be parsed — callers decide whether to skip or surface.
@@ -52,6 +60,7 @@ const MIGRATIONS: Record<number, (c: Record<string, unknown>) => Record<string, 
 export function migrate(raw: unknown): Character {
   let obj = { ...(raw as Record<string, unknown>) }
   let version = typeof obj.schemaVersion === 'number' ? obj.schemaVersion : 0
+  if (version > SCHEMA_VERSION) throw new NewerSaveError(version)
   while (version < SCHEMA_VERSION) {
     const step = MIGRATIONS[version]
     if (step) obj = step(obj)

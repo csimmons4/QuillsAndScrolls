@@ -295,6 +295,66 @@ describe('Sheet', () => {
     expect(server.characters.get(char.id)!.hp.current).toBe(4)
   }, SLOW.timeout)
 
+  it('a change saved on another device meanwhile isn’t written over: the player chooses, and the other goes into History', async () => {
+    const char = wizard(1, { hp: { current: 6, temp: 0 } })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    const damage = async (n: string) => {
+      await user.type(await screen.findByLabelText(/Amount to damage/, undefined, find), n)
+      await user.click(screen.getByRole('button', { name: /^Damage/ }))
+    }
+    await screen.findByLabelText(/Amount to damage/, undefined, find)
+    // Another device saves the character (healed to 8) while this sheet has it open
+    server.characters.set(char.id, { ...server.characters.get(char.id)!, hp: { current: 8, temp: 0 }, updatedAt: '2030-01-01T00:00:00.000Z' })
+    await damage('2')
+    let dialog = await screen.findByRole('alertdialog', undefined, find)
+    expect(dialog.textContent).toMatch(/changed somewhere else/)
+    expect(server.characters.get(char.id)!.hp.current).toBe(8)   // not written over
+    await user.click(within(dialog).getByRole('button', { name: 'Keep this page’s' }))
+    await saved(server, char.id, c => c.hp.current === 4)
+    expect(server.snapshots.find(s => s.label === 'Changes from another device (replaced)')?.character.hp.current).toBe(8)
+
+    // Again, and this time the saved version is taken: this page's change goes into History
+    server.characters.set(char.id, { ...server.characters.get(char.id)!, hp: { current: 10, temp: 0 }, updatedAt: '2030-01-02T00:00:00.000Z' })
+    await damage('1')
+    dialog = await screen.findByRole('alertdialog', undefined, find)
+    await user.click(within(dialog).getByRole('button', { name: 'Use the saved version' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(server.snapshots.find(s => s.label === 'Changes made here (replaced)')?.character.hp.current).toBe(3)
+    // The next change is made to the saved version, so it saves
+    await damage('1')
+    await saved(server, char.id, c => c.hp.current === 9)
+  }, 30000)
+
+  it('changes that couldn’t be saved before the page closed are brought back when it opens again', async () => {
+    const char = wizard(1, { hp: { current: 6, temp: 0 } })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    const closeWhileAppIsDown = async (amount: string) => {
+      renderApp(`/c/${char.id}`)
+      server.failSaves = true
+      await user.type(await screen.findByLabelText(/Amount to damage/, undefined, find), amount)
+      await user.click(screen.getByRole('button', { name: /^Damage/ }))
+      await screen.findByRole('alert', undefined, find)
+      cleanup()
+      server.failSaves = false
+    }
+    // Nothing else changed the character: the sheet carries on from them and saves them
+    await closeWhileAppIsDown('2')
+    renderApp(`/c/${char.id}`)
+    expect(await screen.findByText(/were brought back and saved/, undefined, find)).toBeTruthy()
+    await saved(server, char.id, c => c.hp.current === 4)
+    cleanup()
+    // Another device changed it meanwhile: they go into History instead of over it
+    await closeWhileAppIsDown('1')
+    server.characters.set(char.id, { ...server.characters.get(char.id)!, hp: { current: 9, temp: 0 }, updatedAt: '2030-01-01T00:00:00.000Z' })
+    renderApp(`/c/${char.id}`)
+    expect(await screen.findByText(/are in History/, undefined, find)).toBeTruthy()
+    expect(server.characters.get(char.id)!.hp.current).toBe(9)
+    expect(server.snapshots.find(s => s.label === 'Unsaved changes made on this device')?.character.hp.current).toBe(3)
+  }, 30000)
+
   it('fight effects survive a page refresh', async () => {
     const char = wizard(1, { hp: { current: 6, temp: 0 } })
     fakeServer([char])
@@ -351,6 +411,32 @@ describe('Vault: Recently deleted', () => {
     await user.click(screen.getByRole('button', { name: 'Delete forever' }))
     await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete forever' }))
     await waitFor(() => expect(server.snapshots).toEqual([]))
+  }, SLOW.timeout)
+})
+
+describe('Vault: files that couldn’t be loaded', () => {
+  it('a damaged character comes back from History, and a second file of one moves into History', async () => {
+    const char = wizard(1)
+    const server = fakeServer([])
+    const lastVersion = { stamp: 's0001', savedAt: '2026-11-17T12:00:01.000Z', label: 'Before level 2' }
+    server.snapshots.push({ id: char.id, ...lastVersion, character: char })
+    server.problems.push({ kind: 'unreadable', file: `Test_Wizard_${char.id.slice(0, 8)}.json`, id: char.id, name: char.name, lastVersion })
+    const user = userEvent.setup()
+    renderApp('/')
+    expect((await screen.findByText(/isn’t whole/, undefined, find)).textContent).toMatch(/cut off/)
+    await user.click(screen.getByRole('button', { name: /Bring back the version from/ }))
+    await waitFor(() => expect(server.characters.get(char.id)?.name).toBe('Test Wizard'))
+    expect(server.problems).toEqual([])
+    cleanup()
+
+    // A sync service's copy beside the character's file
+    const file = `Test_Wizard_${char.id.slice(0, 8)} 2.json`
+    server.problems.push({ kind: 'copy', file, id: char.id, name: char.name, mainFile: `Test_Wizard_${char.id.slice(0, 8)}.json`, character: { ...char, hp: { current: 3, temp: 0 } } })
+    renderApp('/')
+    expect(await screen.findByText(/a second file of this character/, undefined, find)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Move to History' }))
+    await waitFor(() => expect(server.problems).toEqual([]))
+    expect(server.snapshots.find(s => s.label === `Extra copy (${file})`)?.character.hp.current).toBe(3)
   }, SLOW.timeout)
 })
 

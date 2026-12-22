@@ -44,14 +44,18 @@ export async function exportEverything(
   homebrew: unknown,
   // Snapshots by character id then file name, stored as on disk (characters/.history/<id>/<file>)
   history?: Record<string, Record<string, unknown>>,
+  // What the app couldn't load, so a backup holds every file: characters it can't read (from a newer
+  // version, say) beside the others, and damaged files and copies as they are, under not-loaded/
+  notLoaded: { characters: unknown[]; files: { file: string; text: string }[] } = { characters: [], files: [] },
 ): Promise<void> {
   const { default: JSZip } = await import('jszip')
   const zip = new JSZip()
   zip.file('homebrew.json', JSON.stringify(homebrew, null, 2))
   const charFolder = zip.folder('characters')!
-  for (const char of characters) {
-    charFolder.file(`${char.name.replace(/[^a-z0-9]/gi, '_')}_${char.id.slice(0, 8)}.json`, JSON.stringify(char, null, 2))
-  }
+  const fileName = (c: { name?: unknown; id?: unknown }) => `${String(c.name ?? '').replace(/[^a-z0-9]/gi, '_').slice(0, 60)}_${String(c.id ?? 'unknown').slice(0, 8)}.json`
+  for (const char of characters) charFolder.file(fileName(char), JSON.stringify(char, null, 2))
+  for (const raw of notLoaded.characters) charFolder.file(fileName((raw ?? {}) as Record<string, unknown>), JSON.stringify(raw, null, 2))
+  for (const f of notLoaded.files) charFolder.file(`not-loaded/${f.file}`, f.text)
   for (const [id, snaps] of Object.entries(history ?? {})) {
     const dir = charFolder.folder(`.history/${id}`)!
     for (const [file, snap] of Object.entries(snaps)) dir.file(file, JSON.stringify(snap))

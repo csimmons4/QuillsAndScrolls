@@ -1,6 +1,6 @@
 import { Fragment, useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
-import { listCharactersFromDisk, saveCharacterToDisk, takeSnapshot } from '../storage/charApi'
+import { SaveConflict, listCharactersFromDisk, saveCharacterToDisk, takeSnapshot } from '../storage/charApi'
 import { useContent } from '../content/ContentProvider'
 import { applyLevelUp, LevelUpChoices, asiLevelsForClass, shiftBaselines } from '../character/levelUp'
 import { totalLevel, profBonus, hpMax } from '../character/derive'
@@ -638,9 +638,12 @@ export default function LevelUp() {
     // Keep the character as it was, so the level-up can be undone from the sheet's History
     await takeSnapshot(char.id, `Before level ${newTotalLevel}`).catch(() => {})
     try {
-      await saveCharacterToDisk(updated)
-    } catch {
-      setSaveError(`Couldn’t save the level-up: the app isn’t answering. Start it again (double-click Start) and try once more.`)
+      // Refused if the character was saved elsewhere (another device) since this page loaded it
+      await saveCharacterToDisk(updated, { base: char.updatedAt })
+    } catch (err) {
+      setSaveError(err instanceof SaveConflict
+        ? `${char.name} was changed on another device or tab while this page was open, so the level-up wasn’t saved over it. Go back to the sheet and open Level Up again.`
+        : `Couldn’t save the level-up: the app isn’t answering. Start it again (double-click Start) and try once more.`)
       return
     }
     navigate(`/c/${char.id}`)
