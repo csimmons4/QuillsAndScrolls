@@ -226,6 +226,13 @@ export function resourceMatchesFeature(r: Pick<ClassResource, 'key' | 'name'>, f
   return rk === fk || rk.startsWith(fk + ' ') || fk.startsWith(rk + ' ')
 }
 
+/** The Armorer's armor model (the subclass choice `armorer-model`, data/subclassChoices.ts), if picked:
+ *  the Guardian's trackers (Defensive Field, Perfected Armor's pull) show until Infiltrator is picked */
+function armorerModel(char: Pick<Character, 'featuresChosen'>): string | undefined {
+  const v = char.featuresChosen.find(f => f.key === 'armorer-model')?.value
+  return Array.isArray(v) ? v[0] : v
+}
+
 export function deriveClassResources(char: Character): ClassResource[] {
   const resources: ClassResource[] = []
   const pb = profBonus(char)
@@ -1155,7 +1162,7 @@ export function deriveClassResources(char: Character): ClassResource[] {
             display: 'Cast Greater Restoration and Heal once each without a slot or material components (alchemist\'s supplies as the focus)',
           })
         }
-        if (cc.subclassSlug === 'armorer' && lvl >= 15) {
+        if (cc.subclassSlug === 'armorer' && lvl >= 15 && armorerModel(char) !== 'infiltrator') {
           resources.push({
             key: 'perfected-armor', name: 'Perfected Armor (Guardian)', classSlug: slug,
             current: get('perfected-armor', pb), max: pb, recharge: 'long',
@@ -1342,7 +1349,7 @@ export function deriveClassResources(char: Character): ClassResource[] {
         if (lvl >= 17) use('rend-mind', 'Rend Mind', 1, 'long', 'Sneak Attack with your psychic blades: WIS save or stunned for 1 minute; again for 3 Psionic Energy dice')
         break
       case 'artificer:armorer':
-        if (lvl >= 3) use('defensive-field', 'Defensive Field (Guardian)', pb, 'long', `Bonus action: ${lvl} temporary HP while you wear the armor (Guardian model)`)
+        if (lvl >= 3 && armorerModel(char) !== 'infiltrator') use('defensive-field', 'Defensive Field (Guardian)', pb, 'long', `Bonus action: ${lvl} temporary HP while you wear the armor (Guardian model)`)
         break
       case 'cleric:forge':
         use('blessing-of-the-forge', 'Blessing of the Forge', 1, 'long', 'End of a long rest: a nonmagical weapon gets +1 to attack and damage, or armor +1 AC, until your next long rest')

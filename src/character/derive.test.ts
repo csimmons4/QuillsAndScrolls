@@ -261,6 +261,18 @@ describe('subclass trackers at the books’ levels, maximums and rests', () => {
     expect(field.display).toContain('9 temporary HP')
     expect(resourceMatchesFeature(field, 'Armor Model')).toBe(true)
   })
+  it("The Guardian's trackers go once an Armorer picks the Infiltrator model (TCoE p.17)", () => {
+    const armorer = (model?: string) => Object.fromEntries(deriveClassResources(makeChar(
+      [{ classSlug: 'artificer', subclassSlug: 'armorer', level: 15 }], {},
+      model ? { featuresChosen: [{ key: 'armorer-model', value: [model] }] } : {},
+    )).map(r => [r.key, r]))
+    for (const keys of [armorer(), armorer('guardian')]) {
+      expect(keys['defensive-field']).toBeDefined()
+      expect(keys['perfected-armor']).toBeDefined()
+    }
+    expect(armorer('infiltrator')['defensive-field']).toBeUndefined()
+    expect(armorer('infiltrator')['perfected-armor']).toBeUndefined()
+  })
   it('Wind Soul comes back on a short rest and lifts 3 + CHA creatures (XGtE p.52)', () => {
     const wind = res('sorcerer', 'storm', 18, { cha: 18 })['wind-soul']
     expect(wind.recharge).toBe('short')
