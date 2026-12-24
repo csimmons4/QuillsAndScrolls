@@ -704,7 +704,103 @@ describe('Class defences and trackers', () => {
   }, SLOW.timeout)
 })
 
+describe('Class forms', () => {
+  it('Starry Form spends a Wild Shape use, changes constellation from 10th level, and a short rest ends it', async () => {
+    const char = makeChar([{ classSlug: 'druid', subclassSlug: 'stars', level: 10 }], { wis: 16, con: 14 }, { name: 'Test Stargazer', hp: { current: 40, temp: 0 } })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await user.click(await screen.findByRole('button', { name: 'Starry Form (2 Wild Shape uses left)' }, find))
+    await user.click(screen.getByRole('button', { name: 'Dragon' }))
+    await saved(server, char.id, c => c.classResources['wild-shape'] === 1)
+    // The Dragon: INT and WIS checks treat a 9 or lower as a 10, and Twinkling Constellations gives flight
+    expect(screen.getAllByTitle('Starry Form: treat a d20 roll of 9 or lower as a 10').length).toBeGreaterThan(0)
+    expect(screen.getByText(/Fly 20ft \(Twinkling Constellations, hover\)/)).toBeTruthy()
+    // A new constellation at the start of a turn: the Archer's arrow joins the attacks, 2d8 + WIS
+    await user.click(screen.getByRole('button', { name: 'Archer' }))
+    const arrow = screen.getAllByText('Luminous Arrow').map(el => el.closest('tr')).find(Boolean)!
+    expect(arrow.textContent).toContain('2d8 +3 radiant')
+    expect(screen.queryByText(/Fly 20ft/)).toBeNull()
+    expect(server.characters.get(char.id)!.classResources['wild-shape']).toBe(1)
+    await user.click(screen.getByRole('button', { name: 'Short Rest' }))
+    await user.click(screen.getByRole('button', { name: 'Finish Rest' }))
+    expect(await screen.findByRole('button', { name: 'Starry Form (2 Wild Shape uses left)' }, find)).toBeTruthy()
+    expect(screen.queryAllByText('Luminous Arrow')).toEqual([])
+  }, SLOW.timeout)
+
+  it('Umbral Form spends 6 sorcery points: fire damage is halved, force damage isn’t', async () => {
+    const char = makeChar([{ classSlug: 'sorcerer', subclassSlug: 'shadow', level: 18 }], { cha: 18 }, { name: 'Test Shadow', hp: { current: 80, temp: 0 } })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await user.click(await screen.findByRole('button', { name: 'Umbral Form (6 sorcery points, 18 left)' }, find))
+    await saved(server, char.id, c => c.classResources['sorcery-points'] === 12)
+    await user.type(screen.getByLabelText(/Amount to damage/), '9')
+    await user.selectOptions(screen.getByLabelText('Damage type'), 'fire')
+    expect(screen.getByText('Resisted: you take 4 of 9')).toBeTruthy()
+    await user.selectOptions(screen.getByLabelText('Damage type'), 'force')
+    expect(screen.queryByText(/^Resisted/)).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Umbral Form · end' }))
+    await user.selectOptions(screen.getByLabelText('Damage type'), 'fire')
+    expect(screen.queryByText(/^Resisted/)).toBeNull()
+  }, SLOW.timeout)
+
+  it('Revelation in Flesh spends a sorcery point a benefit, and its speeds reach the Speed box', async () => {
+    const char = makeChar([{ classSlug: 'sorcerer', subclassSlug: 'aberrant-mind', level: 14 }], { cha: 16 }, { name: 'Test Aberrant' })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await user.click(await screen.findByRole('button', { name: 'Revelation in Flesh (1 sorcery point a benefit, 14 left)' }, find))
+    await user.click(screen.getByRole('button', { name: 'Fly' }))
+    await user.click(screen.getByRole('button', { name: 'Swim' }))
+    await user.click(screen.getByRole('button', { name: 'Start: 2 sorcery points' }))
+    await saved(server, char.id, c => c.classResources['sorcery-points'] === 12)
+    expect(screen.getByText(/Fly 30ft \(Revelation in Flesh, hover\)/)).toBeTruthy()
+    expect(screen.getByText(/Swim 60ft \(Revelation in Flesh\)/)).toBeTruthy()
+  }, SLOW.timeout)
+})
+
 describe('Subclass choices', () => {
+  it('Iron Mind gives WIS saves; with WIS saves already it asks for INT or CHA saves on the Features tab', async () => {
+    const plain = makeChar([{ classSlug: 'ranger', subclassSlug: 'gloom-stalker', level: 7 }], { wis: 14 }, { name: 'Test Ranger', saveProficiencies: ['str', 'dex'] })
+    const cleric = makeChar([{ classSlug: 'cleric', level: 1 }, { classSlug: 'ranger', subclassSlug: 'gloom-stalker', level: 7 }], { int: 12, wis: 14 }, { name: 'Test Cleric Ranger', saveProficiencies: ['wis', 'cha'] })
+    const server = fakeServer([plain, cleric])
+    const user = userEvent.setup()
+    renderApp(`/c/${plain.id}`)
+    const wis = await screen.findByRole('checkbox', { name: 'Wisdom saving throw proficiency' }, find) as HTMLInputElement
+    expect(wis.checked && wis.disabled).toBe(true)
+    expect(wis.title).toBe('Proficient from Iron Mind')
+    await user.click(screen.getByRole('button', { name: 'Features' }))
+    expect(document.getElementById('subclass-choices')).toBeNull()
+    cleanup()
+    renderApp(`/c/${cleric.id}`)
+    await user.click(await screen.findByRole('button', { name: 'Features' }, find))
+    const card = document.getElementById('subclass-choices')!
+    expect(within(card).getByText(/Iron Mind/)).toBeTruthy()
+    await user.click(within(card).getByRole('button', { name: 'Intelligence saves' }))
+    await saved(server, cleric.id, c => c.featuresChosen.some(f => f.key === 'iron-mind' && f.value[0] === 'int'))
+    await user.click(screen.getByRole('button', { name: 'Stats' }))
+    const int = screen.getByRole('checkbox', { name: 'Intelligence saving throw proficiency' }) as HTMLInputElement
+    expect(int.checked && int.disabled).toBe(true)
+  }, SLOW.timeout)
+
+  it('Level Up asks a Samurai who has WIS saves for Elegant Courtier’s pick at 7th level', async () => {
+    const char = makeChar([{ classSlug: 'fighter', subclassSlug: 'samurai', level: 6 }], { str: 16, con: 14 }, {
+      name: 'Test Samurai', saveProficiencies: ['str', 'con', 'wis'], featuresChosen: [{ key: 'samurai-proficiency', value: ['skill:insight'] }],
+    })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}/level-up`)
+    const heading = await screen.findByRole('heading', { name: 'Subclass Choices' }, find)
+    const card = heading.parentElement!
+    expect(within(card).getByText(/Elegant Courtier/)).toBeTruthy()
+    await user.click(within(card).getByRole('button', { name: 'Charisma saves' }))
+    const apply = screen.getAllByRole('button', { name: 'Apply Level Up' })
+    await user.click(apply[apply.length - 1])
+    const after = await saved(server, char.id, c => c.classes[0].level === 7)
+    expect(after.featuresChosen.find(f => f.key === 'elegant-courtier')?.value).toEqual(['cha'])
+  }, SLOW.timeout)
+
   it('a Knowledge cleric chooses two skills with expertise and two languages on the Features tab', async () => {
     const char = makeChar([{ classSlug: 'cleric', subclassSlug: 'knowledge', level: 1 }], { wis: 16 }, { name: 'Test Cleric' })
     const server = fakeServer([char])

@@ -29,6 +29,27 @@ describe('subclass choices (PHB, XGtE, TCoE, SCAG)', () => {
     expect(counts(char('warlock', 'fiend', 3, { 'pact-boon': 'blade' }))).toEqual({})
   })
 
+  it('Iron Mind and Elegant Courtier ask for INT or CHA saves only when WIS saves are had already', () => {
+    const ranger = makeChar([{ classSlug: 'ranger', subclassSlug: 'gloom-stalker', level: 7 }], {}, { saveProficiencies: ['str', 'dex'] })
+    expect(counts(ranger)).toEqual({})
+    // A cleric's WIS saves, or Resilient (Wisdom)'s
+    expect(counts({ ...ranger, saveProficiencies: ['str', 'dex', 'wis'] })).toEqual({ 'iron-mind': 1 })
+    expect(counts({ ...ranger, saveProficiencies: ['wis'], classes: [{ ...ranger.classes[0], level: 6 }] })).toEqual({})
+    // the choice doesn't come with another subclass, or without the saves known
+    expect(counts(makeChar([{ classSlug: 'ranger', subclassSlug: 'hunter', level: 7 }], {}, { saveProficiencies: ['wis'] }))).toEqual({})
+    expect(subclassChoicesOf({ featuresChosen: [], classes: ranger.classes })).toEqual([])
+    expect(counts(makeChar([{ classSlug: 'fighter', subclassSlug: 'samurai', level: 7 }], {}, { saveProficiencies: ['wis'] }))).toEqual({ 'samurai-proficiency': 1, 'elegant-courtier': 1 })
+  })
+
+  it('the Tiger aspect’s two skills, only with the Tiger as the aspect, count without being stored', () => {
+    expect(counts(char('barbarian', 'totem-warrior', 6, { 'totem-aspect': 'bear' }))).toEqual({})
+    expect(counts(char('barbarian', 'totem-warrior', 6, { 'totem-aspect': 'tiger' }))).toEqual({ 'tiger-aspect-skills': 2 })
+    const c = char('barbarian', 'totem-warrior', 6, { 'totem-aspect': 'tiger', 'tiger-aspect-skills': ['stealth', 'survival'] })
+    const items = itemBonusesOf(c, data)
+    expect(skillCharOf(c, effectiveCharOf(c, items, {}), data, featSlugsOf(c), items).skillProficiencies).toEqual(expect.arrayContaining(['stealth', 'survival']))
+    expect(c.skillProficiencies).not.toContain('stealth')
+  })
+
   it('every spell a choice names exists, and every choice names its subclass', () => {
     const slugs = new Set(data.spells.map(s => s.slug))
     for (const c of SUBCLASS_CHOICES) {

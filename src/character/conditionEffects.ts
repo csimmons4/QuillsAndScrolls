@@ -5,13 +5,14 @@ export const DAMAGE_TYPES = ['acid', 'bludgeoning', 'cold', 'fire', 'force', 'li
 export type DamageType = typeof DAMAGE_TYPES[number]
 
 /** Whether a resistance or immunity, as the app writes them, covers a damage type: the type itself,
- *  "all damage", or one that only works against nonmagical attacks ("nonmagical damage", an
- *  elemental's "bludgeoning, piercing and slashing from nonmagical attacks") */
+ *  "all damage", "all damage but psychic" (or "but force and radiant": Umbral Form), or one that only
+ *  works against nonmagical attacks ("nonmagical damage", an elemental's "bludgeoning, piercing and
+ *  slashing from nonmagical attacks") */
 function covers(defense: string, type: DamageType): 'yes' | 'nonmagical' | 'no' {
   const d = defense.toLowerCase()
   if (d === type || d === 'all damage') return 'yes'
-  const but = d.match(/^all damage (?:but|except) (\w+)$/)
-  if (but) return but[1] === type ? 'no' : 'yes'
+  const but = d.match(/^all damage (?:but|except) (\w+(?:(?:, | and | or )\w+)*)$/)
+  if (but) return but[1].split(/, | and | or /).includes(type) ? 'no' : 'yes'
   if (/nonmagical/.test(d)) return d === 'nonmagical damage' || new RegExp(`\\b${type}\\b`).test(d) ? 'nonmagical' : 'no'
   return 'no'
 }

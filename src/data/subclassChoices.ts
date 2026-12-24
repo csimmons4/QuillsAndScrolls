@@ -26,8 +26,9 @@ export interface SubclassChoice {
   counts: Array<[number, number]>
   classSlug: string
   subclassSlug?: string
-  /** In place of a subclass: when this applies (a fighting style, a pact boon) */
-  when?: (char: Pick<Character, 'featuresChosen'>) => boolean
+  /** When this applies: in place of a subclass (a fighting style, a pact boon), or as well as it
+   *  (Iron Mind's pick only with Wisdom saves already, the Tiger aspect's skills) */
+  when?: (char: ChoiceChar) => boolean
   options?: SubclassChoiceOption[]
   /** Skills (keys), weapons (names) or cantrips (slugs) it may come from */
   from?: string[]
@@ -40,6 +41,16 @@ export interface SubclassChoice {
   /** Artisan's tools only (Student of War) */
   artisan?: boolean
 }
+
+/** What the choices look at: the classes and picks, and the saving throws when known */
+export type ChoiceChar = Pick<Character, 'featuresChosen' | 'classes'> & { saveProficiencies?: string[] }
+
+/** Iron Mind and Elegant Courtier: proficiency in INT or CHA saves for a character who already has WIS saves */
+const SAVE_INSTEAD: SubclassChoiceOption[] = [
+  { key: 'int', name: 'Intelligence saves', description: 'Proficiency in Intelligence saving throws' },
+  { key: 'cha', name: 'Charisma saves', description: 'Proficiency in Charisma saving throws' },
+]
+const hasWisSaves = (c: ChoiceChar) => !!c.saveProficiencies?.includes('wis')
 
 // Kensei weapons: simple or martial weapons without the heavy or special property, and the longbow (XGtE p.34)
 const KENSEI_WEAPONS = ['Club', 'Dagger', 'Greatclub', 'Handaxe', 'Javelin', 'Light hammer', 'Mace', 'Quarterstaff', 'Sickle', 'Spear',
@@ -126,6 +137,11 @@ export const SUBCLASS_CHOICES: SubclassChoice[] = [
     { key: 'dueling', name: 'Dueling', description: '+2 to damage rolls with a melee weapon in one hand and no other weapon.' },
     { key: 'two-weapon-fighting', name: 'Two-Weapon Fighting', description: 'Add your ability modifier to the damage of your off-hand attack.' },
   ] },
+  // Iron Mind (XGtE p.42) and Elegant Courtier (XGtE p.31): Wisdom saves, or INT or CHA saves (your choice) if you already have them
+  { key: 'iron-mind', classSlug: 'ranger', subclassSlug: 'gloom-stalker', when: hasWisSaves, feature: 'Iron Mind', label: 'You already have Wisdom saves: Intelligence or Charisma saves instead', kind: 'option', counts: [[7, 1]], options: SAVE_INSTEAD },
+  { key: 'elegant-courtier', classSlug: 'fighter', subclassSlug: 'samurai', when: hasWisSaves, feature: 'Elegant Courtier', label: 'You already have Wisdom saves: Intelligence or Charisma saves instead', kind: 'option', counts: [[7, 1]], options: SAVE_INSTEAD },
+  // Totem Warrior's Aspect of the Tiger (SCAG p.122): two skills
+  { key: 'tiger-aspect-skills', classSlug: 'barbarian', subclassSlug: 'totem-warrior', when: c => subclassChoicePicks(c, 'totem-aspect')[0] === 'tiger', feature: 'Aspect of the Beast', label: 'Tiger: two skills', kind: 'skill', counts: [[6, 2]], from: ['athletics', 'acrobatics', 'stealth', 'survival'] },
   // Superior Technique, the fighting style (TCoE p.42): one maneuver (and a d6 superiority die, a class resource)
   { key: 'superior-technique-maneuver', classSlug: '', when: c => knowsStyle(c, 'superior-technique'), feature: 'Superior Technique', label: 'A maneuver', kind: 'option', counts: [[1, 1]],
     options: BATTLE_MASTER_MANEUVERS.map(m => ({ key: m.slug, name: m.name, description: m.description })) },
@@ -145,11 +161,12 @@ export function choiceCountAt(choice: SubclassChoice, level: number): number {
 }
 
 /** The choices that apply to the character now, how many each allows, and what's picked */
-export function subclassChoicesOf(char: Pick<Character, 'featuresChosen' | 'classes'>): Array<{ choice: SubclassChoice; count: number; picks: string[] }> {
+export function subclassChoicesOf(char: ChoiceChar): Array<{ choice: SubclassChoice; count: number; picks: string[] }> {
   const total = char.classes.reduce((n, c) => n + c.level, 0)
   return SUBCLASS_CHOICES.flatMap(choice => {
     const cls = char.classes.find(c => c.classSlug === choice.classSlug)
-    const applies = choice.when ? choice.when(char) && (!choice.classSlug || !!cls) : !!cls && cls.subclassSlug === choice.subclassSlug
+    const ofClass = !choice.classSlug || (!!cls && (!choice.subclassSlug || cls.subclassSlug === choice.subclassSlug))
+    const applies = ofClass && (!choice.when || choice.when(char))
     if (!applies) return []
     const count = choiceCountAt(choice, choice.classSlug ? cls?.level ?? 0 : total)
     return count > 0 ? [{ choice, count, picks: subclassChoicePicks(char, choice.key).slice(0, count) }] : []
@@ -161,7 +178,7 @@ export interface ChoiceSpell { slug: string; name: string; level: number; source
 
 /** What the character's subclass choices give: skills (and expertise), languages, tools, weapons,
  *  and the spells they teach (cantrips, the affinity spell) */
-export function subclassChoiceEffects(char: Pick<Character, 'featuresChosen' | 'classes'>, spellNames: Map<string, string> = new Map()) {
+export function subclassChoiceEffects(char: ChoiceChar, spellNames: Map<string, string> = new Map()) {
   const out = { skills: [] as ChoiceGrant[], expertise: [] as ChoiceGrant[], languages: [] as ChoiceGrant[], tools: [] as ChoiceGrant[], weapons: [] as ChoiceGrant[], spells: [] as ChoiceSpell[] }
   for (const { choice, picks } of subclassChoicesOf(char)) {
     const source = choice.feature

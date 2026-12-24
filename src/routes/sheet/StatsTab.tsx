@@ -12,6 +12,7 @@ import { NumberInput } from '../../components/NumberInput'
 import { RollMarkChip, AttackRollNote } from '../../components/RollMarkChip'
 import { SNEAK_ATTACK_WHEN } from './featureAttacks'
 import { FightFeatureControls } from './FeatureControls'
+import { ClassFormsStatus } from './ClassForms'
 
 // Weapon proficiency categories: Firearms (Gunner, the giff) covers the DMG's firearms
 const WEAPON_CATEGORIES = ['simple', 'martial', 'firearms'] as const
@@ -280,6 +281,9 @@ export function StatsTab() {
                   {a === 'con' && featBonuses.concentrationAdvantage && (
                     <span className="text-xs bg-amber-100 text-amber-700 rounded px-1.5 py-0.5">War Caster</span>
                   )}
+                  {a === 'con' && classDefs.minimumTen.filter(m => m.on === 'concentration').slice(0, 1).map(m => (
+                    <span key={m.source} className="text-xs bg-violet-100 text-violet-700 rounded px-1.5 py-0.5" title={`${m.source}: to keep concentrating, treat a d20 roll of 9 or lower as a 10`}>Min 10 to concentrate</span>
+                  ))}
                   {/* Advantage/disadvantage (they cancel out) or automatic failure, from potions, Rage, a race, conditions; and Bless dice */}
                   <RollMarkChip mark={saveMarks[a]} />
                   {potionFx.rollBonusDice.map(d => (
@@ -491,6 +495,10 @@ export function StatsTab() {
                     <span className={`flex-1 min-w-0 ${effectiveExpert ? 'font-semibold' : ''}`}>{SKILL_LABELS[skill]}</span>
                     {/* Advantage or disadvantage on this skill's ability checks (potions, Rage, conditions, exhaustion) */}
                     <RollMarkChip mark={skillAdvantages[skill] ? { ...checkMarks[SKILL_ABILITY[skill]], adv: [...checkMarks[SKILL_ABILITY[skill]].adv, ...skillAdvantages[skill]] } : checkMarks[SKILL_ABILITY[skill]]} small />
+                    {/* Starry Form's Dragon: a d20 roll of 9 or lower counts as a 10 on INT and WIS checks */}
+                    {classDefs.minimumTen.filter(m => m.on === SKILL_ABILITY[skill]).slice(0, 1).map(m => (
+                      <span key={m.source} className="text-[10px] font-semibold rounded px-1.5 py-0.5 bg-violet-100 text-violet-700 shrink-0" title={`${m.source}: treat a d20 roll of 9 or lower as a 10`}>Min 10</span>
+                    ))}
                     {isModified && (
                       <button type="button" onClick={() => resetSkill(skill)}
                         title={`Changed by hand. Originally ${skillBaseProf.has(skill) ? (skillBaseExpert.has(skill) ? 'expertise' : 'proficient') : 'not proficient'}. Click to reset.`}
@@ -580,6 +588,8 @@ export function StatsTab() {
               )
             })()}
             <FightFeatureControls />
+            {/* Class forms taken for a while (Starry Form, Umbral Form…) and a totem's effects while raging */}
+            <ClassFormsStatus />
             {/* Wild Shape (druid 2+): take a beast form; the beast's HP soak damage first */}
             {(() => {
               const druid = char.classes.find(c => c.classSlug === 'druid')

@@ -52,6 +52,7 @@ export function SpellsTab() {
     withSpellDamageMod,
     arcaneWardAfterCast,
     attackMark,
+    starryChalice,
   } = useSheet()
 
   /** What gave a spell the class didn't teach: a feat, Strixhaven, or the race (High Elf, a half-elf's heritage) */
@@ -519,6 +520,8 @@ export function SpellsTab() {
                     <div className="flex-1 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-center">
                       <div className="text-2xl font-bold leading-none text-green-800">{heals.dice}{heals.addMod ? ` + ${rowMod(r)}` : ''}</div>
                       <div className="text-[10px] font-bold uppercase tracking-widest mt-1 text-green-700">hit points healed</div>
+                      {/* Starry Form's Chalice: a spell slot's healing heals one more */}
+                      {starryChalice && r.level > 0 && <div className="text-[10px] leading-tight text-green-700 mt-0.5">Chalice: cast with a slot, you or a creature within 30 ft also regains {starryChalice}</div>}
                     </div>
                   )}
                 </div>

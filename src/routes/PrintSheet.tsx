@@ -216,11 +216,19 @@ export default function PrintSheet() {
               <p><span className="font-semibold">Weapons:</span> {model.profChar.weaponProficiencies.join(', ') || 'none'}</p>
               <p><span className="font-semibold">Tools:</span> {model.profChar.toolProficiencies.join(', ') || 'none'}</p>
               <p><span className="font-semibold">Languages:</span> {model.profChar.languages.join(', ') || 'none'}</p>
-              {(resistances.resistances.length > 0 || resistances.immunities.length > 0) && (
+              {(resistances.resistances.length > 0 || resistances.immunities.length > 0 || resistances.conditionImmunities.length > 0 || resistances.advantages.length > 0) && (
                 <p className="mt-1">
                   {resistances.resistances.length > 0 && <><span className="font-semibold">Resistant to:</span> {resistances.resistances.join(', ')}. </>}
-                  {resistances.immunities.length > 0 && <><span className="font-semibold">Immune to:</span> {resistances.immunities.join(', ')}.</>}
+                  {resistances.immunities.length > 0 && <><span className="font-semibold">Immune to:</span> {resistances.immunities.join(', ')}. </>}
+                  {resistances.conditionImmunities.length > 0 && <><span className="font-semibold">Condition immunities:</span> {resistances.conditionImmunities.join(', ')}. </>}
+                  {resistances.advantages.length > 0 && <><span className="font-semibold">Advantage on:</span> {resistances.advantages.join('; ')}.</>}
                 </p>
+              )}
+              {/* What the sheet can't apply itself: Evasion, breathing underwater, Umbral Form's movement */}
+              {resistances.notes.length > 0 && (
+                <ul className="mt-0.5 text-[10px] list-disc pl-4">
+                  {resistances.notes.map(n => <li key={n.name}><span className="font-semibold">{n.source}:</span> {n.name}</li>)}
+                </ul>
               )}
             </section>
 

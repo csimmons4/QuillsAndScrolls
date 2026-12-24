@@ -14,6 +14,7 @@ import { featSlugsOf, itemBonusesOf, effectiveCharOf, skillCharOf } from '../../
 import { grantedProficiencies, withFeatProficiencies } from '../../character/featProficiencies'
 import { subclassChoiceEffects } from '../../data/subclassChoices'
 import { classDefenses, elementalAffinityType } from '../../character/classDefenses'
+import { CLASS_FORMS, classFormsOf, formCost, type ClassForms } from '../../character/classForms'
 import { characterRace, chosenRaceVariants, fizbanBreath, raceResources, raceSpellAbility, raceVariantPicks } from '../../character/race'
 import type { Coin } from '../../character/currency'
 import { useRecentCharacter } from '../../storage/recentCharacter'
@@ -422,6 +423,24 @@ export function useSheetModel() {
       else sessionStorage.removeItem(`qs:fight:${id}`)
     } catch { /* storage unavailable: the effects just won't survive a refresh */ }
   }, [id, fightFor, raging, bladesong, blessed, spellsOnYou, beastForm, astralArms])
+  // Class forms taken for a while (Starry Form, Umbral Form, Revelation in Flesh…, classForms.ts):
+  // session state like the fight effects, kept per character in sessionStorage `qs:forms:<id>`
+  const readForms = (charId: string | undefined): ClassForms => {
+    try { return JSON.parse(sessionStorage.getItem(`qs:forms:${charId}`) ?? '{}') } catch { return {} }
+  }
+  const [formsFor, setFormsFor] = useState(id)
+  const [classForms, setClassForms] = useState<ClassForms>(() => readForms(id))
+  useEffect(() => {
+    if (formsFor === id) return
+    setFormsFor(id); setClassForms(readForms(id))
+  }, [id, formsFor])
+  useEffect(() => {
+    if (formsFor !== id) return
+    try {
+      if (Object.keys(classForms).length) sessionStorage.setItem(`qs:forms:${id}`, JSON.stringify(classForms))
+      else sessionStorage.removeItem(`qs:forms:${id}`)
+    } catch { /* storage unavailable: the forms just won't survive a refresh */ }
+  }, [id, formsFor, classForms])
 
   // Whether the tab bar is pinned to the top of the window (scrolled past its place); the status strip shows then
   const [tabsPinned, setTabsPinned] = useState(false)
@@ -530,15 +549,28 @@ export function useSheetModel() {
   const bodyArmorType = wornArmor.find(a => a.type !== 'shield')?.type
   const shieldWorn = wornArmor.some(a => a.type === 'shield')
 
+  // Class forms on (a form that takes a Wild Shape use isn't, while in a beast form)
+  const formsOn: ClassForms = Object.fromEntries(Object.entries(classForms)
+    .filter(([key]) => !(wildShapeForm && CLASS_FORMS.find(d => d.key === key)?.notInBeastForm)))
   // What class and subclass features give right now: resistances, advantages, speeds, AC and save
   // bonuses (Danger Sense, Aura of Courage, Bladesong, Durable Magic…), each naming its feature
   const classDefs = classDefenses(effectiveChar, {
     raging: raging && barbarianLevel > 0, bladesong, conditions: char.conditions,
     bodyArmor: bodyArmorType, shield: shieldWorn, concentrating: !!char.concentratingOn,
-    attuned: char.equipment.filter(e => e.attuned).length,
+    attuned: char.equipment.filter(e => e.attuned).length, forms: formsOn,
   })
   // Items' advantages, speeds and defences join them, each named by its item (Sentinel Shield, Winged Boots…)
   addItemDefenses(classDefs, itemBonuses.defenses)
+
+  // Starry Form's constellation (Circle of Stars 2): the Archer's arrow is an attack row, the Chalice's
+  // healing shows on healing spells; 2d8 from druid 10 (Twinkling Constellations)
+  const starsDruidLevel = char.classes.find(c => c.classSlug === 'druid' && c.subclassSlug === 'stars')?.level ?? 0
+  const starryConstellation = starsDruidLevel >= 2 ? formsOn['starry-form']?.[0] : undefined
+  const starryRoll = (() => {
+    const wis = abilityModFor(effectiveChar, 'wis')
+    return `${starsDruidLevel >= 10 ? '2d8' : '1d8'}${wis !== 0 ? ` ${formatMod(wis)}` : ''}`
+  })()
+  const starryChalice = starryConstellation === 'chalice' ? starryRoll : null
 
   // Conditions and exhaustion (PHB appendix A): what they change, unless you're immune. A beast
   // form's immunities count too (an elemental can't be grappled or poisoned).
@@ -566,6 +598,7 @@ export function useSheetModel() {
     if (m) saveMarks[m[1].toLowerCase() as Ability].adv.push(raceDef?.name ?? 'Race')
   }
   for (const s of classDefs.saveAdvantage) saveMarks[s.ability].adv.push(s.source)
+  for (const s of classDefs.checkAdvantage) checkMarks[s.ability].adv.push(s.source)
   // Advantage on one skill's checks (Bladesong's Acrobatics, a Rune Knight's runes)
   const skillAdvantages: Record<string, string[]> = {}
   for (const s of classDefs.skillAdvantage) (skillAdvantages[s.skill] ??= []).push(s.source)
@@ -747,7 +780,7 @@ export function useSheetModel() {
     // (and items': at least 30 ft, doubled)
     ...(itemBonuses.walkSpeedMin && walkSpeed === itemBonuses.walkSpeedMin.feet ? [`${walkSpeed}ft ${itemBonuses.walkSpeedMin.source}`] : []),
     ...(itemBonuses.speedMultiplier ? [`×${itemBonuses.speedMultiplier.factor} ${itemBonuses.speedMultiplier.source}`] : []),
-    ...classDefs.speeds.map(s => `${s.mode[0].toUpperCase()}${s.mode.slice(1)} ${moveScale(s.feet ?? walkSpeed)}ft (${s.source}${s.when ? `, ${s.when}` : ''})`),
+    ...classDefs.speeds.map(s => `${s.mode[0].toUpperCase()}${s.mode.slice(1)} ${moveScale(s.feet ?? walkSpeed * (s.times ?? 1))}ft (${s.source}${s.hover ? ', hover' : ''}${s.when ? `, ${s.when}` : ''})`),
   ]
   const sneakDice = sneakAttackDice(char)
   const paladinAura = paladinAuraBonus(char)
@@ -1110,6 +1143,8 @@ export function useSheetModel() {
     const label = (opts.label ?? `Took ${total} damage`) + wardNote
     offerUndo(endured ? `${label}; Relentless Endurance kept you at 1` : label)
     patch(update)
+    // Symbiotic Entity ends when its temporary hit points are gone
+    if (temp > 0 && newTemp === 0) endClassForms(d => !!d.tempHp)
   }
 
   /** Healing and temporary hit points from the Damage box, each undoable */
@@ -1133,6 +1168,8 @@ export function useSheetModel() {
       offerUndo(`${name}: your concentration on ${spell} ended`)
     }
     patch({ conditions: [...char.conditions, name], ...(ends ? { concentratingOn: undefined } : {}) })
+    // Starry Form and Umbral Form end if you're incapacitated
+    if (INCAPACITATING.includes(name) && !conditionImmunities.some(c => c.toLowerCase() === name.toLowerCase())) endClassForms(d => !!d.endsIncapacitated)
   }
 
   /** Sets the exhaustion level. Exhaustion 4 halves your hit point maximum, so hit points above it
@@ -1156,8 +1193,11 @@ export function useSheetModel() {
   })()
   // Elemental Affinity (Draconic 6): CHA to one damage roll of a spell of the ancestor's damage type
   const affinityType = elementalAffinityType(char, DRACONIC_ANCESTRIES)
+  // Radiant Soul (Celestial 6): CHA to one radiant or fire damage roll of a spell
+  const radiantSoul = char.classes.some(c => c.classSlug === 'warlock' && c.subclassSlug === 'celestial' && c.level >= 6)
   const withSpellDamageMod = (slug: string, dice: string): string => {
-    if (affinityType && content.spells.find(s => s.slug === slug)?.damage?.type?.toLowerCase() === affinityType) {
+    const spellType = content.spells.find(s => s.slug === slug)?.damage?.type?.toLowerCase()
+    if ((affinityType && spellType === affinityType) || (radiantSoul && (spellType === 'radiant' || spellType === 'fire'))) {
       const cha = abilityModFor(effectiveChar, 'cha')
       return cha > 0 ? `${dice} ${formatMod(cha)}` : dice
     }
@@ -1325,6 +1365,16 @@ export function useSheetModel() {
         notes: `Save DC ${spellSaveDC(effectiveChar, spellClassSlug, content) + itemBonuses.spellDCBonus}`,
       })
     }
+    // Starry Form's Archer: a luminous arrow when you take the form, then a bonus action each turn
+    if (starryConstellation === 'archer') {
+      rows.push({
+        key: 'starry-archer', name: 'Luminous Arrow',
+        toHit: formatMod(spellAttackBonus(effectiveChar, 'druid', content) + itemBonuses.spellAttackBonus) + rollDice,
+        damage: `${starryRoll} radiant`,
+        rider: concRider && !concRider.weaponOnly ? concRider.dice : undefined,
+        notes: 'Starry Form (Archer) · bonus action · ranged spell attack · 60 ft',
+      })
+    }
     if (char.raceSlug === 'dragonborn') {
       const choice = char.featuresChosen.find(fc => fc.key === 'dragonborn-ancestry')
       const dragon = typeof choice?.value === 'string' ? DRACONIC_ANCESTRIES.find(d => d.slug === choice.value) : undefined
@@ -1381,6 +1431,8 @@ export function useSheetModel() {
       summons: [...char.summons.filter(s => s.templateKey !== 'wild-shape'), form],
       ...(use.max !== null ? { classResources: { ...char.classResources, 'wild-shape': use.current - cost } } : {}),
     })
+    // Using Wild Shape again ends Starry Form and Symbiotic Entity
+    endClassForms(d => !!d.notInBeastForm)
   }
   const revertWildShape = () => patch({ summons: char.summons.filter(s => s.templateKey !== 'wild-shape') })
 
@@ -1407,6 +1459,30 @@ export function useSheetModel() {
     setBladesong(true)
   }
 
+  // Class forms the character has (classForms.ts), started from the Status card
+  const formsAvailable = classFormsOf(char)
+  /** Start a class form with its options: spends its use or points (one a benefit for Revelation in
+   *  Flesh) and gives its temporary hit points. One taking a Wild Shape use can't start in a beast form. */
+  const startClassForm = (key: string, options: string[] = []) => {
+    const f = formsAvailable.find(x => x.def.key === key)
+    if (!f || (f.def.notInBeastForm && wildShapeForm) || (f.def.pick && !options.length)) return
+    const cost = formCost(f.def, options)
+    const use = classResources.find(r => r.key === f.def.cost.resource)
+    if (!use || (use.max !== null && use.current < cost)) return
+    const temp = f.def.tempHp?.(f.classLevel) ?? 0
+    patch({
+      ...(use.max !== null ? { classResources: { ...char.classResources, [use.key]: use.current - cost } } : {}),
+      ...(temp > char.hp.temp ? { hp: { ...char.hp, temp } } : {}),
+    })
+    setClassForms(prev => ({ ...prev, [key]: options }))
+  }
+  /** Changes a form's options while it's on (Twinkling Constellations: a new constellation each turn) */
+  const changeClassForm = (key: string, options: string[]) => setClassForms(prev => prev[key] ? { ...prev, [key]: options } : prev)
+  function endClassForms(which: (def: (typeof CLASS_FORMS)[number]) => boolean = () => true) {
+    setClassForms(prev => Object.fromEntries(Object.entries(prev).filter(([k]) => { const d = CLASS_FORMS.find(x => x.key === k); return !d || !which(d) })))
+  }
+  const endClassForm = (key: string) => endClassForms(d => d.key === key)
+
   /** Arcane Ward (Abjuration 2): casting an abjuration spell of 1st level or higher makes the ward at
    *  full strength the first time after a long rest, and after that restores 2 HP per spell level */
   const arcaneWardAfterCast = (spell: { school: string }, level: number): Partial<Character> => {
@@ -1423,6 +1499,13 @@ export function useSheetModel() {
     bladesong,
     setBladesong,
     startBladesong,
+    classForms: formsOn,
+    formsAvailable,
+    startClassForm,
+    changeClassForm,
+    endClassForm,
+    endClassForms,
+    starryChalice,
     arcaneWardAfterCast,
     spellsOnYou,
     toggleSpellOnYou,

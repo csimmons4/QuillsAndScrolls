@@ -69,6 +69,22 @@ describe('skills, saves and initiative', () => {
     expect(saveMod(rogue, 'cha')).toBe(0)
     expect(saveMod(makeChar([{ classSlug: 'rogue', level: 14 }], { wis: 12 }), 'wis')).toBe(1)
   })
+  it('Iron Mind and Elegant Courtier give WIS saves, or the INT or CHA saves picked when WIS saves are had already (XGtE)', () => {
+    const ranger = (saves: string[], pick?: string) => makeChar([{ classSlug: 'ranger', subclassSlug: 'gloom-stalker', level: 7 }], { int: 14, wis: 12 }, {
+      saveProficiencies: saves, featuresChosen: pick ? [{ key: 'iron-mind', value: [pick] }] : [],
+    })
+    expect(classSaveProficiencies(ranger(['str', 'dex']))).toEqual({ wis: 'Iron Mind' })
+    expect(saveMod(ranger(['str', 'dex']), 'wis')).toBe(1 + 3)
+    // A cleric 1 / ranger: WIS saves already, so INT once picked, and nothing before
+    expect(classSaveProficiencies(ranger(['wis', 'cha']))).toEqual({})
+    expect(classSaveProficiencies(ranger(['wis', 'cha'], 'int'))).toEqual({ int: 'Iron Mind' })
+    expect(saveMod(ranger(['wis', 'cha'], 'int'), 'int')).toBe(2 + 3)
+    // A pick left from before doesn't count without the WIS saves
+    expect(classSaveProficiencies(ranger(['str', 'dex'], 'int'))).toEqual({ wis: 'Iron Mind' })
+    const samurai = makeChar([{ classSlug: 'fighter', subclassSlug: 'samurai', level: 7 }], {}, { saveProficiencies: ['str', 'con', 'wis'], featuresChosen: [{ key: 'elegant-courtier', value: ['cha'] }] })
+    expect(classSaveProficiencies(samurai)).toEqual({ cha: 'Elegant Courtier' })
+    expect(classSaveProficiencies({ ...samurai, classes: [{ ...samurai.classes[0], level: 6 }] })).toEqual({})
+  })
   it('adds the subclass features that put an ability on initiative (XGtE)', () => {
     // Dread Ambusher (Gloom Stalker 3): WIS
     expect(initiativeBonus(makeChar([{ classSlug: 'ranger', subclassSlug: 'gloom-stalker', level: 3 }], { dex: 14, wis: 16 }))).toBe(2 + 3)

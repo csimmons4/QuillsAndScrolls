@@ -16,6 +16,7 @@ import { useSheetModel } from './sheet/useSheetModel'
 import { HistoryButton } from '../components/HistoryDialog'
 import { takeSnapshot } from '../storage/charApi'
 import { SheetContext } from './sheet/SheetContext'
+import { ClassFormChips } from './sheet/ClassForms'
 import { StatsTab } from './sheet/StatsTab'
 import { SpellsTab } from './sheet/SpellsTab'
 import { InventoryTab } from './sheet/InventoryTab'
@@ -181,6 +182,7 @@ export default function Sheet() {
     bladesong,
     setBladesong,
     setRaging,
+    endClassForms,
     blessed,
     setBlessed,
     spellsOnYou,
@@ -783,6 +785,7 @@ export default function Sheet() {
             <button type="button" onClick={() => model.setAstralArms(false)} tabIndex={tabsPinned ? 0 : -1} title="The astral arms vanish"
               className="rounded-full bg-purple-600 text-white text-xs font-semibold px-2 py-0.5 hover:bg-purple-700">Astral Arms ✕</button>
           )}
+          <ClassFormChips pinned={tabsPinned} />
           {[...spellsOnYou].map(key => (
             <button key={key} type="button" onClick={() => toggleSpellOnYou(key)} tabIndex={tabsPinned ? 0 : -1} title="This spell has ended"
               className="rounded-full bg-indigo-600 text-white text-xs font-semibold px-2 py-0.5 hover:bg-indigo-700">
@@ -1002,6 +1005,9 @@ export default function Sheet() {
             {featBonuses.concentrationAdvantage && (
               <p className="text-xs text-center text-green-700 -mt-3 mb-4">Roll with advantage (War Caster)</p>
             )}
+            {classDefs.minimumTen.filter(m => m.on === 'concentration').slice(0, 1).map(m => (
+              <p key={m.source} className="text-xs text-center text-violet-700 -mt-3 mb-4">{m.source} (Dragon): treat a d20 roll of 9 or lower as a 10</p>
+            ))}
             <div className="flex gap-2 justify-end">
               <button type="button" className="btn-secondary" onClick={() => { patch({ concentratingOn: undefined }); setConcCheck(null) }}>
                 Failed — drop it
@@ -1074,6 +1080,7 @@ export default function Sheet() {
                     const r = classResources.find(x => x.key === k)!
                     resets[k] = r.max ?? (char.classResources?.[k] ?? 0)
                   })
+                  endClassForms()   // Starry Form, Umbral Form… (none lasts past an hour)
                   // What a long rest ends rather than refills (an Arcane Ward)
                   const restedResources: Record<string, number> = { ...char.classResources, ...resets, 'breath-weapon-used': 0 }
                   for (const r of classResources) if (r.fades) delete restedResources[r.key]
@@ -1292,6 +1299,7 @@ export default function Sheet() {
                   // Arcane / Natural Recovery: the slots picked come back, and the feature is used for the day
                   const rec = classResources.find(r => (r.key === 'arcane-recovery' || r.key === 'natural-recovery') && r.current > 0)
                   const recovering = Object.entries(recoverSlots).filter(([, n]) => n > 0)
+                  endClassForms()   // an hour's rest: Starry Form, Umbral Form… have ended
                   const recoveredSlots = rec && recovering.length
                     ? Object.fromEntries(Object.entries(char.spellSlots).map(([l, sl]) => [l, { ...sl, used: Math.max(0, sl.used - (recoverSlots[l] ?? 0)) }]))
                     : null

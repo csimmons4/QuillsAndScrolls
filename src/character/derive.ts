@@ -45,10 +45,17 @@ export function saveMod(char: Character, ability: Ability): number {
 export function classSaveProficiencies(char: Character): Partial<Record<Ability, string>> {
   const out: Partial<Record<Ability, string>> = {}
   if (char.classes.some(c => c.classSlug === 'rogue' && c.level >= 15)) out.wis = 'Slippery Mind'
-  // Iron Mind (Gloom Stalker 7) and Elegant Courtier (Samurai 7): Wisdom saves (INT or CHA instead
-  // when you already have them: tick it on the card)
-  if (char.classes.some(c => c.classSlug === 'ranger' && c.subclassSlug === 'gloom-stalker' && c.level >= 7)) out.wis = 'Iron Mind'
-  if (char.classes.some(c => c.classSlug === 'fighter' && c.subclassSlug === 'samurai' && c.level >= 7)) out.wis = 'Elegant Courtier'
+  // Iron Mind (Gloom Stalker 7) and Elegant Courtier (Samurai 7): Wisdom saves, or Intelligence or
+  // Charisma saves when you already have Wisdom's (the subclass choice of the same key; none until picked)
+  const wisOrPick = (cls: string, sub: string, key: string, feature: string) => {
+    if (!char.classes.some(c => c.classSlug === cls && c.subclassSlug === sub && c.level >= 7)) return
+    if (!char.saveProficiencies.includes('wis')) { out.wis = feature; return }
+    const v = char.featuresChosen.find(f => f.key === key)?.value
+    const pick = Array.isArray(v) ? v[0] : v
+    if (pick === 'int' || pick === 'cha') out[pick] = feature
+  }
+  wisOrPick('ranger', 'gloom-stalker', 'iron-mind', 'Iron Mind')
+  wisOrPick('fighter', 'samurai', 'elegant-courtier', 'Elegant Courtier')
   // A Transmuter's Stone set to Constitution saves
   const stone = char.featuresChosen.find(f => f.key === 'transmuters-stone')?.value
   if (char.classes.some(c => c.classSlug === 'wizard' && c.subclassSlug === 'transmutation' && c.level >= 6) && (Array.isArray(stone) ? stone[0] : stone) === 'con-save') out.con = "Transmuter's Stone"

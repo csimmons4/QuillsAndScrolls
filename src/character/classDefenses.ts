@@ -1,6 +1,7 @@
 import type { Ability, Character } from './model'
-import { abilityModFor } from './derive'
+import { abilityModFor, formatMod, profBonus } from './derive'
 import { subclassChoicePicks } from '../data/subclassChoices'
+import type { ClassForms } from './classForms'
 
 /** What the sheet knows right now that some class features depend on */
 export interface ClassDefenseState {
@@ -12,6 +13,8 @@ export interface ClassDefenseState {
   concentrating?: boolean
   /** Magic items attuned to (Soul of Artifice) */
   attuned?: number
+  /** Class forms on (Starry Form's constellation, Revelation in Flesh's benefits): classForms.ts */
+  forms?: ClassForms
 }
 
 /** A defence or bonus, with the feature that gives it */
@@ -27,8 +30,13 @@ export interface ClassDefenses {
   saveAdvantage: { ability: Ability; source: string }[]
   /** Advantage on one skill's checks, marked on that skill (Bladesong's Acrobatics, the runes) */
   skillAdvantage: { skill: string; source: string }[]
-  /** Other speeds; no `feet` = equal to the walking speed */
-  speeds: { mode: 'fly' | 'swim' | 'climb'; feet?: number; source: string; when?: string }[]
+  /** Advantage on one ability's checks, marked on its skills (Giant's Might's Strength) */
+  checkAdvantage: { ability: Ability; source: string }[]
+  /** A d20 roll of 9 or lower counts as a 10: an ability's checks, or the Constitution save to keep
+   *  concentrating (Starry Form's Dragon) */
+  minimumTen: { on: Ability | 'concentration'; source: string }[]
+  /** Other speeds; no `feet` = the walking speed (`times` it: Revelation in Flesh's swim is twice) */
+  speeds: { mode: 'fly' | 'swim' | 'climb'; feet?: number; times?: number; hover?: boolean; source: string; when?: string }[]
   walkBonus: { feet: number; source: string }[]
   initiativeAdvantage: string[]
   acBonus: { bonus: number; source: string }[]
@@ -52,8 +60,8 @@ const RUNE_SKILLS: Record<string, string[]> = { cloud: ['sleightOfHand', 'decept
  *  Rage), Bladesong, the armor worn (Soul of the Forge), concentrating (Durable Magic). */
 export function classDefenses(char: Character, state: ClassDefenseState = {}): ClassDefenses {
   const out: ClassDefenses = {
-    resistances: [], immunities: [], conditionImmunities: [], advantages: [], saveAdvantage: [], skillAdvantage: [],
-    speeds: [], walkBonus: [], initiativeAdvantage: [], acBonus: [], saveBonus: [], concentrationBonus: [], notes: [],
+    resistances: [], immunities: [], conditionImmunities: [], advantages: [], saveAdvantage: [], skillAdvantage: [], checkAdvantage: [],
+    minimumTen: [], speeds: [], walkBonus: [], initiativeAdvantage: [], acBonus: [], saveBonus: [], concentrationBonus: [], notes: [],
   }
   const level = (cls: string, sub?: string) => char.classes.find(c => c.classSlug === cls && (!sub || c.subclassSlug === sub))?.level ?? 0
   const at = (cls: string, sub: string | undefined, lvl: number) => level(cls, sub) >= lvl
@@ -69,6 +77,8 @@ export function classDefenses(char: Character, state: ClassDefenseState = {}): C
   const note = (source: string, name: string) => out.notes.push({ name, source })
   const heavy = state.bodyArmor === 'heavy'
   const intMod = Math.max(1, abilityModFor(char, 'int'))
+  /** The options of a class form that's on (undefined when it's off) */
+  const form = (key: string) => state.forms?.[key]
 
   // ── Barbarian
   if (at('barbarian', undefined, 2)) {
@@ -85,6 +95,28 @@ export function classDefenses(char: Character, state: ClassDefenseState = {}): C
     if (env === 'desert') resist('Storm Soul', 'fire')
     if (env === 'sea') { resist('Storm Soul', 'lightning'); out.speeds.push({ mode: 'swim', feet: 30, source: 'Storm Soul' }); note('Storm Soul', 'You can breathe underwater') }
     if (env === 'tundra') resist('Storm Soul', 'cold')
+  }
+  // Path of the Totem Warrior (PHB p.50, SCAG p.122): the spirit (3rd), aspect (6th) and attunement
+  // (14th) chosen. The Bear spirit's resistances are added with Rage's.
+  if (at('barbarian', 'totem-warrior', 3)) {
+    const spirit = chosen('totem-spirit')[0]
+    const aspect = at('barbarian', 'totem-warrior', 6) ? chosen('totem-aspect')[0] : undefined
+    const attunement = at('barbarian', 'totem-warrior', 14) ? chosen('totem-attunement')[0] : undefined
+    if (aspect === 'bear') advantage('Aspect of the Bear', 'Strength checks made to push, pull, lift or break objects')
+    if (state.raging) {
+      if (spirit === 'eagle' && !heavy) note('Eagle Spirit', 'Other creatures have disadvantage on opportunity attack rolls against you, and you can use the Dash action as a bonus action on your turn')
+      if (spirit === 'elk' && !heavy) out.walkBonus.push({ feet: 15, source: 'Elk Spirit' })
+      if (spirit === 'tiger') note('Tiger Spirit', 'You can add 10 feet to your long jump distance and 3 feet to your high jump distance')
+      if (spirit === 'wolf') note('Wolf Spirit', 'Your friends have advantage on melee attack rolls against any creature within 5 feet of you that is hostile to you')
+      if (attunement === 'bear') note('Bear Attunement', 'Any creature within 5 feet of you that’s hostile to you has disadvantage on attack rolls against targets other than you or another character with this feature, unless it can’t see or hear you or can’t be frightened')
+      if (attunement === 'eagle') out.speeds.push({ mode: 'fly', source: 'Eagle Attunement', when: 'in short bursts: you fall if you end your turn in the air' })
+      if (attunement === 'elk') {
+        const str = abilityModFor(char, 'str')
+        note('Elk Attunement', `As a bonus action on your turn, pass through the space of a Large or smaller creature: it makes a DC ${8 + str + profBonus(char)} Strength save or is knocked prone and takes 1d12 ${formatMod(str)} bludgeoning damage`)
+      }
+      if (attunement === 'tiger') note('Tiger Attunement', 'If you move at least 20 feet in a straight line toward a Large or smaller target right before a melee weapon attack against it, you can make another melee weapon attack against it as a bonus action')
+      if (attunement === 'wolf') note('Wolf Attunement', 'When you hit a Large or smaller creature with a melee weapon attack, you can knock it prone as a bonus action')
+    }
   }
 
   // ── Cleric
@@ -198,6 +230,52 @@ export function classDefenses(char: Character, state: ClassDefenseState = {}): C
   // ── Artificer
   if (at('artificer', 'alchemist', 15)) { resist('Chemical Mastery', 'acid', 'poison'); noCondition('Chemical Mastery', 'poisoned') }
   if (at('artificer', undefined, 20) && (state.attuned ?? 0) > 0) out.saveBonus.push({ bonus: state.attuned!, source: 'Soul of Artifice' })
+
+  // ── Forms taken for a while (classForms.ts), while they're on
+  const druid = level('druid', 'stars')
+  const starry = druid >= 2 ? form('starry-form') : undefined
+  if (starry) {
+    const wis = abilityModFor(char, 'wis')
+    const dice = druid >= 10 ? '2d8' : '1d8'
+    const constellation = starry[0]
+    if (constellation === 'archer') note('Starry Form', `Archer: when you take the form, and as a bonus action on your later turns, a ranged spell attack at a creature within 60 feet deals ${dice} ${formatMod(wis)} radiant damage on a hit`)
+    if (constellation === 'chalice') note('Starry Form', `Chalice: whenever you cast a spell using a spell slot that restores hit points to a creature, you or another creature within 30 feet of you can regain ${dice} ${formatMod(wis)} hit points`)
+    if (constellation === 'dragon') {
+      for (const on of ['int', 'wis', 'concentration'] as const) out.minimumTen.push({ on, source: 'Starry Form' })
+      if (druid >= 10) out.speeds.push({ mode: 'fly', feet: 20, hover: true, source: 'Twinkling Constellations' })
+    }
+    if (druid >= 14) resist('Full of Stars', ...PHYSICAL)
+  }
+  const spores = level('druid', 'spores')
+  if (spores >= 2 && form('symbiotic-entity')) {
+    const halo = spores >= 14 ? 'd10' : spores >= 10 ? 'd8' : spores >= 6 ? 'd6' : 'd4'
+    note('Symbiotic Entity', `Your melee weapon attacks deal an extra 1d6 necrotic damage to any target they hit, and your Halo of Spores deals 2${halo} necrotic damage. It ends early if you lose all its temporary hit points`)
+  }
+  if (at('sorcerer', 'shadow', 18) && form('umbral-form')) {
+    resist('Umbral Form', 'all damage but force and radiant')
+    note('Umbral Form', 'You can move through other creatures and objects as if they were difficult terrain, taking 5 force damage if you end your turn inside an object')
+  }
+  const revelation = at('sorcerer', 'aberrant-mind', 14) ? form('revelation-in-flesh') ?? [] : []
+  if (revelation.includes('sight')) note('Revelation in Flesh', 'You can see any invisible creature within 60 feet of you that isn’t behind total cover')
+  if (revelation.includes('fly')) out.speeds.push({ mode: 'fly', hover: true, source: 'Revelation in Flesh' })
+  if (revelation.includes('swim')) { out.speeds.push({ mode: 'swim', times: 2, source: 'Revelation in Flesh' }); note('Revelation in Flesh', 'You can breathe underwater') }
+  if (revelation.includes('squeeze')) note('Revelation in Flesh', 'You can move through any space as narrow as 1 inch without squeezing, and spend 5 feet of movement to escape from nonmagical restraints or being grappled')
+  if (at('cleric', 'twilight', 6) && form('steps-of-night')) out.speeds.push({ mode: 'fly', source: 'Steps of Night', when: 'in dim light or darkness' })
+  if (at('ranger', 'swarmkeeper', 7) && form('writhing-tide')) out.speeds.push({ mode: 'fly', feet: 10, hover: true, source: 'Writhing Tide' })
+  if (at('fighter', 'rune-knight', 3) && form('giants-might')) {
+    const rk = level('fighter', 'rune-knight')
+    out.saveAdvantage.push({ ability: 'str', source: "Giant's Might" })
+    out.checkAdvantage.push({ ability: 'str', source: "Giant's Might" })
+    note("Giant's Might", `You are Large${rk >= 18 ? ', or Huge if you choose (while Huge, your reach increases by 5 feet)' : ''}. Once on each of your turns, one of your attacks with a weapon or an unarmed strike can deal an extra ${rk >= 18 ? '1d10' : rk >= 10 ? '1d8' : '1d6'} damage to a target on a hit`)
+  }
+  if (at('paladin', 'vengeance', 20) && form('avenging-angel')) {
+    out.speeds.push({ mode: 'fly', feet: 60, source: 'Avenging Angel' })
+    note('Avenging Angel', 'The first time an enemy enters your 30-foot aura or starts its turn there during a battle, it makes a Wisdom save against your spell save DC or is frightened of you for 1 minute or until it takes any damage. Attack rolls against the frightened creature have advantage')
+  }
+  if (at('paladin', 'conquest', 20) && form('invincible-conqueror')) {
+    resist('Invincible Conqueror', 'all damage')
+    note('Invincible Conqueror', 'When you take the Attack action on your turn, you can make one additional attack as part of it, and your melee weapon attacks score a critical hit on a roll of 19 or 20')
+  }
 
   return out
 }

@@ -361,13 +361,27 @@ export default function LevelUp() {
   const needsPactBoon = selectedClass === 'warlock' && nextLevel === 3
     && !char.featuresChosen.find(fc => fc.key === 'pact-boon')
 
+  // Barbarian Totem Warrior choices
+  const isTotemWarrior = selectedClass === 'barbarian' && effectiveSubclassSlug === 'totem-warrior'
+  const totemTierKey = isTotemWarrior
+    ? (nextLevel >= 14 && !char.featuresChosen.find(f => f.key === 'totem-attunement') ? 'totem-attunement'
+      : nextLevel >= 6 && !char.featuresChosen.find(f => f.key === 'totem-aspect') ? 'totem-aspect'
+      : nextLevel >= 3 && !char.featuresChosen.find(f => f.key === 'totem-spirit') ? 'totem-spirit'
+      : null)
+    : null
+  const needsTotemChoice = !!totemTierKey
+
   // Choices this class's subclass asks for, with this level counted (Kensei weapons at 3, 6, 11 and 17;
-  // Arcane Shot options at 3, 7, 10, 15, 18; Divine Soul's affinity): any still to make
+  // Arcane Shot options at 3, 7, 10, 15, 18; Divine Soul's affinity): any still to make. A totem picked
+  // on this page counts (the Tiger aspect's skills), and so do the saves (Iron Mind's pick).
   const classesAfter = currentEntry
     ? char.classes.map(c => c.classSlug === selectedClass ? { ...c, level: nextLevel, subclassSlug: effectiveSubclassSlug } : c)
     : [...char.classes, { classSlug: selectedClass, level: 1, subclassSlug: effectiveSubclassSlug, hitDieRolls: [] }]
   const levelChoices = selectedClass
-    ? subclassChoicesOf({ featuresChosen: char.featuresChosen, classes: classesAfter })
+    ? subclassChoicesOf({
+      featuresChosen: [...char.featuresChosen, ...(needsTotemChoice && totemAnimal ? [{ key: totemTierKey!, value: totemAnimal }] : [])],
+      classes: classesAfter, saveProficiencies: char.saveProficiencies,
+    })
       .filter(o => o.choice.classSlug === selectedClass && o.picks.length < o.count)
     : []
   const choicePicks = (key: string, saved: string[]) => choiceDraft[key] ?? saved
@@ -437,16 +451,6 @@ export default function LevelUp() {
   const HUNTER_CHOICE_LEVELS = [3, 7, 11, 15]
   const needsHunterChoice = isHunterRanger && HUNTER_CHOICE_LEVELS.includes(nextLevel) &&
     !char.featuresChosen.find(f => f.key === `hunter-${nextLevel}`)
-
-  // Barbarian Totem Warrior choices
-  const isTotemWarrior = selectedClass === 'barbarian' && effectiveSubclassSlug === 'totem-warrior'
-  const totemTierKey = isTotemWarrior
-    ? (nextLevel >= 14 && !char.featuresChosen.find(f => f.key === 'totem-attunement') ? 'totem-attunement'
-      : nextLevel >= 6 && !char.featuresChosen.find(f => f.key === 'totem-aspect') ? 'totem-aspect'
-      : nextLevel >= 3 && !char.featuresChosen.find(f => f.key === 'totem-spirit') ? 'totem-spirit'
-      : null)
-    : null
-  const needsTotemChoice = !!totemTierKey
 
   // Barbarian Storm Herald aura choice
   const isStormHerald = selectedClass === 'barbarian' && effectiveSubclassSlug === 'storm-herald'

@@ -3,6 +3,7 @@ import { classDefenses } from './classDefenses'
 import { classSaveProficiencies, deriveClassResources, initiativeFeatures } from './derive'
 import { damageAfterDefenses } from './conditionEffects'
 import { raiseResources } from './levelUp'
+import { CLASS_FORMS, classFormsOf, formCost } from './classForms'
 import { makeChar } from '../test/fixtures'
 
 const char = (classSlug: string, subclassSlug: string | undefined, level: number, chosen: Record<string, string[] | string> = {}, scores = {}) =>
@@ -78,6 +79,96 @@ describe('class defences (PHB, XGtE, TCoE)', () => {
     expect(damageAfterDefenses(20, 'fire', aura, false, true)).toMatchObject({ taken: 10, how: 'resisted' })
     expect(damageAfterDefenses(21, '', aura, false, true)).toMatchObject({ taken: 10, how: 'resisted' })
     expect(damageAfterDefenses(20, 'fire', { resistances: ['fire'], immunities: [] }, false).askSpell).toBeUndefined()
+  })
+})
+
+describe('Totem Warrior (PHB p.50, SCAG p.122)', () => {
+  const totem = (level: number, spirit: string, aspect?: string, attunement?: string) => char('barbarian', 'totem-warrior', level,
+    { 'totem-spirit': spirit, ...(aspect ? { 'totem-aspect': aspect } : {}), ...(attunement ? { 'totem-attunement': attunement } : {}) }, { str: 16 })
+
+  it('the Elk spirit adds 15 ft while raging, not in heavy armor; the Eagle’s Dash and opportunity attacks are a note', () => {
+    expect(classDefenses(totem(3, 'elk'), { raging: true }).walkBonus).toEqual([{ feet: 15, source: 'Elk Spirit' }])
+    expect(classDefenses(totem(3, 'elk')).walkBonus).toEqual([])
+    expect(classDefenses(totem(3, 'elk'), { raging: true, bodyArmor: 'heavy' }).walkBonus).toEqual([])
+    const eagle = classDefenses(totem(3, 'eagle'), { raging: true })
+    expect(eagle.notes[0]).toMatchObject({ source: 'Eagle Spirit', name: expect.stringMatching(/disadvantage on opportunity attack rolls.*Dash action as a bonus action/) })
+    expect(classDefenses(totem(3, 'eagle'), { raging: true, bodyArmor: 'heavy' }).notes).toEqual([])
+  })
+
+  it('the Eagle attunement flies at the walking speed while raging; the Bear aspect gives advantage; the Elk attunement’s DC', () => {
+    const eagle = classDefenses(totem(14, 'bear', 'bear', 'eagle'), { raging: true })
+    expect(eagle.speeds).toEqual([{ mode: 'fly', source: 'Eagle Attunement', when: expect.stringMatching(/short bursts/) }])
+    expect(classDefenses(totem(14, 'bear', 'bear', 'eagle')).speeds).toEqual([])
+    expect(eagle.advantages).toContainEqual({ name: 'Strength checks made to push, pull, lift or break objects', source: 'Aspect of the Bear' })
+    // DC 8 + STR 3 + PB 5; 1d12 + STR
+    expect(classDefenses(totem(14, 'bear', 'bear', 'elk'), { raging: true }).notes[0].name).toMatch(/DC 16 Strength save.*1d12 \+3 bludgeoning/)
+  })
+})
+
+describe('forms taken for a while (classForms.ts)', () => {
+  it('Starry Form: the Dragon’s 10s, its flight from 10th, Full of Stars from 14th; the Chalice and Archer with WIS', () => {
+    const stars = (level: number) => char('druid', 'stars', level, {}, { wis: 16 })
+    expect(classDefenses(stars(2)).minimumTen).toEqual([])
+    const dragon = classDefenses(stars(2), { forms: { 'starry-form': ['dragon'] } })
+    expect(dragon.minimumTen.map(m => m.on)).toEqual(['int', 'wis', 'concentration'])
+    expect(dragon.speeds).toEqual([])
+    expect(classDefenses(stars(10), { forms: { 'starry-form': ['dragon'] } }).speeds).toEqual([{ mode: 'fly', feet: 20, hover: true, source: 'Twinkling Constellations' }])
+    expect(names(classDefenses(stars(13), { forms: { 'starry-form': ['archer'] } }).resistances)).toEqual([])
+    expect(classDefenses(stars(14), { forms: { 'starry-form': ['archer'] } }).resistances).toEqual(['bludgeoning', 'piercing', 'slashing'].map(name => ({ name, source: 'Full of Stars' })))
+    expect(classDefenses(stars(2), { forms: { 'starry-form': ['chalice'] } }).notes[0].name).toMatch(/regain 1d8 \+3 hit points/)
+    expect(classDefenses(stars(10), { forms: { 'starry-form': ['archer'] } }).notes[0].name).toMatch(/2d8 \+3 radiant/)
+    // another circle has no Starry Form
+    expect(classDefenses(char('druid', 'moon', 10), { forms: { 'starry-form': ['dragon'] } }).minimumTen).toEqual([])
+  })
+
+  it('Umbral Form resists all damage but force and radiant, and the damage box halves fire but not force', () => {
+    const shadow = char('sorcerer', 'shadow', 18)
+    const umbral = classDefenses(shadow, { forms: { 'umbral-form': [] } })
+    expect(umbral.resistances).toEqual([{ name: 'all damage but force and radiant', source: 'Umbral Form' }])
+    expect(umbral.notes[0].name).toMatch(/move through other creatures and objects/)
+    expect(classDefenses(char('sorcerer', 'shadow', 17), { forms: { 'umbral-form': [] } }).resistances).toEqual([])
+    const defenses = { resistances: names(umbral.resistances), immunities: [] }
+    expect(damageAfterDefenses(21, 'fire', defenses, true)).toMatchObject({ taken: 10, how: 'resisted' })
+    expect(damageAfterDefenses(21, 'force', defenses, true).taken).toBe(21)
+    expect(damageAfterDefenses(21, 'radiant', defenses, true).taken).toBe(21)
+    // the Bear totem's one exception still works
+    expect(damageAfterDefenses(21, 'psychic', { resistances: ['all damage but psychic'], immunities: [] }, true).taken).toBe(21)
+  })
+
+  it('Revelation in Flesh: each benefit picked, the swim speed twice the walking speed', () => {
+    const aberrant = char('sorcerer', 'aberrant-mind', 14)
+    const fx = classDefenses(aberrant, { forms: { 'revelation-in-flesh': ['fly', 'swim'] } })
+    expect(fx.speeds).toEqual([{ mode: 'fly', hover: true, source: 'Revelation in Flesh' }, { mode: 'swim', times: 2, source: 'Revelation in Flesh' }])
+    expect(fx.notes.map(n => n.name)).toEqual(['You can breathe underwater'])
+    expect(classDefenses(aberrant, { forms: { 'revelation-in-flesh': ['sight'] } }).speeds).toEqual([])
+    expect(classDefenses(char('sorcerer', 'aberrant-mind', 13), { forms: { 'revelation-in-flesh': ['fly'] } }).speeds).toEqual([])
+  })
+
+  it('Steps of Night, Writhing Tide, Giant’s Might, Avenging Angel and Invincible Conqueror', () => {
+    expect(classDefenses(char('cleric', 'twilight', 6), { forms: { 'steps-of-night': [] } }).speeds).toEqual([{ mode: 'fly', source: 'Steps of Night', when: 'in dim light or darkness' }])
+    expect(classDefenses(char('ranger', 'swarmkeeper', 7), { forms: { 'writhing-tide': [] } }).speeds).toEqual([{ mode: 'fly', feet: 10, hover: true, source: 'Writhing Tide' }])
+    const giant = classDefenses(char('fighter', 'rune-knight', 10), { forms: { 'giants-might': [] } })
+    expect(giant.saveAdvantage).toEqual([{ ability: 'str', source: "Giant's Might" }])
+    expect(giant.checkAdvantage).toEqual([{ ability: 'str', source: "Giant's Might" }])
+    expect(giant.notes[0].name).toMatch(/extra 1d8 damage/)
+    expect(classDefenses(char('paladin', 'vengeance', 20), { forms: { 'avenging-angel': [] } }).speeds).toEqual([{ mode: 'fly', feet: 60, source: 'Avenging Angel' }])
+    expect(names(classDefenses(char('paladin', 'conquest', 20), { forms: { 'invincible-conqueror': [] } }).resistances)).toEqual(['all damage'])
+  })
+
+  it('each form spends its own use or points, and Revelation in Flesh a point a benefit', () => {
+    const forms = (c: ReturnType<typeof char>) => classFormsOf(c).map(f => f.def.key)
+    expect(forms(char('druid', 'stars', 2))).toEqual(['starry-form'])
+    expect(forms(char('druid', 'spores', 2))).toEqual(['symbiotic-entity'])
+    expect(forms(char('sorcerer', 'shadow', 17))).toEqual([])
+    const resources = new Set(deriveClassResources(char('sorcerer', 'aberrant-mind', 14)).map(r => r.key))
+    for (const f of CLASS_FORMS) {
+      const c = char(f.classSlug, f.subclassSlug, f.level)
+      expect(deriveClassResources(c).some(r => r.key === f.cost.resource), `${f.key}: ${f.cost.resource}`).toBe(true)
+    }
+    const revelation = CLASS_FORMS.find(f => f.key === 'revelation-in-flesh')!
+    expect(resources.has('sorcery-points')).toBe(true)
+    expect(formCost(revelation, ['fly', 'swim', 'sight'])).toBe(3)
+    expect(CLASS_FORMS.find(f => f.key === 'symbiotic-entity')!.tempHp!(5)).toBe(20)
   })
 })
 
