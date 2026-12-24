@@ -8,6 +8,7 @@ import { formatPurse } from '../character/currency'
 import { cleanFeatDesc } from '../components/FeatPicker'
 import { ABILITY_FULL, ABILITY_LABELS, spellDamageParts, spellDamageText } from './sheet/helpers'
 import { characterBackground } from '../character/background'
+import { SNEAK_ATTACK_WHEN } from './sheet/featureAttacks'
 
 const ORDINAL = ['Cantrips', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th']
 
@@ -38,7 +39,7 @@ export default function PrintSheet() {
   const {
     char, content, level, pb, ac, acSource, maxHp, speed, initiative, passive, passiveInvestigation, passiveInsight,
     effectiveChar, effectiveCharSkills, itemBonuses, paladinAura, resistances, classResources, freeSpells,
-    multiclassMaxes, spellClassSlug, raceDef, featSlugs, attackRows, withSpellDamageMod, spellEntryAbility,
+    multiclassMaxes, spellClassSlug, raceDef, featSlugs, printAttackRows, withSpellDamageMod, spellEntryAbility,
   } = model
 
   const className = (slug: string) => content.classes.find(c => c.slug === slug)?.name ?? slug
@@ -181,16 +182,18 @@ export default function PrintSheet() {
                   </tr>
                 </thead>
                 <tbody>
-                  {attackRows.map(row => (
+                  {/* With the attacks features give in a fight (while raging, the astral arms), each saying when */}
+                  {printAttackRows.map(row => (
                     <tr key={row.key} className="ps-rule border-t align-top">
                       <td className="py-0.5 pr-2 font-semibold">{row.name}</td>
                       <td className="py-0.5 pr-2 tabular-nums whitespace-nowrap">{row.toHit}</td>
-                      <td className="py-0.5 pr-2">{row.damage}{row.rider ? ` + ${row.rider}` : ''}{row.extra?.map(x => ` + ${x.dice} ${x.type}${x.when ? ` (${x.when})` : ''}`).join('')}</td>
+                      <td className="py-0.5 pr-2">{row.damage}{row.rider ? ` + ${row.rider}` : ''}{row.extra?.map(x => ` + ${x.dice} ${x.type}${x.when ? ` (${x.when})` : ''}`).join('')}{row.sneak ? ` + ${row.sneak} Sneak Attack` : ''}</td>
                       <td className="py-0.5 ps-muted text-[9px]">{row.notes}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              {printAttackRows.some(r => r.sneak) && <p className="ps-muted text-[9px] mt-0.5">Sneak Attack: {SNEAK_ATTACK_WHEN}.</p>}
             </section>
 
             {resources.length > 0 && (

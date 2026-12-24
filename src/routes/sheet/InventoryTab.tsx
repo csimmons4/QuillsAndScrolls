@@ -11,6 +11,7 @@ import { ABILITY_FULL, BodySlotKey, fightingStyles, detectBodySlot, isArmorProfi
 import { useSheet } from './SheetContext'
 import { ItemCharges } from './ItemCharges'
 import { chargesLeft } from '../../character/itemCharges'
+import { monkWeaponDamage } from './helpers'
 
 /** The Inventory tab: coin purse, attunement, infusions, loadout and the item lists with the item card */
 export function InventoryTab() {
@@ -71,13 +72,17 @@ export function InventoryTab() {
     attackRows,
     profChar,
   } = useSheet()
+  // Blessing of the Forge's +1 on the weapon or armor it's on
+  const { forgeBlessedItem } = useSheet()
+  const forgeCtx = (item: typeof char.equipment[number]) => ({ forgeBlessed: item === forgeBlessedItem })
   // A weapon's to-hit and damage modifier as its attack row works them out: proficiency, Battle Ready
-  // and Hex Warrior, the magic bonus and a potion on the blade (Dueling and Rage are the attack row's)
+  // and Hex Warrior, the magic bonus and a potion on the blade (Dueling and Rage are the attack row's);
+  // `die`: its damage dice, a monk's Martial Arts die when that's bigger
   const weaponNumbers = (item: typeof char.equipment[number], ws: WeaponStats) => {
-    const bonus = magicBonus(item, artificerLevel, content.items, { hp: char.hp.current, maxHp })
+    const bonus = magicBonus(item, artificerLevel, content.items, { hp: char.hp.current, maxHp, ...forgeCtx(item) })
     const use = weaponUseOf(profChar, item, content.items, bonus)
     const pw = potionWeaponMods(item.name)
-    return { atk: weaponAttackBonus(effectiveChar, ws, use.proficient ? pb : 0, bonus, use) + pw.bonus, dmg: weaponDamageMod(effectiveChar, ws, bonus, use) + pw.bonus }
+    return { atk: weaponAttackBonus(effectiveChar, ws, use.proficient ? pb : 0, bonus, use) + pw.bonus, dmg: weaponDamageMod(effectiveChar, ws, bonus, use) + pw.bonus, die: monkWeaponDamage(char, ws, use.base).damage }
   }
 
   // Top row: the purse and, beside it, Attunement and an artificer's Infusions. Without Infusions that
@@ -868,13 +873,13 @@ export function InventoryTab() {
                   {ws && (
                     (() => {
                       const pw = potionWeaponMods(item.name)
-                      const { atk, dmg } = weaponNumbers(item, ws)
+                      const { atk, dmg, die } = weaponNumbers(item, ws)
                       return (
                         <WeaponStatBlock
-                          ws={ws}
+                          ws={die === ws.damage ? ws : { ...ws, damage: die }}
                           attackBonus={atk}
                           damageMod={dmg}
-                          magicBonus={magicBonus(item, artificerLevel, content.items, { hp: char.hp.current, maxHp })}
+                          magicBonus={magicBonus(item, artificerLevel, content.items, { hp: char.hp.current, maxHp, ...forgeCtx(item) })}
                           attackDice={pw.attackDice}
                           damageDice={pw.damageDice}
                           potionBonus={pw.bonus}
@@ -886,9 +891,9 @@ export function InventoryTab() {
                   {as_ && !ws && (
                     <ArmorStatBlock
                       as_={as_}
-                      computedAC={as_.type === 'light' ? as_.acBase + abilityModFor(effectiveChar, 'dex') + magicBonus(item, artificerLevel, content.items)
-                        : as_.type === 'medium' ? as_.acBase + Math.min(abilityModFor(effectiveChar, 'dex'), mediumDexCap) + magicBonus(item, artificerLevel, content.items)
-                        : as_.type === 'heavy' ? as_.acBase + magicBonus(item, artificerLevel, content.items) || undefined
+                      computedAC={as_.type === 'light' ? as_.acBase + abilityModFor(effectiveChar, 'dex') + magicBonus(item, artificerLevel, content.items, forgeCtx(item))
+                        : as_.type === 'medium' ? as_.acBase + Math.min(abilityModFor(effectiveChar, 'dex'), mediumDexCap) + magicBonus(item, artificerLevel, content.items, forgeCtx(item))
+                        : as_.type === 'heavy' ? as_.acBase + magicBonus(item, artificerLevel, content.items, forgeCtx(item)) || undefined
                         : undefined}
                     />
                   )}
@@ -1237,7 +1242,7 @@ export function InventoryTab() {
                           </div>
                           <span className="text-sm font-semibold text-green-900 truncate">{w.item.name} × 2</span>
                           <div className="flex items-center gap-3 mt-0.5">
-                            <span className="text-xs font-bold text-green-700">{w.ws!.damage}{(() => { const m = weaponNumbers(w.item, w.ws!).dmg; return m ? ` ${formatMod(m)}` : '' })()}{pw.damageDice} {w.ws!.damageType}</span>
+                            <span className="text-xs font-bold text-green-700">{weaponNumbers(w.item, w.ws!).die}{(() => { const m = weaponNumbers(w.item, w.ws!).dmg; return m ? ` ${formatMod(m)}` : '' })()}{pw.damageDice} {w.ws!.damageType}</span>
                             <span className="text-xs text-green-600">{formatMod(atkBonus)}{pw.attackDice} to hit</span>
                           </div>
                         </div>
@@ -1272,7 +1277,7 @@ export function InventoryTab() {
                           </div>
                           <span className="text-sm font-semibold text-green-900 truncate">{w.item.name}</span>
                           <div className="flex items-center gap-3 mt-0.5">
-                            <span className="text-xs font-bold text-green-700">{w.ws!.damage}{(() => { const m = weaponNumbers(w.item, w.ws!).dmg; return m ? ` ${formatMod(m)}` : '' })()}{pw.damageDice} {w.ws!.damageType}</span>
+                            <span className="text-xs font-bold text-green-700">{weaponNumbers(w.item, w.ws!).die}{(() => { const m = weaponNumbers(w.item, w.ws!).dmg; return m ? ` ${formatMod(m)}` : '' })()}{pw.damageDice} {w.ws!.damageType}</span>
                             <span className="text-xs text-green-600">{formatMod(atkBonus)}{pw.attackDice} to hit</span>
                           </div>
                         </div>
@@ -1295,7 +1300,7 @@ export function InventoryTab() {
                               </div>
                               <span className="text-sm font-semibold text-green-900 truncate">{w.item.name}</span>
                               <div className="flex items-center gap-3 mt-0.5">
-                                <span className="text-xs font-bold text-green-700">{w.ws!.damage}{(() => { const m = weaponNumbers(w.item, w.ws!).dmg; return m ? ` ${formatMod(m)}` : '' })()}{pw.damageDice} {w.ws!.damageType}</span>
+                                <span className="text-xs font-bold text-green-700">{weaponNumbers(w.item, w.ws!).die}{(() => { const m = weaponNumbers(w.item, w.ws!).dmg; return m ? ` ${formatMod(m)}` : '' })()}{pw.damageDice} {w.ws!.damageType}</span>
                                 <span className="text-xs text-green-600">{formatMod(atkBonus)}{pw.attackDice} to hit</span>
                               </div>
                             </div>
@@ -1334,7 +1339,7 @@ export function InventoryTab() {
                               </div>
                               <span className="text-sm font-semibold text-green-900 truncate">{w.item.name}</span>
                               <div className="flex items-center gap-3 mt-0.5">
-                                <span className="text-xs font-bold text-green-700">{w.ws!.damage}{(() => { const m = weaponNumbers(w.item, w.ws!).dmg; return m ? ` ${formatMod(m)}` : '' })()}{pw.damageDice} {w.ws!.damageType}</span>
+                                <span className="text-xs font-bold text-green-700">{weaponNumbers(w.item, w.ws!).die}{(() => { const m = weaponNumbers(w.item, w.ws!).dmg; return m ? ` ${formatMod(m)}` : '' })()}{pw.damageDice} {w.ws!.damageType}</span>
                                 <span className="text-xs text-green-600">{formatMod(atkBonus)}{pw.attackDice} to hit</span>
                               </div>
                             </div>
@@ -1344,7 +1349,7 @@ export function InventoryTab() {
                         <div className="flex flex-col gap-1 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2.5">
                           <span className="text-[10px] font-bold text-blue-400 uppercase tracking-widest">Off Hand — Shield</span>
                           <span className="text-sm font-semibold text-blue-900 truncate">{equippedShield.item.name}</span>
-                          <span className="text-xs font-bold text-blue-700 mt-0.5">+{(equippedShield.as_?.acBase ?? 2) + magicBonus(equippedShield.item, artificerLevel, content.items)} AC</span>
+                          <span className="text-xs font-bold text-blue-700 mt-0.5">+{(equippedShield.as_?.acBase ?? 2) + magicBonus(equippedShield.item, artificerLevel, content.items, forgeCtx(equippedShield.item))} AC</span>
                         </div>
                       ) : offHandImpl ? (
                         (() => {
@@ -1608,7 +1613,7 @@ export function InventoryTab() {
                                 return itemRow({ item, idx, badge: 'Which armor?', badgeColor: 'bg-amber-100 text-amber-700', descriptionText: [def?.description, item.notes].filter(Boolean).join('\n\n') || null, showAttune: def?.attunement })
                               }
                               const dex = abilityModFor(effectiveChar, 'dex')
-                              const mb = magicBonus(item, artificerLevel, content.items)
+                              const mb = magicBonus(item, artificerLevel, content.items, forgeCtx(item))
                               const calcAC = as_.type === 'shield' ? `+${as_.acBase + mb} AC` : as_.type === 'light' ? `AC ${as_.acBase + dex + mb}` : as_.type === 'medium' ? `AC ${as_.acBase + Math.min(dex, mediumDexCap) + mb}` : `AC ${as_.acBase + mb}`
                               const warnings: string[] = []
                               if (as_.type !== 'shield' && !isArmorProficient(char, as_, featArmor)) warnings.push('Not proficient')
@@ -1732,8 +1737,8 @@ export function InventoryTab() {
                               const text = [def?.rarity ? def.description : '', item.notes].filter(Boolean).join('\n\n') || null
                               if (!ws) return itemRow({ item, idx, badge: 'Which weapon?', badgeColor: 'bg-amber-100 text-amber-700', descriptionText: text, showAttune: def?.attunement })
                               const pw = potionWeaponMods(item.name)
-                              const dmgMod = weaponNumbers(item, ws).dmg
-                              const dmgStr = ws.damage === '—' ? ws.damage : `${ws.damage}${dmgMod !== 0 ? formatMod(dmgMod) : ''}${pw.damageDice} ${ws.damageType}`
+                              const { dmg: dmgMod, die } = weaponNumbers(item, ws)
+                              const dmgStr = ws.damage === '—' ? ws.damage : `${die}${dmgMod !== 0 ? formatMod(dmgMod) : ''}${pw.damageDice} ${ws.damageType}`
                               const badge = `${dmgStr}${ws.finesse ? ' · Finesse' : ''}${ws.reach ? ' · Reach' : ''}${ws.range ? ` · ${ws.range} ft` : ws.ranged ? ' · Ranged' : ''}`
                               return itemRow({ item, idx, badge, badgeColor: 'bg-green-100 text-green-700', descriptionText: text, showAttune: def?.attunement })
                             })}

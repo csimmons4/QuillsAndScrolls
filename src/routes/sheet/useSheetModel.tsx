@@ -26,6 +26,8 @@ import type { ArmorStats } from '../../content/loaders'
 import { ABILITY_LABELS, Tab, artificerLevelOf, computeFullAC, weaponAbility, deriveResistances, deriveSkillSources, missingProficiencies, resolveArmor, resolveWeapon, magicBonus, isWeaponProficient, weaponUseOf, weaponExtraDamage, weaponMagicOf, fightingStyles, offHandWeapon, weaponAttackBonus, weaponDamageMod, isMonkWeapon } from './helpers'
 import { DRACONIC_ANCESTRIES } from '../../data/raceData'
 import { NumberInput } from '../../components/NumberInput'
+import { forgeBlessedIndex, monkWeaponDamage } from './helpers'
+import { featureAttackRows, sneakAttackOn, type BeastForm } from './featureAttacks'
 
 /** Everything the character sheet works from: its state, what follows from the character (AC,
  *  resources, spells…) and the actions that change it. The tabs read it through `useSheet()`. */
@@ -386,7 +388,8 @@ export function useSheetModel() {
   // (maybe you) cast on you that change AC or speed. They aren't saved with the character and end on a
   // rest; the tab's sessionStorage keeps them through a page refresh (per character, `qs:fight:<id>`).
   type SpellOnYou = 'mage-armor' | 'shield' | 'shield-of-faith' | 'haste' | 'barkskin'
-  type FightEffects = { raging?: boolean; bladesong?: boolean; blessed?: boolean; spellsOnYou?: SpellOnYou[] }
+  // Also a Path of the Beast barbarian's form for this rage, and a monk's summoned Arms of the Astral Self
+  type FightEffects = { raging?: boolean; bladesong?: boolean; blessed?: boolean; spellsOnYou?: SpellOnYou[]; beastForm?: BeastForm; astralArms?: boolean }
   const readFight = (charId: string | undefined): FightEffects => {
     try { return JSON.parse(sessionStorage.getItem(`qs:fight:${charId}`) ?? '{}') } catch { return {} }
   }
@@ -395,6 +398,10 @@ export function useSheetModel() {
   const [bladesong, setBladesong] = useState(() => !!readFight(id).bladesong)
   const [blessed, setBlessed] = useState(() => !!readFight(id).blessed)
   const [spellsOnYou, setSpellsOnYou] = useState<Set<SpellOnYou>>(() => new Set(readFight(id).spellsOnYou ?? []))
+  const [beastForm, setBeastForm] = useState<BeastForm | undefined>(() => readFight(id).beastForm)
+  const [astralArms, setAstralArms] = useState(() => !!readFight(id).astralArms)
+  // The form of the beast is chosen anew each rage
+  useEffect(() => { if (!raging) setBeastForm(undefined) }, [raging])
   const toggleSpellOnYou = (key: SpellOnYou) => setSpellsOnYou(prev => {
     const next = new Set(prev)
     if (next.has(key)) next.delete(key); else next.add(key)
@@ -405,14 +412,15 @@ export function useSheetModel() {
     if (fightFor === id) return
     const f = readFight(id)
     setFightFor(id); setRaging(!!f.raging); setBladesong(!!f.bladesong); setBlessed(!!f.blessed); setSpellsOnYou(new Set(f.spellsOnYou ?? []))
+    setBeastForm(f.beastForm); setAstralArms(!!f.astralArms)
   }, [id, fightFor])
   useEffect(() => {
     if (fightFor !== id) return   // mid-switch: these values are still the previous character's
     try {
-      if (raging || bladesong || blessed || spellsOnYou.size) sessionStorage.setItem(`qs:fight:${id}`, JSON.stringify({ raging, bladesong, blessed, spellsOnYou: [...spellsOnYou] }))
+      if (raging || bladesong || blessed || spellsOnYou.size || astralArms) sessionStorage.setItem(`qs:fight:${id}`, JSON.stringify({ raging, bladesong, blessed, spellsOnYou: [...spellsOnYou], beastForm, astralArms }))
       else sessionStorage.removeItem(`qs:fight:${id}`)
     } catch { /* storage unavailable: the effects just won't survive a refresh */ }
-  }, [id, fightFor, raging, bladesong, blessed, spellsOnYou])
+  }, [id, fightFor, raging, bladesong, blessed, spellsOnYou, beastForm, astralArms])
 
   // Whether the tab bar is pinned to the top of the window (scrolled past its place); the status strip shows then
   const [tabsPinned, setTabsPinned] = useState(false)
@@ -1160,11 +1168,16 @@ export function useSheetModel() {
     damage: string
     rider?: string                  // a concentration spell's extra damage against its target
     extra?: Array<{ dice: string; type: string; when?: string }>  // a magic weapon's own extra damage (Flame Tongue)
+    sneak?: string                  // Sneak Attack's dice ("3d6"): a finesse or ranged weapon (SNEAK_ATTACK_WHEN)
     notes: string
     tone?: 'attuned' | 'unproficient'
     breath?: { used: number; max: number }  // Dragonborn Breath Weapon: once per short rest, or Fizban's PB per long rest
   }
-  const attackRows: AttackRow[] = (() => {
+  // Blessing of the Forge: the weapon or armor it's on has +1 (until the next long rest)
+  const forgeIdx = forgeBlessedIndex(char)
+  const forgeBlessedItem = forgeIdx !== undefined ? char.equipment[forgeIdx] : undefined
+  // `allFeatures`: the attacks features give whatever the fight (the printed sheet's, each saying when)
+  const buildAttackRows = (allFeatures: boolean): AttackRow[] => {
     // In Wild Shape you attack with the beast's natural weapons
     if (wildShapeForm) {
       return wildShapeForm.attacks.map((atk, i) => ({
@@ -1205,6 +1218,11 @@ export function useSheetModel() {
     if (featSlugs.includes('dragon-hide')) {
       rows.push({ key: 'dragon-hide', name: 'Claws (Dragon Hide)', toHit: formatMod(strMod + pb) + rollDice, damage: `1d4 ${formatMod(strMod)} slashing`, notes: 'Natural weapon' })
     }
+    // Weapons features give: Psychic Blades, Form of the Beast, the Armorer's, the astral arms, armor spikes
+    rows.push(...featureAttackRows(effectiveChar, {
+      raging: raging && barbarianLevel > 0, rageDamage, beastForm, astralArms, bodyArmor: !!bodyArmorType,
+      rollDice, rider: concRider, all: allFeatures,
+    }))
     const styles = fightingStyles(char)
     const equippedWeaponCount = char.equipment.filter(e => e.equipped && resolveWeapon(e, content.items)).length
     const offIdx = offHandWeapon(char, content.items)
@@ -1213,7 +1231,7 @@ export function useSheetModel() {
       const ws = resolveWeapon(item, content.items)
       if (!ws) return
       // Bloodrage Greataxe's +2 at half your hit points or fewer
-      const magicCtx = { hp: char.hp.current, maxHp }
+      const magicCtx = { hp: char.hp.current, maxHp, forgeBlessed: item === forgeBlessedItem }
       const bonus = magicBonus(item, artificerLevel, content.items, magicCtx)
       // Dueling: a one-handed melee weapon and no other weapon held
       const dueling = styles.has('dueling') && !ws.ranged && !ws.twoHanded && item.slot !== 'both' && item.slot !== 'dual' && equippedWeaponCount === 1
@@ -1229,17 +1247,22 @@ export function useSheetModel() {
       const songBonus = songOfVictory && !ws.ranged ? songOfVictory : 0
       const atk = weaponAttackBonus(effectiveChar, ws, proficient ? pb : 0, bonus, use) + pw.bonus
       const dmgMod = weaponDamageMod(effectiveChar, ws, bonus, use) + (dueling ? 2 : 0) + pw.bonus + rageBonus + songBonus
+      // A monk weapon rolls the Martial Arts die when it's bigger than its own
+      const dice = monkWeaponDamage(char, ws, use.base)
+      const sneak = ws.damage !== '—' ? sneakAttackOn(char, ws) : undefined
       rows.push({
         key: `weapon-${idx}`, name: item.name,
         toHit: formatMod(atk) + pw.attackDice,
-        damage: ws.damage === '—' ? '—' : `${ws.damage}${dmgMod !== 0 ? ` ${formatMod(dmgMod)}` : ''}${pw.damageDice} ${ws.damageType}`,
+        damage: ws.damage === '—' ? '—' : `${dice.damage}${dmgMod !== 0 ? ` ${formatMod(dmgMod)}` : ''}${pw.damageDice} ${ws.damageType}`,
         rider: concRider && ws.damage !== '—' ? concRider.dice : undefined,
         extra: weaponExtraDamage(item, content.items, ws, magicCtx),
+        sneak,
         notes: [
           proficient ? '' : '⚠ Not proficient',
           ws.heavy && raceDef?.size === 'Small' ? '⚠ Disadvantage (heavy, you are Small)' : '',
           ws.finesse ? 'Finesse' : '',
-          isMonkWeapon(char, ws, use.base) ? 'Monk weapon' : '',
+          isMonkWeapon(char, ws, use.base) ? (dice.martialArts ? `Monk weapon (Martial Arts ${dice.damage.slice(1)})` : 'Monk weapon') : '',
+          magicCtx.forgeBlessed ? 'Blessing of the Forge' : '',
           ability.label ?? '',
           // Range (normal/long), a thrown melee weapon's, reach, loading
           ws.range ? `${ws.thrown && !ws.ranged ? 'Thrown' : 'Range'} ${ws.range} ft` : ws.ranged ? 'Ranged' : '',
@@ -1269,9 +1292,10 @@ export function useSheetModel() {
         rows.push({
           key: `offhand-${idx}`, name: `${item.name} (off-hand)`,
           toHit: formatMod(atk) + pw.attackDice,
-          damage: `${ws.damage}${offMod !== 0 ? ` ${formatMod(offMod)}` : ''}${pw.damageDice} ${ws.damageType}`,
+          damage: `${dice.damage}${offMod !== 0 ? ` ${formatMod(offMod)}` : ''}${pw.damageDice} ${ws.damageType}`,
           rider: concRider ? concRider.dice : undefined,
           extra: weaponExtraDamage(item, content.items, ws, magicCtx),
+          sneak,
           notes: [
             'Bonus action, after attacking with your other hand',
             twfStyle ? 'Two-Weapon Fighting style' : ability.mod > 0 ? `No ${formatMod(ability.mod)} to damage (Two-Weapon Fighting)` : '',
@@ -1316,7 +1340,17 @@ export function useSheetModel() {
       }
     }
     return rows
-  })()
+  }
+  const attackRows = buildAttackRows(false)
+  const printAttackRows = buildAttackRows(true)
+
+  /** Summon the Arms of the Astral Self: a bonus action and 1 ki, for 10 minutes (a rest ends them) */
+  const startAstralArms = () => {
+    const ki = classResources.find(r => r.key === 'ki-points')
+    if (!ki || ki.current < 1) return
+    patch({ classResources: { ...char.classResources, 'ki-points': ki.current - 1 } })
+    setAstralArms(true)
+  }
 
   /** Take a beast form: spends a Wild Shape use. You keep your own INT, WIS and CHA. */
   const enterWildShape = (b: Beast | { name: string; hp: number; ac: number; speed: number }) => {
@@ -1399,6 +1433,13 @@ export function useSheetModel() {
     revertWildShape,
     applyHealing,
     attackRows,
+    printAttackRows,
+    beastForm,
+    setBeastForm,
+    astralArms,
+    setAstralArms,
+    startAstralArms,
+    forgeBlessedItem,
     withSpellDamageMod,
     attuneMax,
     id,

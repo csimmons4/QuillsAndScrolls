@@ -10,6 +10,8 @@ import { useSheet } from './SheetContext'
 import { WILD_SHAPE_BEASTS, ELEMENTAL_FORMS, canElementalWildShape, wildShapeLimits, wildShapeBlocked, formatCr } from '../../data/wildShapeBeasts'
 import { NumberInput } from '../../components/NumberInput'
 import { RollMarkChip, AttackRollNote } from '../../components/RollMarkChip'
+import { SNEAK_ATTACK_WHEN } from './featureAttacks'
+import { FightFeatureControls } from './FeatureControls'
 
 // Weapon proficiency categories: Firearms (Gunner, the giff) covers the DMG's firearms
 const WEAPON_CATEGORIES = ['simple', 'martial', 'firearms'] as const
@@ -176,6 +178,7 @@ export function StatsTab() {
                         {x.when && <span className="text-[11px] text-parchment-500"> {x.when}</span>}
                       </span>
                     ))}
+                    {row.sneak && <span className="block sm:inline text-red-700 font-semibold" title={`Sneak Attack: ${SNEAK_ATTACK_WHEN}`}> + {row.sneak} Sneak Attack</span>}
                   </td>
                   <td className="py-1.5 text-parchment-500 hidden sm:table-cell">{row.notes || '—'}</td>
                 </tr>
@@ -183,6 +186,9 @@ export function StatsTab() {
             </tbody>
           </table>
         </div>
+        {attackRows.some(r => r.sneak) && (
+          <p className="text-[11px] text-parchment-500 mt-1.5"><span className="font-semibold text-red-700">Sneak Attack:</span> {SNEAK_ATTACK_WHEN}.</p>
+        )}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
@@ -561,6 +567,7 @@ export function StatsTab() {
                 </div>
               )
             })()}
+            <FightFeatureControls />
             {/* Wild Shape (druid 2+): take a beast form; the beast's HP soak damage first */}
             {(() => {
               const druid = char.classes.find(c => c.classSlug === 'druid')

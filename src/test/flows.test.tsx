@@ -745,6 +745,125 @@ describe('Subclass choices', () => {
   }, SLOW.timeout)
 })
 
+describe('Attacks that features give', () => {
+  /** The attack row (table row) whose name is `name` */
+  const attackRow = async (name: string) => (await screen.findAllByText(name, undefined, find)).map(el => el.closest('tr')).find(Boolean)!
+
+  it('a Soulknife has Psychic Blades rows, and Sneak Attack shows on them and a rapier but not a club', async () => {
+    const char = makeChar([{ classSlug: 'rogue', subclassSlug: 'soulknife', level: 5 }], { dex: 16 }, {
+      name: 'Test Soulknife', weaponProficiencies: ['simple', 'rapiers'],
+      equipment: [equipped('rapier', 'Rapier', { slot: 'main' }), equipped('club', 'Club')],
+    })
+    fakeServer([char])
+    renderApp(`/c/${char.id}`)
+    const blade = await attackRow('Psychic Blade')
+    expect(blade.textContent).toContain('+6')   // DEX 3 + proficiency 3
+    expect(blade.textContent).toContain('1d6 +3 psychic')
+    expect(blade.textContent).toContain('+ 3d6 Sneak Attack')
+    expect((await attackRow('Psychic Blade (bonus action)')).textContent).toContain('1d4 +3 psychic')
+    expect((await attackRow('Rapier')).textContent).toContain('3d6 Sneak Attack')
+    expect((await attackRow('Club')).textContent).not.toContain('Sneak Attack')
+    expect((await attackRow('Unarmed Strike')).textContent).not.toContain('Sneak Attack')
+    expect(screen.getByText(/once a turn, on a hit with a finesse or ranged weapon/)).toBeTruthy()
+  }, SLOW.timeout)
+
+  it('a Path of the Beast barbarian gets the beast’s weapons once raging, and picks the form', async () => {
+    const char = makeChar([{ classSlug: 'barbarian', subclassSlug: 'beast', level: 3 }], { str: 16, con: 14 }, { name: 'Test Beast' })
+    fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await screen.findByLabelText('Character name', undefined, find)
+    expect(screen.queryByText('Bite (Form of the Beast)')).toBeNull()
+    await user.click(screen.getByRole('button', { name: /^Rage \(/ }))
+    expect((await attackRow('Bite (Form of the Beast)')).textContent).toContain('1d8 +5 piercing')   // STR 3 + Rage 2
+    expect(screen.getByText('Tail (Form of the Beast)')).toBeTruthy()
+    await user.click(within(screen.getByRole('group', { name: 'Form of the Beast' })).getByRole('button', { name: 'Claws' }))
+    expect(screen.queryByText('Bite (Form of the Beast)')).toBeNull()
+    expect((await attackRow('Claws (Form of the Beast)')).textContent).toContain('1d6 +5 slashing')
+    await user.click(screen.getByRole('button', { name: 'Raging · end' }))
+    expect(screen.queryByText('Claws (Form of the Beast)')).toBeNull()
+  }, SLOW.timeout)
+
+  it('an Astral Self monk summons the arms with 1 ki and strikes with them using WIS', async () => {
+    const char = makeChar([{ classSlug: 'monk', subclassSlug: 'astral-self', level: 3 }], { dex: 14, wis: 16 }, { name: 'Test Astral Monk' })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await screen.findByLabelText('Character name', undefined, find)
+    expect(screen.queryByText('Astral Arms')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Astral Arms (1 ki)' }))
+    await saved(server, char.id, c => c.classResources['ki-points'] === 2)
+    const arms = await attackRow('Astral Arms')
+    expect(arms.textContent).toContain('+5')   // WIS 3 + proficiency 2
+    expect(arms.textContent).toContain('1d4 +3 force')
+    await user.click(screen.getByRole('button', { name: 'Astral Arms · end' }))
+    expect(screen.queryByText('Astral Arms')).toBeNull()
+  }, SLOW.timeout)
+
+  it('a monk 5’s dagger rolls the Martial Arts d6, and a dedicated longsword becomes a monk weapon', async () => {
+    const char = makeChar([{ classSlug: 'monk', level: 5 }], { dex: 16, wis: 14 }, {
+      name: 'Test Monk', weaponProficiencies: ['simple', 'shortswords', 'longswords'],
+      equipment: [equipped('dagger', 'Dagger', { slot: 'main' }), equipped('longsword', 'Longsword')],
+      featuresChosen: [{ key: 'optional-features', value: ['monk:dedicated-weapon'] }],
+    })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    const dagger = await attackRow('Dagger')
+    expect(dagger.textContent).toContain('1d6 +3 piercing')
+    expect(dagger.textContent).toContain('Martial Arts d6')
+    expect((await attackRow('Longsword')).textContent).toContain('1d8 slashing')   // STR 10
+    await user.click(screen.getByRole('button', { name: 'Features' }))
+    await user.selectOptions(await screen.findByLabelText(/Your monk weapon/, undefined, find), 'longsword')
+    await saved(server, char.id, c => c.featuresChosen.some(f => f.key === 'dedicated-weapon' && f.value === 'longsword'))
+    await user.click(screen.getByRole('button', { name: 'Stats' }))
+    const longsword = await attackRow('Longsword')
+    expect(longsword.textContent).toContain('1d8 +3 slashing')   // DEX, as a monk weapon
+    expect(longsword.textContent).toContain('Monk weapon')
+  }, SLOW.timeout)
+
+  it('Blessing of the Forge puts +1 on a nonmagical weapon until the next long rest', async () => {
+    const char = makeChar([{ classSlug: 'cleric', subclassSlug: 'forge', level: 1 }], { str: 14, wis: 16 }, {
+      name: 'Test Forge Cleric', weaponProficiencies: ['simple'], equipment: [equipped('mace', 'Mace', { slot: 'main' })],
+    })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    expect((await attackRow('Mace')).textContent).toContain('1d6 +2 bludgeoning')
+    await user.click(screen.getByRole('button', { name: 'Features' }))
+    await user.click(await screen.findByRole('button', { name: 'Bless it' }, find))
+    await saved(server, char.id, c => c.classResources['blessing-of-the-forge'] === 0 && c.featuresChosen.some(f => f.key === 'forge-blessing'))
+    expect(screen.getByText(/is blessed: \+1 to attack and damage rolls/)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Stats' }))
+    const mace = await attackRow('Mace')
+    expect(mace.textContent).toContain('+5')   // STR 2 + proficiency 2 + 1
+    expect(mace.textContent).toContain('1d6 +3 bludgeoning')
+    expect(mace.textContent).toContain('Blessing of the Forge')
+    await user.click(screen.getByRole('button', { name: 'Long Rest' }))
+    await user.click(screen.getByRole('button', { name: 'Begin Long Rest' }))
+    const after = await saved(server, char.id, c => !c.featuresChosen.some(f => f.key === 'forge-blessing'))
+    expect(after.classResources['blessing-of-the-forge']).toBe(1)
+  }, SLOW.timeout)
+
+  it('an Armorer picks the Infiltrator model and gets the Lightning Launcher in armor', async () => {
+    const char = makeChar([{ classSlug: 'artificer', subclassSlug: 'armorer', level: 3 }], { int: 16, dex: 12 }, {
+      name: 'Test Armorer', equipment: [equipped('chain-mail', 'Chain Mail')],
+    })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await attackRow('Thunder Gauntlets')
+    await user.click(screen.getByRole('button', { name: 'Features' }))
+    await user.click(within(document.getElementById('subclass-choices')!).getByRole('button', { name: 'Infiltrator' }))
+    await saved(server, char.id, c => c.featuresChosen.some(f => f.key === 'armorer-model' && f.value[0] === 'infiltrator'))
+    await user.click(screen.getByRole('button', { name: 'Stats' }))
+    const launcher = await attackRow('Lightning Launcher')
+    expect(launcher.textContent).toContain('1d6 +3 lightning')
+    expect(launcher.textContent).toContain('+ 1d6 lightning')
+    expect(screen.queryByText('Thunder Gauntlets')).toBeNull()
+  }, SLOW.timeout)
+})
+
 describe('Notes: campaign board', () => {
   it('saves a note’s new colour, and deletes a note cleanly', async () => {
     const char = wizard(1)

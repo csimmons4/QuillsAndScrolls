@@ -11,6 +11,7 @@ import { isFeatKey } from '../../character/vitals'
 import { ABILITY_LABELS, fightingStyles, toSkillKey } from './helpers'
 import { useSheet } from './SheetContext'
 import { FeatProficiencyPicker } from './FeatProficiencyPicker'
+import { DedicatedWeaponPick, ForgeBlessingPick } from './FeatureControls'
 import { SubclassChoicePicker, type AlreadyHas } from '../../components/SubclassChoicePicker'
 import { subclassChoicesOf } from '../../data/subclassChoices'
 import { FEAT_PROF_KEY, featProficiencyPicks } from '../../character/featProficiencies'
@@ -688,6 +689,7 @@ export function FeaturesTab() {
               <span className="text-[10px] text-indigo-500">{subclassEntry!.name}</span>
             </div>
             {featureTrackers(featureAnchor(cc.classSlug, f), f.name)}
+            {f.name === 'Blessing of the Forge' && <ForgeBlessingPick />}
             {f.name === 'Additional Fighting Style' && championStyle && (
               <div className="mt-2 pl-3 border-l-2 border-amber-300">
                 <div className="text-sm font-medium text-amber-700">Chosen: {championStyle.name}</div>
@@ -1094,6 +1096,7 @@ export function FeaturesTab() {
               <button type="button" className="ml-auto text-xs text-parchment-500 underline hover:text-parchment-800" onClick={() => setOptional(o, false)}>Stop using</button>
             </div>
             {featureTrackers(featureAnchor(cc.classSlug, o), o.name)}
+            {o.slug === 'dedicated-weapon' && <DedicatedWeaponPick />}
             {featureText(featureAnchor(cc.classSlug, o), o.description, 'mt-1')}
           </div>
         )

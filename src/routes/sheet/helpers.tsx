@@ -3,7 +3,7 @@
 import { Character, SKILLS, type Ability } from '../../character/model'
 import { useContent } from '../../content/ContentProvider'
 import { abilityModFor } from '../../character/derive'
-import { infusionBonus, MULTICLASS_PROF_GRANTS } from '../../data/classData'
+import { infusionBonus, MULTICLASS_PROF_GRANTS, optionalFeaturesTaken } from '../../data/classData'
 import { languageChoicePlaceholder, splitRaceLanguages } from '../../data/raceData'
 import { sumFeatBonuses } from '../../character/featBonuses'
 import { itemIsActive } from '../../character/itemBonuses'
@@ -119,7 +119,30 @@ export function detectBodySlot(name: string, description?: string): BodySlotKey 
  *  Avenger's +3, a vestige's by its state), whichever is highest */
 export function magicBonus(item: { name: string; infusion?: string; attuned: boolean; itemSlug?: string; state?: string }, artificerLevel: number, items: ItemDef[] = [], ctx: WeaponContext = {}): number {
   const m = item.name.match(/\+(\d)\b/)
-  return Math.max(m ? parseInt(m[1]) : 0, infusionBonus(item, artificerLevel), weaponMagicOf(item, items, ctx).bonus, armorMagicOf(item, items))
+  return Math.max(m ? parseInt(m[1]) : 0, infusionBonus(item, artificerLevel), weaponMagicOf(item, items, ctx).bonus, armorMagicOf(item, items), ctx.forgeBlessed ? 1 : 0)
+}
+
+/** Blessing of the Forge (Forge Domain 1, XGtE p.19): the nonmagical weapon or armor (a shield counts)
+ *  a Forge cleric touched at the end of a long rest, a magic item with +1 until the next long rest.
+ *  Saved as featuresChosen `forge-blessing` = [equipment index, item name]; the name finds the item
+ *  again if the list has moved. */
+export const FORGE_BLESSING_KEY = 'forge-blessing'
+export function forgeBlessedIndex(char: Pick<Character, 'classes' | 'featuresChosen' | 'equipment'>): number | undefined {
+  if (!char.classes.some(c => c.classSlug === 'cleric' && c.subclassSlug === 'forge')) return undefined
+  const v = char.featuresChosen.find(f => f.key === FORGE_BLESSING_KEY)?.value
+  if (!Array.isArray(v) || v.length < 2) return undefined
+  const at = Number(v[0])
+  if (char.equipment[at]?.name === v[1]) return at
+  const byName = char.equipment.findIndex(e => e.name === v[1])
+  return byName >= 0 ? byName : undefined
+}
+/** What Blessing of the Forge can go on: the weapons and armor carried that aren't magic (equipment indexes) */
+export function forgeBlessingTargets(char: Pick<Character, 'equipment'>, items: ItemDef[]): number[] {
+  return char.equipment.flatMap((item, idx) => {
+    if (!resolveWeapon(item, items) && !resolveArmor(item, items)) return []
+    const magic = !!items.find(i => i.slug === item.itemSlug)?.rarity || !!item.infusion || magicBonus(item, 0, items) > 0
+    return magic ? [] : [idx]
+  })
 }
 
 /** Magic armor's or a shield's own bonus to AC (Elven Chain +1), while attuned when it needs it */
@@ -130,7 +153,11 @@ function armorMagicOf(item: { itemSlug?: string; attuned: boolean }, items: Item
 
 /** What a weapon's magic can depend on besides the weapon: its wielder's hit points (Bloodrage
  *  Greataxe's +2 at half or fewer, Grovelthrash's 2d6 below half) */
-export interface WeaponContext { hp?: number; maxHp?: number }
+export interface WeaponContext {
+  hp?: number; maxHp?: number
+  /** Blessing of the Forge is on the item: +1 (forgeBlessedIndex) */
+  forgeBlessed?: boolean
+}
 
 /** A magic weapon's own magic as it's carried: its bonus to attack and damage rolls and its extra
  *  damage, in the state the player set (a vestige's Awakened; the first until then), and only while
@@ -211,8 +238,51 @@ export function isMonkWeapon(char: Character, ws: WeaponStats, base?: string): b
   const slug = base ?? slugify(ws.label ?? '')
   // Kensei weapons are monk weapons, a longbow or a war pick included (XGtE p.34)
   if (kenseiWeapons(char).some(w => slugify(w) === slug)) return true
+  // Tasha's Dedicated Weapon: the weapon the monk last focused their ki on
+  if (slug && dedicatedWeapon(char) === slug) return true
   if (ws.ranged || ws.twoHanded) return false
   return slug === 'shortsword' || SIMPLE_WEAPON_SLUGS.has(slug)
+}
+
+/** Dedicated Weapon (Tasha's, monk 2): the kind of weapon (its plain slug) chosen after a rest as a
+ *  monk weapon, featuresChosen `dedicated-weapon`; only while the optional feature is taken */
+export const DEDICATED_WEAPON_KEY = 'dedicated-weapon'
+export function dedicatedWeapon(char: Pick<Character, 'featuresChosen'>): string | undefined {
+  if (!optionalFeaturesTaken(char).has('monk:dedicated-weapon')) return undefined
+  const v = char.featuresChosen.find(f => f.key === DEDICATED_WEAPON_KEY)?.value
+  return (typeof v === 'string' ? v : v?.[0]) || undefined
+}
+/** The carried weapons Dedicated Weapon can take: simple or martial, proficient, not heavy, not special
+ *  (the lance, the net) and not a monk weapon already. Each with the slug it's saved as. */
+export function dedicatedWeaponChoices(char: Character, items: ItemDef[]): Array<{ slug: string; name: string }> {
+  const without = { ...char, featuresChosen: char.featuresChosen.filter(f => f.key !== DEDICATED_WEAPON_KEY) }
+  const out = new Map<string, string>()
+  for (const item of char.equipment) {
+    const ws = resolveWeapon(item, items)
+    if (!ws || ws.heavy || ws.firearm || ws.damage === '—') continue
+    const slug = baseWeaponOf(item, items)?.slug ?? slugify(ws.label ?? '')
+    if (!slug || slug === 'lance' || slug === 'net' || out.has(slug)) continue
+    if (!isWeaponProficient(char, item, items) || isMonkWeapon(without, ws, slug)) continue
+    out.set(slug, ws.label ?? item.name)
+  }
+  return [...out].map(([slug, name]) => ({ slug, name }))
+}
+
+/** Martial Arts (PHB p.78): the die a monk's unarmed strikes and monk weapons can use */
+export function martialArtsDie(monkLevel: number): string {
+  return monkLevel >= 17 ? '1d10' : monkLevel >= 11 ? '1d8' : monkLevel >= 5 ? '1d6' : '1d4'
+}
+const diceAverage = (d: string) => {
+  const m = d.match(/^(\d+)d(\d+)$/)
+  return m ? Number(m[1]) * (Number(m[2]) + 1) / 2 : Number(d) || 0
+}
+/** A weapon's damage dice as the character rolls them: a monk weapon uses the Martial Arts die in
+ *  place of its own when that's bigger (a dagger's d6 at monk 5, a shortsword's d8 at 11) */
+export function monkWeaponDamage(char: Character, ws: WeaponStats, base?: string): { damage: string; martialArts: boolean } {
+  const monk = char.classes.find(c => c.classSlug === 'monk')?.level ?? 0
+  if (!monk || ws.damage === '—' || !isMonkWeapon(char, ws, base)) return { damage: ws.damage, martialArts: false }
+  const die = martialArtsDie(monk)
+  return diceAverage(die) > diceAverage(ws.damage) ? { damage: die, martialArts: true } : { damage: ws.damage, martialArts: false }
 }
 
 /** What a weapon attack is made with: `magic` defaults to having a magic bonus (+1, an infusion),
@@ -326,13 +396,16 @@ export function computeFullAC(
   }
   const armorName = armorItem?.name ?? ''
   const hasShield = shieldAcBase > 0
+  // Blessing of the Forge: +1 AC on the armor or shield it's on
+  const forged = forgeBlessedIndex(char)
+  const blessed = (item: Character['equipment'][number] | null) => !!item && forged !== undefined && char.equipment[forged] === item
 
   let baseAC: number
   let source: string
   let stealthDisadv = armorStat?.stealthDisadvantage ?? false
 
   if (armorStat) {
-    const mb = armorItem ? magicBonus(armorItem, artificerLevel, items) : 0
+    const mb = armorItem ? magicBonus(armorItem, artificerLevel, items, { forgeBlessed: blessed(armorItem) }) : 0
     if (armorStat.type === 'light')       { baseAC = armorStat.acBase + dex + mb;             source = armorName }
     else if (armorStat.type === 'medium') { baseAC = armorStat.acBase + Math.min(dex, mediumDexCap) + mb; source = armorName }
     else                                  { baseAC = armorStat.acBase + mb;                    source = armorName }
@@ -391,7 +464,8 @@ export function computeFullAC(
     source = best.label
   }
 
-  if (hasShield) { baseAC += shieldAcBase + (shieldItem ? magicBonus(shieldItem, artificerLevel, items) : 0); source += ' + Shield' }
+  if (hasShield) { baseAC += shieldAcBase + (shieldItem ? magicBonus(shieldItem, artificerLevel, items, { forgeBlessed: blessed(shieldItem) }) : 0); source += ' + Shield' }
+  if (blessed(armorItem) || (hasShield && blessed(shieldItem))) source += ' (Blessing of the Forge)'
   // Dual Wielder: +1 AC while wielding a separate melee weapon in each hand
   if (hasFeat(char, 'dual-wielder')) {
     const { main, off, ws } = weaponsInHands(char, items)

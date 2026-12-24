@@ -11,6 +11,7 @@ import { PortraitPicker } from '../components/PortraitPicker'
 import { FeatAbilityPicker } from '../components/FeatAbilityPicker'
 import { Tab, spellDurationMinutes } from './sheet/helpers'
 import { DAMAGE_TYPES } from '../character/conditionEffects'
+import { FORGE_BLESSING_KEY } from './sheet/helpers'
 import { useSheetModel } from './sheet/useSheetModel'
 import { HistoryButton } from '../components/HistoryDialog'
 import { takeSnapshot } from '../storage/charApi'
@@ -778,6 +779,10 @@ export default function Sheet() {
             <button type="button" onClick={() => setBladesong(false)} tabIndex={tabsPinned ? 0 : -1} title="End the Bladesong"
               className="rounded-full bg-sky-600 text-white text-xs font-semibold px-2 py-0.5 hover:bg-sky-700">Bladesong ✕</button>
           )}
+          {model.astralArms && (
+            <button type="button" onClick={() => model.setAstralArms(false)} tabIndex={tabsPinned ? 0 : -1} title="The astral arms vanish"
+              className="rounded-full bg-purple-600 text-white text-xs font-semibold px-2 py-0.5 hover:bg-purple-700">Astral Arms ✕</button>
+          )}
           {[...spellsOnYou].map(key => (
             <button key={key} type="button" onClick={() => toggleSpellOnYou(key)} tabIndex={tabsPinned ? 0 : -1} title="This spell has ended"
               className="rounded-full bg-indigo-600 text-white text-xs font-semibold px-2 py-0.5 hover:bg-indigo-700">
@@ -1018,6 +1023,7 @@ export default function Sheet() {
               <li>• All spell slots restored</li>
               <li>• All class resources restored</li>
               {char.concentratingOn && <li>• Concentration on {concSpellName} ends</li>}
+              {model.forgeBlessedItem && <li>• Blessing of the Forge on {model.forgeBlessedItem.name} ends</li>}
               {char.exhaustionLevel > 0 && <li>• Exhaustion {char.exhaustionLevel} → {char.exhaustionLevel - 1}</li>}
               {char.activePotions.some(p => p.minutes <= 480) && (
                 <li>• Potion effects end: {char.activePotions.filter(p => p.minutes <= 480).map(p => p.name).join(', ')}</li>
@@ -1060,6 +1066,7 @@ export default function Sheet() {
               <button
                 className="btn btn-primary text-sm"
                 onClick={() => {
+                  model.setAstralArms(false)
                   offerUndo('Long rest taken')
                   setRaging(false); setBladesong(false); setBlessed(false); setSpellsOnYou(new Set())
                   const resets: Record<string, number> = {}
@@ -1101,6 +1108,8 @@ export default function Sheet() {
                     freeSpellUses: {},
                     // A long rest (with food and drink) removes one level of exhaustion
                     exhaustionLevel: Math.max(0, char.exhaustionLevel - 1),
+                    // Blessing of the Forge lasts until this rest (its use comes back, to bless again)
+                    ...(char.featuresChosen.some(f => f.key === FORGE_BLESSING_KEY) ? { featuresChosen: char.featuresChosen.filter(f => f.key !== FORGE_BLESSING_KEY) } : {}),
                     // …and takes 8 hours: effects of 8 hours or less run out
                     ...potionsAfterRest(480),
                     pactSlots: char.pactSlots ? { ...char.pactSlots, used: 0 } : undefined,
@@ -1268,6 +1277,7 @@ export default function Sheet() {
                   return spent > 0 && !(raw >= spent && raw <= hd * spent)
                 })}
                 onClick={() => {
+                  model.setAstralArms(false)   // they last 10 minutes
                   offerUndo('Short rest taken')
                   // An hour's rest: Mage Armor (8 hours) lasts, the shorter spells end
                   setRaging(false); setBladesong(false); setBlessed(false); setSpellsOnYou(prev => new Set([...prev].filter(k => k === 'mage-armor')))

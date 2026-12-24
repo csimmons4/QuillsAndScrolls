@@ -93,6 +93,12 @@ export const SUBCLASS_CHOICES: SubclassChoice[] = [
     { key: 'efreeti', name: 'Efreeti', description: "Fire. Genie's Wrath: fire. Expanded spells: Burning Hands, Scorching Ray, Fireball, Fire Shield, Flame Strike. Elemental Gift: resistance to fire." },
     { key: 'marid', name: 'Marid', description: "Water. Genie's Wrath: cold. Expanded spells: Fog Cloud, Blur, Sleet Storm, Control Water, Cone of Cold. Elemental Gift: resistance to cold." },
   ] },
+  // Armorer (TCoE p.15): the model of the arcane armor, which can change when a rest ends; its special
+  // weapon gets an attack row (sheet/featureAttacks.ts)
+  { key: 'armorer-model', classSlug: 'artificer', subclassSlug: 'armorer', feature: 'Armor Model', label: 'Your armor model, changed when you finish a short or long rest with smith’s tools in hand', kind: 'option', counts: [[3, 1]], options: [
+    { key: 'guardian', name: 'Guardian', description: 'Thunder Gauntlets: each gauntlet counts as a simple melee weapon while you aren’t holding anything in it, and deals 1d8 thunder damage on a hit; a creature hit has disadvantage on attack rolls against targets other than you until the start of your next turn. Defensive Field: as a bonus action, temporary hit points equal to your artificer level (proficiency bonus times a long rest). You can use your Intelligence modifier for the gauntlets’ attack and damage rolls.' },
+    { key: 'infiltrator', name: 'Infiltrator', description: 'Lightning Launcher: a simple ranged weapon (range 90/300 ft) that deals 1d6 lightning damage on a hit; once on each of your turns when you hit a creature with it, you can deal an extra 1d6 lightning damage. Powered Steps: your walking speed increases by 5 feet. Dampening Field: advantage on Dexterity (Stealth) checks. You can use your Intelligence modifier for the launcher’s attack and damage rolls.' },
+  ] },
   // Knowledge Domain (PHB p.59)
   { key: 'knowledge-skills', classSlug: 'cleric', subclassSlug: 'knowledge', feature: 'Blessings of Knowledge', label: 'Two skills, with expertise', kind: 'skill', counts: [[1, 2]], from: ['arcana', 'history', 'nature', 'religion'], expertise: true },
   { key: 'knowledge-languages', classSlug: 'cleric', subclassSlug: 'knowledge', feature: 'Blessings of Knowledge', label: 'Two languages', kind: 'language', counts: [[1, 2]] },
