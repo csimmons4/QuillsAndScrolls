@@ -1848,6 +1848,60 @@ describe('Backgrounds, feats and optional rules', () => {
   }, SLOW.timeout)
 })
 
+describe('Item charges', () => {
+  it('a Wand of Fireballs comes with 7 charges; a long rest takes the roll for 1d6 + 1, and Undo puts them back', async () => {
+    const char = wizard(5)
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await user.click(await screen.findByRole('button', { name: 'Inventory' }, find))
+    await user.click(screen.getAllByRole('button', { name: '+ Wand' })[0])
+    await user.click(await screen.findByRole('button', { name: /^Wand of Fireballs/ }))
+    await saved(server, char.id, c => c.equipment[0]?.chargesMax === 7 && c.equipment[0].charges === 7)
+    expect(await screen.findByTitle('Charges')).toHaveProperty('textContent', '7/7')
+    // Spend three: the card's − (it shows in the side panel and under the row, so take the first)
+    await openItem(user, 'Wand of Fireballs')
+    expect((await screen.findAllByText(/Regains 1d6 \+ 1 at dawn/)).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/On a 1, the wand crumbles into ashes/).length).toBeGreaterThan(0)
+    for (let i = 0; i < 3; i++) await user.click(screen.getAllByRole('button', { name: 'Spend a charge' })[0])
+    await saved(server, char.id, c => c.equipment[0].charges === 4)
+    // The long rest asks what the 1d6 + 1 came to
+    await user.click(screen.getByRole('button', { name: 'Long Rest' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Long rest' })
+    expect(within(dialog).getByText(/4\/7 · 1d6 \+ 1/)).toBeTruthy()
+    await user.type(within(dialog).getByLabelText('Wand of Fireballs charges rolled'), '2')
+    await user.click(within(dialog).getByRole('button', { name: 'Begin Long Rest' }))
+    await saved(server, char.id, c => c.equipment[0].charges === 6)
+    await user.click(await screen.findByRole('button', { name: 'Undo' }))
+    await saved(server, char.id, c => c.equipment[0].charges === 4)
+  }, SLOW.timeout)
+
+  it("the card's Dawn takes the roll, or refills an item that regains all; an older item gets its charges when the sheet opens", async () => {
+    const char = wizard(5, {
+      equipment: [
+        equipped('wand-of-fireballs', 'Wand of Fireballs', { equipped: false, chargesMax: 7, charges: 1 }),
+        equipped('wand-of-smiles', 'Wand of Smiles', { equipped: false, chargesMax: 3, charges: 0 }),
+        equipped('wand-of-magic-missiles', 'Wand of Magic Missiles', { equipped: false }),
+      ],
+    })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    // Carried before charges were read: filled in, full; the numbers already there stay
+    await saved(server, char.id, c => c.equipment[2].chargesMax === 7 && c.equipment[2].charges === 7)
+    expect(server.characters.get(char.id)!.equipment[0].charges).toBe(1)
+    await user.click(await screen.findByRole('button', { name: 'Inventory' }, find))
+    await openItem(user, 'Wand of Fireballs')
+    await user.click((await screen.findAllByRole('button', { name: 'Dawn' }))[0])
+    await user.type((await screen.findAllByLabelText('Wand of Fireballs charges rolled'))[0], '5')
+    await user.click(screen.getAllByRole('button', { name: 'Regain' })[0])
+    await saved(server, char.id, c => c.equipment[0].charges === 6)
+    await openItem(user, 'Wand of Smiles')
+    await user.click((await screen.findAllByRole('button', { name: 'Dawn' }))[0])
+    await saved(server, char.id, c => c.equipment[1].charges === 3)
+  }, SLOW.timeout)
+})
+
 describe('Error boundary', () => {
   it('shows what went wrong instead of a blank page', () => {
     const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})

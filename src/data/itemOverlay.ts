@@ -516,6 +516,18 @@ ITEM_OVERLAY.moonblade = {
 // Hazirawn works for anyone (+1, 1d6 necrotic) and more for the one attuned to it (+2, 2d6)
 ITEM_OVERLAY.hazirawn = { ...ITEM_OVERLAY.hazirawn, weaponBonus: 2, extraDamage: [{ dice: '2d6', type: 'necrotic' }], unattuned: { weaponBonus: 1, extraDamage: [{ dice: '1d6', type: 'necrotic' }] } }
 
+// Charges the page doesn't give in so many words (mergeItems reads the rest: "This wand has 7 charges…").
+// null: the page's charges belong to one of its kinds, not the item.
+const ITEM_CHARGES: Record<string, ItemDef['charges']> = {
+  // "has the magical properties of a staff of power"
+  blackstaff: { max: 20, regain: '2d8 + 4', at: 'dawn', lastCharge: 'If you expend the last charge, roll a d20. On a 1, the staff retains its +2 bonus to attack and damage rolls but loses all other properties. On a 20, the staff regains 1d8 + 2 charges.' },
+  // "functions as a Wand of Enemy Detection. It regains all of its expended charges at dawn and isn't at risk of crumbling"
+  waythe: { max: 7, regain: 'all', at: 'dawn' },
+  // The 24 charges are the goat of traveling's (one of the figurines)
+  'figurine-of-wondrous-power': null,
+}
+for (const [slug, charges] of Object.entries(ITEM_CHARGES)) ITEM_OVERLAY[slug] = { ...ITEM_OVERLAY[slug], charges }
+
 // Full item fields for potions that exist only in this overlay (overlay-only entries
 // skip schema parsing, so every required ItemDef field must be present).
 function potionEntry(name: string, rarity: string, description: string): Partial<ItemDef> {

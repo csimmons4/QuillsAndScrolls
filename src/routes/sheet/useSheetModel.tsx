@@ -20,6 +20,7 @@ import { useRecentCharacter } from '../../storage/recentCharacter'
 import { useConfirm } from '../../components/ConfirmDialog'
 import { featArmorKinds } from '../../character/proficiencies'
 import { runningPotions, sumPotionEffects } from '../../character/potionEffects'
+import { withBookCharges } from '../../character/itemCharges'
 import { DAMAGE_TYPES, INCAPACITATING, conditionEffects, damageAfterDefenses, noMark, type DamageType, type RollMark } from '../../character/conditionEffects'
 import type { ArmorStats } from '../../content/loaders'
 import { ABILITY_LABELS, Tab, artificerLevelOf, computeFullAC, weaponAbility, deriveResistances, deriveSkillSources, missingProficiencies, resolveArmor, resolveWeapon, magicBonus, isWeaponProficient, weaponUseOf, weaponExtraDamage, weaponMagicOf, fightingStyles, offHandWeapon, weaponAttackBonus, weaponDamageMod, isMonkWeapon } from './helpers'
@@ -109,6 +110,8 @@ export function useSheetModel() {
   const [recoverSlots, setRecoverSlots] = useState<Record<string, number>>({})
   const [songOfRestRoll, setSongOfRestRoll] = useState('')
   const [longRestOpen, setLongRestOpen] = useState(false)
+  // Long rest: what the player rolled for each item regaining a rolled amount of charges (by item index)
+  const [longRestChargeRolls, setLongRestChargeRolls] = useState<Record<number, number>>({})
   const { askConfirm, confirmDialog } = useConfirm()
   // All Proficiencies card: edit mode and the "Other…" boxes
   const [profEditing, setProfEditing] = useState(false)
@@ -353,6 +356,15 @@ export function useSheetModel() {
     backfilledId.current = char.id
     const updates = missingProficiencies(char, content)
     if (updates) save({ ...char, ...updates })
+  }, [char, content, save])
+
+  // Items whose page gives their charges (a wand's 7) get them, full, when added or when the sheet
+  // opens; charges the player set up stay as they are. (From charRef: an effect above may have just saved.)
+  useEffect(() => {
+    const cur = charRef.current ?? char
+    if (!cur || content.loading) return
+    const equipment = withBookCharges(cur.equipment, content.items)
+    if (equipment) save({ ...cur, equipment })
   }, [char, content, save])
 
   // Quick find (⌘K / Ctrl+K): jump to any spell, item, feature, feat or tab
@@ -1477,6 +1489,8 @@ export function useSheetModel() {
     setShortRestRolls,
     longRestOpen,
     setLongRestOpen,
+    longRestChargeRolls,
+    setLongRestChargeRolls,
     askConfirm,
     confirmDialog,
     profEditing,

@@ -9,6 +9,8 @@ import { CoinEmblem, COIN_MARK, PouchIcon, ScaleIcon, QuillIcon } from '../../co
 import type { ItemDef, WeaponStats } from '../../content/loaders'
 import { ABILITY_FULL, BodySlotKey, fightingStyles, detectBodySlot, isArmorProficient, magicBonus, resolveArmor, resolveWeapon, weaponAttackBonus, weaponDamageMod, weaponExtraDamage, weaponUseOf, baseArmorChoices, baseWeaponChoices, baseWeaponOf } from './helpers'
 import { useSheet } from './SheetContext'
+import { ItemCharges } from './ItemCharges'
+import { chargesLeft } from '../../character/itemCharges'
 
 /** The Inventory tab: coin purse, attunement, infusions, loadout and the item lists with the item card */
 export function InventoryTab() {
@@ -1047,30 +1049,7 @@ export function InventoryTab() {
                   </div>
                   <input className="input text-xs py-1 w-full" placeholder="Notes…" value={item.notes}
                     onChange={e => { const eq=[...char.equipment]; eq[idx]={...eq[idx],notes:e.target.value}; patch({equipment:eq}) }} />
-                  {item.chargesMax !== undefined ? (
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs text-parchment-600 shrink-0">Charges:</span>
-                      <button type="button" className="w-5 h-5 rounded border border-parchment-200 text-parchment-500 hover:border-parchment-400 text-xs font-bold"
-                        onClick={() => { const eq=[...char.equipment]; eq[idx]={...eq[idx],charges:Math.max(0,(item.charges??item.chargesMax??0)-1)}; patch({equipment:eq}) }}>−</button>
-                      <span className="text-sm font-semibold w-5 text-center">{item.charges ?? item.chargesMax}</span>
-                      <span className="text-xs text-parchment-400">/</span>
-                      <input type="number" min={1} max={999} className="input text-xs py-0.5 w-12 text-center"
-                        value={item.chargesMax}
-                        onChange={e => { const val=parseInt(e.target.value,10); if(!isNaN(val)&&val>=1){const eq=[...char.equipment];eq[idx]={...eq[idx],chargesMax:val,charges:Math.min(item.charges??val,val)};patch({equipment:eq})} }} />
-                      <button type="button" className="w-5 h-5 rounded border border-parchment-200 text-parchment-500 hover:border-parchment-400 text-xs font-bold"
-                        onClick={() => { const eq=[...char.equipment]; eq[idx]={...eq[idx],charges:Math.min(item.chargesMax!,(item.charges??item.chargesMax??0)+1)}; patch({equipment:eq}) }}>+</button>
-                      <label className="flex items-center gap-1 text-xs cursor-pointer ml-1">
-                        <input type="checkbox" checked={!!item.rechargesOnLongRest}
-                          onChange={e => { const eq=[...char.equipment]; eq[idx]={...eq[idx],rechargesOnLongRest:e.target.checked}; patch({equipment:eq}) }} />
-                        <span>Recharge LR</span>
-                      </label>
-                      <button type="button" className="text-xs text-parchment-300 hover:text-red-500 ml-auto"
-                        onClick={() => { const eq=[...char.equipment]; eq[idx]={...eq[idx],chargesMax:undefined,charges:undefined,rechargesOnLongRest:undefined}; patch({equipment:eq}) }}>✕ charges</button>
-                    </div>
-                  ) : (
-                    <button type="button" className="text-xs text-parchment-400 hover:text-parchment-700"
-                      onClick={() => { const eq=[...char.equipment]; eq[idx]={...eq[idx],chargesMax:1,charges:1}; patch({equipment:eq}) }}>＋ Add charges</button>
-                  )}
+                  <ItemCharges idx={idx} item={item} />
                 </div>
               </article>
             )
@@ -1099,7 +1078,7 @@ export function InventoryTab() {
                       <span className="text-[11px] bg-parchment-100 text-parchment-500 px-1.5 py-0.5 rounded-full font-medium shrink-0">×{item.quantity}</span>
                     )}
                     {item.chargesMax !== undefined && (
-                      <span className="text-[11px] bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded-full font-medium shrink-0">{item.charges ?? item.chargesMax}/{item.chargesMax}</span>
+                      <span className="text-[11px] bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded-full font-medium shrink-0" title="Charges">{chargesLeft(item)}/{item.chargesMax}</span>
                     )}
                     {item.equipped && <span className="text-[10px] font-bold text-green-600 shrink-0">● Equipped</span>}
                     {/* Rarity once: as the badge on the right for magic items, here when the badge shows stats */}

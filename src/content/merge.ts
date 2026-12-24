@@ -4,6 +4,7 @@ import {
   type SpellDef, type FeatDef, type ItemDef, type RaceDef, type BackgroundDef, type ClassDef,
 } from './loaders'
 import { enrichSpell } from './spellDerivation'
+import { withCharges } from './itemCharges'
 
 const HOMEBREW_SOURCE = { site: 'homebrew', license: 'homebrew', url: '' }
 
@@ -185,7 +186,8 @@ export function mergeItems(
   const homebrew = safeParseArray(ItemSchema, homebrewStamped, 'homebrew item')
 
   const hbSlugs = new Set(homebrew.map(h => h.slug))
-  return [...withRanges.filter(o => !hbSlugs.has(o.slug)), ...homebrew]
+  // Charges ("This wand has 7 charges…") are read from the text, homebrew's too
+  return [...withRanges.filter(o => !hbSlugs.has(o.slug)), ...homebrew].map(withCharges)
 }
 
 const RANGE_PROPS = ['range', 'thrown', 'reach', 'loading', 'ammunition'] as const

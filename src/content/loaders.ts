@@ -306,6 +306,15 @@ export const ItemSchema = z.object({
   armorBonus: z.number().optional(),
   /** Base AC while wearing no armor, plus DEX (Robe of the Archmagi: 15) */
   unarmoredAc: z.number().optional(),
+  /** An item's charges, read from its page by mergeItems (itemCharges.ts) unless the overlay sets them
+   *  (null: the page's charges aren't the item's). `regain`: all, a roll the player makes ('1d6 + 1')
+   *  or a fixed number, at `at` (dawn when left out); `lastCharge`: what spending the last one does. */
+  charges: z.object({
+    max: z.number().int().min(1),
+    regain: z.union([z.literal('all'), z.number().int().min(1), z.string()]).optional(),
+    at: z.enum(['dawn', 'dusk', 'midnight', 'long rest']).optional(),
+    lastCharge: z.string().optional(),
+  }).nullable().optional(),
   /** Properties a weapon can have beyond its own, several picked on its card (a moonblade's runes):
    *  each can make it finesse or thrown, add extra damage, or note what it does. Saved as the item's `properties`. */
   extraProperties: z.object({

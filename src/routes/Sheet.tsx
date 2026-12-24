@@ -23,6 +23,7 @@ import { SummonsTab } from './sheet/SummonsTab'
 import { NotesTab } from './sheet/NotesTab'
 import { NumberInput } from '../components/NumberInput'
 import { isFeatKey } from '../character/vitals'
+import { chargesAfterLongRest, chargesLeft, diceMax, longRestCharges } from '../character/itemCharges'
 
 export default function Sheet() {
   const model = useSheetModel()
@@ -70,6 +71,8 @@ export default function Sheet() {
     setShortRestRolls,
     longRestOpen,
     setLongRestOpen,
+    longRestChargeRolls,
+    setLongRestChargeRolls,
     askConfirm,
     confirmDialog,
     concCheck,
@@ -232,7 +235,7 @@ export default function Sheet() {
             ><HourglassIcon className="w-4 h-4" /><span className="hidden sm:inline">Short Rest</span></button>
             <button type="button"
               className="inline-flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 text-sm font-semibold bg-parchment-200 text-dungeon-900 hover:bg-parchment-300 transition-colors border-l border-parchment-300"
-              onClick={() => setLongRestOpen(true)} title="Long Rest" aria-label="Long Rest"
+              onClick={() => { setLongRestChargeRolls({}); setLongRestOpen(true) }} title="Long Rest" aria-label="Long Rest"
             ><MoonIcon className="w-4 h-4" /><span className="hidden sm:inline">Long Rest</span></button>
           </div>
           <Link to={`/c/${char.id}/level-up`} className="btn-primary text-sm gap-1.5 px-2.5 sm:px-3" title="Level Up" aria-label="Level Up">
@@ -1026,7 +1029,32 @@ export default function Sheet() {
                 const actual = Math.min(totalUsed, hdRecover)
                 return actual > 0 ? <li>• {actual} hit {actual === 1 ? 'die' : 'dice'} recovered</li> : null
               })()}
+              {longRestCharges(char.equipment, content.items).map(({ idx, item, regain }) => regain.kind === 'roll' ? null : (
+                <li key={`charges-${idx}`}>• {item.name}: {regain.kind === 'all' ? 'all charges back' : `${regain.amount} charge${regain.amount === 1 ? '' : 's'} back`}</li>
+              ))}
             </ul>
+            {/* Items that regain a rolled number of charges at dawn: the player rolls and types it */}
+            {(() => {
+              const rolled = longRestCharges(char.equipment, content.items).flatMap(d => d.regain.kind === 'roll' ? [{ ...d, dice: d.regain.dice }] : [])
+              if (!rolled.length) return null
+              return (
+                <div className="mb-6 -mt-3">
+                  <p className="text-xs text-parchment-600 mb-2">Charges come back at dawn. Roll each item's dice and enter the result (leave it empty for none):</p>
+                  <ul className="space-y-1.5">
+                    {rolled.map(({ idx, item, dice }) => (
+                      <li key={idx} className="flex items-center gap-2 text-sm">
+                        <span className="flex-1 min-w-0 truncate font-semibold text-parchment-800">{item.name}</span>
+                        <span className="text-xs text-parchment-500 tabular-nums shrink-0">{chargesLeft(item)}/{item.chargesMax} · {dice}</span>
+                        <NumberInput min={0} max={diceMax(dice)} value={longRestChargeRolls[idx] ?? null} placeholder="roll"
+                          aria-label={`${item.name} charges rolled`}
+                          className="input text-sm py-0.5 w-14 text-center tabular-nums"
+                          onValue={n => setLongRestChargeRolls(prev => ({ ...prev, [idx]: n }))} />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )
+            })()}
             <div className="flex gap-2 justify-end">
               <button className="btn btn-secondary text-sm" onClick={() => setLongRestOpen(false)}>Cancel</button>
               <button
@@ -1076,9 +1104,8 @@ export default function Sheet() {
                     // …and takes 8 hours: effects of 8 hours or less run out
                     ...potionsAfterRest(480),
                     pactSlots: char.pactSlots ? { ...char.pactSlots, used: 0 } : undefined,
-                    equipment: char.equipment.map(e =>
-                      e.rechargesOnLongRest && e.chargesMax !== undefined ? { ...e, charges: e.chargesMax } : e
-                    ),
+                    // Item charges back at dawn: all, a fixed number, or what the player rolled
+                    equipment: chargesAfterLongRest(char.equipment, content.items, longRestChargeRolls),
                   })
                   setLongRestOpen(false)
                 }}
