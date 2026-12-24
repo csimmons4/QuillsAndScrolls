@@ -77,6 +77,7 @@ export function StatsTab() {
     setBladesong,
     startBladesong,
     classDefs,
+    resistances,
     saveTotal,
     skillAdvantages,
     setRaging,
@@ -287,6 +288,17 @@ export function StatsTab() {
                 </div>
               ))}
             </div>
+            {/* Advantage on some saves only (against spells, poison…): the race's, class features', items' */}
+            {(() => {
+              const situational = resistances.advantages.filter(adv => /saving throw/i.test(adv) && !/^(str|dex|con|int|wis|cha) saving throws$/i.test(adv))
+              return situational.length > 0 && (
+                <ul className="mt-2 pt-2 border-t border-parchment-100 space-y-0.5 text-xs text-parchment-600">
+                  {situational.map(adv => (
+                    <li key={adv}>Advantage on {adv.replace(/\b(str|dex|con|int|wis|cha)\b/g, m => m.toUpperCase())}{resistances.sources[adv] ? <span className="text-parchment-500"> ({resistances.sources[adv].join(', ')})</span> : null}</li>
+                  ))}
+                </ul>
+              )
+            })()}
           </div>
 
           {/* Active Potions — added by Drink; minute-long effects count down in rounds */}

@@ -100,7 +100,8 @@ const EquipmentItemSchema = z.object({
   baseWeapon: z.string().optional(),
   // The plain armor a magic armor of no one kind is ("medium or heavy, but not hide": Mithral Armor)
   baseArmor: z.string().optional(),
-  // The state a growing weapon is in (a vestige's "awakened") or what it counts (Rakdos Riteknife's souls)
+  // The state set on the item's card: a growing weapon's (a vestige's "awakened"), what it counts (Rakdos
+  // Riteknife's souls), Boots of Speed switched on, the resistance picked (Ring of Resistance), a manual 'read'
   state: z.string().optional(),
   // Properties picked from the item's extraProperties (a moonblade's runes)
   properties: z.array(z.string()).optional(),

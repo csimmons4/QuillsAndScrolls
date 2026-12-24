@@ -61,3 +61,60 @@ describe('ability scores from items', () => {
     expect(effectiveAbilityScores(scores, bonuses())).toBe(scores)
   })
 })
+
+describe('what items give beyond bonuses, named by the item', () => {
+  it('resistances and immunities while worn and attuned (DMG): Winterlands, Warmth, Shielding, Efreeti Chain, Invulnerability', () => {
+    const b = bonuses(
+      equipped('boots-of-the-winterlands', 'Boots of the Winterlands', { attuned: true }),
+      equipped('brooch-of-shielding', 'Brooch of Shielding', { attuned: true }),
+      equipped('efreeti-chain', 'Efreeti Chain', { attuned: true }),
+      equipped('armor-of-invulnerability', 'Armor of Invulnerability', { attuned: true }),
+    )
+    expect(b.resistances).toEqual(expect.arrayContaining(['cold', 'force', 'nonmagical damage']))
+    expect(b.immunities).toContain('fire')
+    expect(b.defenses.resistances).toContainEqual({ name: 'cold', source: 'Boots of the Winterlands' })
+    expect(b.defenses.notes.map(n => n.source)).toContain('Brooch of Shielding')
+    // Not attuned, or not worn: nothing
+    expect(bonuses(equipped('boots-of-the-winterlands', 'Boots', { attuned: false })).resistances).toEqual([])
+    expect(bonuses(equipped('ring-of-warmth', 'Ring of Warmth', { attuned: true })).resistances).toEqual(['cold'])   // a ring needs no equipping
+  })
+  it('Ring of Resistance, Armor of Resistance and Dragon Scale Mail resist what was picked on their card, nothing before', () => {
+    expect(bonuses(equipped('ring-of-resistance', 'Ring', { attuned: true })).resistances).toEqual([])
+    expect(bonuses(equipped('ring-of-resistance', 'Ring', { attuned: true, state: 'psychic' })).resistances).toEqual(['psychic'])
+    expect(bonuses(equipped('armor-of-resistance', 'Armor', { attuned: true, baseArmor: 'plate', state: 'fire' })).resistances).toEqual(['fire'])
+    const scale = bonuses(equipped('dragon-scale-mail', 'Dragon Scale Mail', { attuned: true, state: 'silver' }))
+    expect(scale.resistances).toEqual(['cold'])
+    expect(scale.defenses.advantages[0].name).toMatch(/breath weapons of dragons/)
+    expect(def('ring-of-resistance').resistanceChoice!.options.map(o => o.key)).toEqual(['acid', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'poison', 'psychic', 'radiant', 'thunder'])
+  })
+  it('advantage: Sentinel Shield on initiative and Perception; Elvenkind and Eagle keep their condition', () => {
+    const shield = bonuses(equipped('sentinel-shield', 'Sentinel Shield'))
+    expect(shield.defenses.initiativeAdvantage).toEqual(['Sentinel Shield'])
+    expect(shield.defenses.skillAdvantage).toEqual([{ skill: 'perception', source: 'Sentinel Shield' }])
+    expect(bonuses(equipped('sentinel-shield', 'Sentinel Shield', { equipped: false })).defenses.initiativeAdvantage).toEqual([])   // carried, not held
+    expect(bonuses(equipped('boots-of-elvenkind', 'Boots of Elvenkind')).defenses.skillAdvantage)
+      .toEqual([{ skill: 'stealth', source: 'Boots of Elvenkind (checks that rely on moving silently)' }])
+    expect(bonuses(equipped('zephyr-armor', 'Zephyr Armor', { attuned: true })).defenses.saveAdvantage).toEqual([{ ability: 'dex', source: 'Zephyr Armor' }])
+    expect(bonuses(equipped('mantle-of-spell-resistance', 'Mantle', { attuned: true })).defenses.advantages).toEqual([{ name: 'saving throws against spells', source: 'Mantle' }])
+  })
+  it('speeds: Winged Boots fly at the walking speed, Ring of Swimming 40, Striding and Springing at least 30', () => {
+    const [fly] = bonuses(equipped('winged-boots', 'Winged Boots', { attuned: true })).defenses.speeds
+    expect(fly).toMatchObject({ mode: 'fly', source: 'Winged Boots' })
+    expect(fly.feet).toBeUndefined()
+    expect(bonuses(equipped('ring-of-swimming', 'Ring of Swimming')).defenses.speeds).toMatchObject([{ mode: 'swim', feet: 40 }])
+    expect(bonuses(equipped('cloak-of-arachnida', 'Cloak', { attuned: true })).defenses.speeds).toMatchObject([{ mode: 'climb' }])
+    expect(bonuses(equipped('boots-of-striding-and-springing', 'Boots', { attuned: true })).walkSpeedMin).toEqual({ feet: 30, source: 'Boots' })
+  })
+  it('Boots of Speed double the walking speed only while switched on', () => {
+    expect(bonuses(equipped('boots-of-speed', 'Boots of Speed', { attuned: true })).speedMultiplier).toBeNull()
+    expect(bonuses(equipped('boots-of-speed', 'Boots of Speed', { attuned: true, state: 'on' })).speedMultiplier).toEqual({ factor: 2, source: 'Boots of Speed' })
+    expect(bonuses(equipped('boots-of-speed', 'Boots of Speed', { attuned: false, state: 'on' })).speedMultiplier).toBeNull()
+  })
+  it('Bracers of Archery: longbow and shortbow, +2 to their damage; Berserker Axe: +1 HP a level while attuned, held or not', () => {
+    const bracers = bonuses(equipped('bracers-of-archery', 'Bracers of Archery', { attuned: true }))
+    expect(bracers.weaponProficiencies).toEqual(['Longbow', 'Shortbow'])
+    expect(bracers.weaponDamageBonus).toEqual([{ weapons: ['longbow', 'shortbow'], bonus: 2, source: 'Bracers of Archery' }])
+    expect(bonuses(equipped('berserker-axe', 'Berserker Axe', { attuned: true, equipped: false })).hpBonusPerLevel).toBe(1)
+    expect(bonuses(equipped('berserker-axe', 'Berserker Axe')).hpBonusPerLevel).toBe(0)
+  })
+})

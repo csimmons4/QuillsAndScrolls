@@ -21,6 +21,7 @@ import { useConfirm } from '../../components/ConfirmDialog'
 import { featArmorKinds } from '../../character/proficiencies'
 import { runningPotions, sumPotionEffects } from '../../character/potionEffects'
 import { withBookCharges } from '../../character/itemCharges'
+import { addItemDefenses, withItemWeapons } from '../../character/itemBonuses'
 import { DAMAGE_TYPES, INCAPACITATING, conditionEffects, damageAfterDefenses, noMark, type DamageType, type RollMark } from '../../character/conditionEffects'
 import type { ArmorStats } from '../../content/loaders'
 import { ABILITY_LABELS, Tab, artificerLevelOf, computeFullAC, weaponAbility, deriveResistances, deriveSkillSources, missingProficiencies, resolveArmor, resolveWeapon, magicBonus, isWeaponProficient, weaponUseOf, weaponExtraDamage, weaponMagicOf, fightingStyles, offHandWeapon, weaponAttackBonus, weaponDamageMod, isMonkWeapon } from './helpers'
@@ -460,7 +461,7 @@ export function useSheetModel() {
   // Linguist, Gunner's firearms, Kensei weapons), which count without being stored: for proficiency
   // checks and the lists of proficiencies
   const grantedProfs = grantedProficiencies(char, content.feats, featSlugs)
-  const profChar = withFeatProficiencies(char, content.feats, featSlugs)
+  const profChar = withItemWeapons(withFeatProficiencies(char, content.feats, featSlugs), content.items)   // and items' (Bracers of Archery)
   const featBonuses = sumFeatBonuses(featSlugs, content.feats, featChoicesOf(char), featPicksOf(char))
   // Armor proficiency from feats (Heavily Armored, …): counted without being stored
   const featArmor = featArmorKinds(featSlugs, content)
@@ -536,6 +537,8 @@ export function useSheetModel() {
     bodyArmor: bodyArmorType, shield: shieldWorn, concentrating: !!char.concentratingOn,
     attuned: char.equipment.filter(e => e.attuned).length,
   })
+  // Items' advantages, speeds and defences join them, each named by its item (Sentinel Shield, Winged Boots…)
+  addItemDefenses(classDefs, itemBonuses.defenses)
 
   // Conditions and exhaustion (PHB appendix A): what they change, unless you're immune. A beast
   // form's immunities count too (an elemental can't be grappled or poisoned).
@@ -655,7 +658,7 @@ export function useSheetModel() {
     }
   }
 
-  const baseMaxHp = hpMax(ownChar, content) + featBonuses.hpBonusPerLevel * level
+  const baseMaxHp = hpMax(ownChar, content) + (featBonuses.hpBonusPerLevel + itemBonuses.hpBonusPerLevel) * level   // Tough, a Berserker Axe
   // Giant Size doubles it; exhaustion 4 halves it (at a given level: maxHpAt). The druid's own
   // immunities only: an elemental form ignoring exhaustion doesn't keep the druid's maximum whole.
   const maxHpAt = (exhaustionLevel: number) => {
@@ -720,11 +723,14 @@ export function useSheetModel() {
   const roving = optionalTaken.has('ranger:deft-explorer') && (primalRanger?.level ?? 0) >= 6
   // Aura of Alacrity, Superior Mobility, Bladesong, a Transmuter's Stone
   const classWalk = classDefs.walkBonus.reduce((s, b) => s + b.feet, 0)
-  const walkSpeed = raceSpeed + featBonuses.speedBonus + monkMovement + fastMovement + (roving ? 5 : 0) + classWalk
+  // Boots of Striding and Springing: 30 ft unless it's higher
+  const walkSpeed = Math.max(raceSpeed + featBonuses.speedBonus + monkMovement + fastMovement + (roving ? 5 : 0) + classWalk, itemBonuses.walkSpeedMin?.feet ?? 0)
   // Grappled, restrained, paralyzed… and exhaustion 5 make every speed 0; exhaustion 2 halves them
   const moveScale = (feet: number) => conditionFx.speedZero.length ? 0 : conditionFx.speedHalved.length ? Math.floor(feet / 2) : feet
   const speedSource = conditionFx.speedZero.length ? `0 (${conditionFx.speedZero.join(', ')})` : conditionFx.speedHalved.length ? `halved (${conditionFx.speedHalved.join(', ')})` : ''
-  const speed = moveScale((wildShapeForm ? wildShapeForm.speed : walkSpeed) * potionFx.speedMultiplier)  // Speed (Haste) doubles it
+  // Speed (Haste) doubles it, and so do Boots of Speed switched on (the two don't add up)
+  const itemSpeedX = wildShapeForm ? 1 : itemBonuses.speedMultiplier?.factor ?? 1
+  const speed = moveScale((wildShapeForm ? wildShapeForm.speed : walkSpeed) * Math.max(potionFx.speedMultiplier, itemSpeedX))
   // Fly/swim/climb speeds from potions ("equal to your walking speed" uses the current speed)
   const potionSpeedNotes = potionFx.extraSpeeds.map(s =>
     `${s.mode[0].toUpperCase()}${s.mode.slice(1)} ${s.feet !== undefined ? moveScale(s.feet) : speed}ft${s.hover ? ' (hover)' : ''}`)
@@ -738,6 +744,9 @@ export function useSheetModel() {
   // Class speeds (Dragon Wings, Gift of the Sea, Wind Soul) and what adds to the walking speed
   const classSpeedNotes = wildShapeForm ? [] : [
     ...classDefs.walkBonus.map(b => `+${b.feet}ft ${b.source}`),
+    // (and items': at least 30 ft, doubled)
+    ...(itemBonuses.walkSpeedMin && walkSpeed === itemBonuses.walkSpeedMin.feet ? [`${walkSpeed}ft ${itemBonuses.walkSpeedMin.source}`] : []),
+    ...(itemBonuses.speedMultiplier ? [`×${itemBonuses.speedMultiplier.factor} ${itemBonuses.speedMultiplier.source}`] : []),
     ...classDefs.speeds.map(s => `${s.mode[0].toUpperCase()}${s.mode.slice(1)} ${moveScale(s.feet ?? walkSpeed)}ft (${s.source}${s.when ? `, ${s.when}` : ''})`),
   ]
   const sneakDice = sneakAttackDice(char)

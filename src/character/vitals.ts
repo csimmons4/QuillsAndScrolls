@@ -42,9 +42,12 @@ export function itemBonusesOf(char: Character, content: Pick<ContentData, 'items
   const focus = Math.max(0, ...char.equipment.filter(e => e.equipped).map(e => infusionBonus(e, artificerLevel, 'spellAttack')))
   const resisted = char.equipment
     .filter(e => e.equipped && e.attuned && e.infusion?.startsWith('resistant-armor@'))
-    .map(e => e.infusion!.split('@')[1])
+    .map(e => ({ name: e.infusion!.split('@')[1], source: `${e.name} (Resistant Armor)` }))
   if (!focus && resisted.length === 0) return b
-  return { ...b, spellAttackBonus: b.spellAttackBonus + focus, resistances: [...new Set([...b.resistances, ...resisted])] }
+  return {
+    ...b, spellAttackBonus: b.spellAttackBonus + focus, resistances: [...new Set([...b.resistances, ...resisted.map(r => r.name)])],
+    defenses: { ...b.defenses, resistances: [...b.defenses.resistances, ...resisted] },
+  }
 }
 
 /** The character with items' and potions' ability score overrides and bonuses applied (the same
@@ -109,7 +112,7 @@ export function restingVitals(char: Character, content: Content): RestingVitals 
   }).acBonus
   return {
     // exhaustion 4 halves it, as on the sheet
-    maxHp: Math.floor((hpMax(effectiveChar, content) + featBonuses.hpBonusPerLevel * totalLevel(char)) * fx.hpMultiplier
+    maxHp: Math.floor((hpMax(effectiveChar, content) + (featBonuses.hpBonusPerLevel + itemBonuses.hpBonusPerLevel) * totalLevel(char)) * fx.hpMultiplier
       / (conditionEffects(char.conditions, char.exhaustionLevel, []).maxHpHalved ? 2 : 1)),
     ac: (form ? form.ac : armor.ac) + fx.acBonus + classAc.reduce((s, b) => s + b.bonus, 0),
     acSource: (form ? `${form.name} (Wild Shape)` : armor.source) + (fx.acBonus ? ` +${fx.acBonus} potion` : '') + classAc.map(b => ` +${b.bonus} ${b.source}`).join(''),

@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import { content, equipped, makeChar } from '../test/fixtures'
-import { sumItemBonuses } from '../character/itemBonuses'
+import { sumItemBonuses, withItemWeapons } from '../character/itemBonuses'
 import { attunementSlots } from '../character/derive'
 import type { Character } from '../character/model'
 import { mergeItems } from './merge'
-import { baseArmorChoices, baseWeaponChoices, computeFullAC, magicBonus, resolveArmor, resolveWeapon, weaponExtraDamage, weaponMagicOf } from '../routes/sheet/helpers'
+import { baseArmorChoices, baseWeaponChoices, computeFullAC, magicBonus, resolveArmor, resolveWeapon, weaponDamageMod, weaponExtraDamage, weaponMagicOf, weaponUseOf } from '../routes/sheet/helpers'
 
 const data = content()
 const item = (slug: string) => data.items.find(i => i.slug === slug)!
@@ -204,6 +204,10 @@ describe('weapon range, reach and the rest of the PHB weapon table', () => {
     // Thunderbuss needs no ammunition and doesn't have loading
     expect(item('thunderbuss').weaponStats).toMatchObject({ range: '30/90' })
     expect(item('thunderbuss').weaponStats?.loading).toBeUndefined()
+    // Thrown though their warhammer isn't (DMG p.167, WDH): 20/60, back to the hand
+    expect(item('dwarven-thrower').weaponStats).toMatchObject({ damage: '1d8', thrown: true, range: '20/60' })
+    expect(item('whelm').weaponStats).toMatchObject({ thrown: true, range: '20/60' })
+    expect(item('storm-boomerang').weaponStats).toMatchObject({ damage: '1d4', ranged: true, range: '60/120' })
   })
 
   it('Grovelthrash’s exalted 2d6 only below half your hit points; a moonblade’s runes', () => {
@@ -255,6 +259,25 @@ describe('armor, staffs and robes as the DMG has them', () => {
     expect(acOf([robe], 'wizard')).toBe(15 + 2)
     expect(acOf([{ ...robe, attuned: false }], 'wizard')).toBe(10 + 2)
     expect(sumItemBonuses([robe], data.items)).toMatchObject({ spellDCBonus: 2, spellAttackBonus: 2 })
+  })
+  it('Bracers of Archery: proficiency with longbows and shortbows, and +2 to their damage, while worn and attuned (DMG p.152)', () => {
+    const bow = equipped('longbow', 'Longbow')
+    const archer = (bracers: Partial<Character['equipment'][number]>) => withItemWeapons(makeChar([{ classSlug: 'wizard', level: 1 }], { dex: 14 }, {
+      equipment: [bow, equipped('bracers-of-archery', 'Bracers of Archery', bracers)],
+    }), data.items)
+    const ws = item('longbow').weaponStats!
+    const on = archer({ attuned: true })
+    const use = weaponUseOf(on, bow, data.items, 0)
+    expect(use).toMatchObject({ proficient: true, damageBonus: 2 })
+    expect(weaponDamageMod(on, ws, 0, use)).toBe(2 + 2)
+    expect(weaponUseOf(on, equipped('oathbow', 'Oathbow', { attuned: true }), data.items, 3).damageBonus).toBe(2)   // a magic longbow
+    expect(weaponUseOf(on, equipped('crossbow-light', 'Light Crossbow'), data.items, 0).damageBonus).toBeUndefined()
+    const off = archer({ attuned: false })
+    expect(weaponUseOf(off, bow, data.items, 0)).toMatchObject({ proficient: false })
+    expect(weaponUseOf(off, bow, data.items, 0).damageBonus).toBeUndefined()
+  })
+  it('Smoldering Armor is any armor, which its card asks for (XGtE p.139)', () => {
+    expect(baseArmorChoices(item('smoldering-armor'), data.items).map(a => a.slug)).toContain('plate')
   })
   it('an artificer attunes to 4 items at 10th level, 5 at 14th and 6 at 18th (TCoE p.14)', () => {
     expect([1, 9, 10, 14, 18].map(l => attunementSlots(makeChar([{ classSlug: 'artificer', level: l }])))).toEqual([3, 3, 4, 5, 6])

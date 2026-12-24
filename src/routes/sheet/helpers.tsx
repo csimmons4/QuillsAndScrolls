@@ -6,7 +6,7 @@ import { abilityModFor } from '../../character/derive'
 import { infusionBonus, MULTICLASS_PROF_GRANTS, optionalFeaturesTaken } from '../../data/classData'
 import { languageChoicePlaceholder, splitRaceLanguages } from '../../data/raceData'
 import { sumFeatBonuses } from '../../character/featBonuses'
-import { itemIsActive } from '../../character/itemBonuses'
+import { itemIsActive, sumItemBonuses } from '../../character/itemBonuses'
 import { armorKindsOf, type ArmorKind } from '../../character/proficiencies'
 import { featProficiencies } from '../../character/featProficiencies'
 import { kenseiWeapons, subclassChoiceEffects } from '../../data/subclassChoices'
@@ -286,8 +286,8 @@ export function monkWeaponDamage(char: Character, ws: WeaponStats, base?: string
 }
 
 /** What a weapon attack is made with: `magic` defaults to having a magic bonus (+1, an infusion),
- *  `proficient` to true */
-export interface WeaponUse { magic?: boolean; proficient?: boolean; base?: string }
+ *  `proficient` to true; `damageBonus` is what other items add to its damage (Bracers of Archery) */
+export interface WeaponUse { magic?: boolean; proficient?: boolean; base?: string; damageBonus?: number }
 
 /** The ability a weapon attack uses: STR, DEX for ranged, the better for finesse and monk weapons,
  *  or INT with a magic weapon for a Battle Smith (Battle Ready, TCoE p.18) and CHA with a one-handed
@@ -310,10 +310,16 @@ export function weaponAbility(char: Character, ws: WeaponStats, bonus = 0, use: 
 /** How a carried weapon is used: magic when it has a bonus, an infusion or a magic item's own entry
  *  (Battle Ready), and proficient or not. The attack rows and the inventory's weapon card both use it. */
 export function weaponUseOf(char: Character, item: Character['equipment'][number], items: ItemDef[], bonus: number): WeaponUse & { magic: boolean; proficient: boolean } {
+  const base = baseWeaponOf(item, items)?.slug
+  // Worn items that add to this weapon's damage (Bracers of Archery: a longbow or shortbow, a magic one too)
+  const slugs = [item.itemSlug, slugify(item.name), ...(base ? [base] : [])]
+  const damageBonus = sumItemBonuses(char.equipment, items).weaponDamageBonus
+    .filter(b => b.weapons.some(w => slugs.some(s => hasSlugWords(s, w)))).reduce((sum, b) => sum + b.bonus, 0)
   return {
     magic: bonus > 0 || !!item.infusion || !!items.find(i => i.slug === item.itemSlug)?.rarity,
     proficient: isWeaponProficient(char, item, items),
-    base: baseWeaponOf(item, items)?.slug,
+    base,
+    ...(damageBonus ? { damageBonus } : {}),
   }
 }
 
@@ -329,7 +335,7 @@ export function weaponAttackBonus(char: Character, ws: WeaponStats, pb: number, 
 }
 
 export function weaponDamageMod(char: Character, ws: WeaponStats, bonus = 0, use: WeaponUse = {}): number {
-  return weaponAbility(char, ws, bonus, use).mod + bonus
+  return weaponAbility(char, ws, bonus, use).mod + bonus + (use.damageBonus ?? 0)
 }
 
 /** A spell's duration in minutes ("Concentration, up to 1 hour" → 60, "up to 6 rounds" → 1);

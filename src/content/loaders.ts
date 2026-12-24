@@ -339,6 +339,7 @@ export const ItemSchema = z.object({
     options: z.array(z.object({
       key: z.string(), name: z.string(), weaponBonus: z.number().optional(), extraDamage: ExtraDamageSchema.optional(),
       damageType: z.string().optional(),   // what it deals in this state (Duskcrusher's radiant head)
+      speedMultiplier: z.number().optional(),   // a worn item switched on (Boots of Speed: walking speed ×2)
     })),
   }).optional(),
 
@@ -356,6 +357,30 @@ export const ItemSchema = z.object({
   grantedConditionImmunities: z.array(z.string()).optional(),
   grantedSkillProficiencies: z.array(z.string()).optional(),
   grantedSkillExpertise: z.array(z.string()).optional(),
+  // More passive effects, shown with the item's name as their source (itemBonuses.ts `defenses`)
+  /** A resistance picked on the item's card (Ring of Resistance's damage type) or decided by a kind
+   *  picked there (Dragon Scale Mail's dragon). Saved as the item's `state`; none until chosen. */
+  resistanceChoice: z.object({
+    label: z.string(),
+    options: z.array(z.object({ key: z.string(), name: z.string(), resistance: z.string() })),
+  }).optional(),
+  /** Situational advantages, listed with the defences ("saving throws against spells") */
+  advantages: z.array(z.string()).optional(),
+  saveAdvantage: z.array(z.enum(ABILITY_VALUES)).optional(),        // marked on that save (Zephyr Armor: DEX)
+  /** Advantage on a skill's checks, marked on the skill; `when` is the book's condition, in the hover text */
+  skillAdvantage: z.array(z.object({ skill: z.string(), when: z.string().optional() })).optional(),
+  initiativeAdvantage: z.boolean().optional(),                      // Sentinel Shield
+  /** Other speeds (no `feet` = equal to the walking speed); `when` is the condition (hood up, 4 hours a day) */
+  speeds: z.array(z.object({ mode: z.enum(['fly', 'swim', 'climb']), feet: z.number().optional(), when: z.string().optional() })).optional(),
+  walkSpeedMin: z.number().optional(),                               // Boots of Striding and Springing: 30 ft unless higher
+  /** What the sheet can't apply itself, listed with the defences (Brooch of Shielding and Magic Missile) */
+  notes: z.array(z.string()).optional(),
+  weaponProficiencies: z.array(z.string()).optional(),               // Bracers of Archery: longbow and shortbow
+  /** A bonus to damage with some weapons, by slug (Bracers of Archery: +2 with longbows and shortbows) */
+  weaponDamageBonus: z.object({ weapons: z.array(z.string()), bonus: z.number() }).optional(),
+  hpBonusPerLevel: z.number().optional(),                            // while attuned (Berserker Axe: +1 per level)
+  /** A manual or tome: reading it (on its card) raises this score by 2, and its maximum */
+  readIncrease: z.enum(ABILITY_VALUES).optional(),
 
   // Potions & oils (overlay-supplied) — consumed with a Drink button instead of equipped.
   // `effect` is the short badge on the inventory row; `healing` is a dice formula the

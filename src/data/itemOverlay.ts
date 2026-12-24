@@ -164,7 +164,8 @@ export const ITEM_OVERLAY: Record<string, Partial<ItemDef>> = {
 
   // ── Magic hammers ─────────────────────────────────────────────────────────
   'akmon':                   { weaponStats: { damage: '1d8',  damageType: 'bludgeoning', label: 'Akmon',                   versatile: '1d10' } },
-  'whelm':                   { weaponStats: { damage: '1d8',  damageType: 'bludgeoning', label: 'Whelm',                   versatile: '1d10' } },
+  'whelm':                   { weaponStats: { damage: '1d8',  damageType: 'bludgeoning', label: 'Whelm',                   versatile: '1d10', thrown: true, range: '20/60' } },
+  'dwarven-thrower':         { weaponStats: { damage: '1d8',  damageType: 'bludgeoning', label: 'Dwarven Thrower',         versatile: '1d10', thrown: true, range: '20/60' } },
 
   // ── Magic maces / rods ────────────────────────────────────────────────────
   'mace-of-disruption':      { weaponStats: { damage: '1d6',  damageType: 'bludgeoning', label: 'Mace of Disruption' } },
@@ -209,6 +210,7 @@ export const ITEM_OVERLAY: Record<string, Partial<ItemDef>> = {
   'seeker-dart':             { weaponStats: { damage: '1d4',  damageType: 'piercing',    label: 'Seeker Dart',             finesse: true, ranged: true } },
   'sling-of-giant-felling':  { weaponStats: { damage: '1d4',  damageType: 'bludgeoning', label: 'Sling of Giant Felling',  ranged: true } },
   'two-birds-sling':         { weaponStats: { damage: '1d4',  damageType: 'bludgeoning', label: 'Two-Birds Sling',         ranged: true } },
+  'storm-boomerang':         { weaponStats: { damage: '1d4',  damageType: 'bludgeoning', label: 'Storm Boomerang',         ranged: true, thrown: true, range: '60/120' } },
 
   // ── Magic bows ────────────────────────────────────────────────────────────
   'bow-of-conflagration':    { weaponStats: { damage: '1d8',  damageType: 'piercing',    label: 'Bow of Conflagration',    ranged: true, twoHanded: true, heavy: true } },
@@ -424,6 +426,7 @@ const WEAPON_EXTRA_DAMAGE: Record<string, ExtraDamage[]> = {
   'nightbringer':           [{ dice: '4d4', type: 'radiant' }],
   'red-wizard-blade':       [{ dice: '3d12', type: 'necrotic', when: 'melee' }],
   'ruidium-weapon':         [{ dice: '2d6', type: 'psychic' }],
+  'storm-boomerang':        [{ dice: '3d4', type: 'thunder', when: 'once, then not until it spends an hour in an elemental air node' }],
   'ruinblade':              [{ dice: '1d8', type: 'force', when: 'vs undead' }],
   'serpent-s-fang':         [{ dice: '1d10', type: 'poison' }],
   'sword-of-kas':           [{ dice: '2d10', type: 'slashing', when: 'vs undead' }],
@@ -527,6 +530,60 @@ const ITEM_CHARGES: Record<string, ItemDef['charges']> = {
   'figurine-of-wondrous-power': null,
 }
 for (const [slug, charges] of Object.entries(ITEM_CHARGES)) ITEM_OVERLAY[slug] = { ...ITEM_OVERLAY[slug], charges }
+
+// What worn and held items give beyond bonuses, while their magic works (worn or held, and attuned when
+// they need it), each shown with the item's name: resistances, advantages, speeds, and as notes what
+// the sheet can't apply itself. A skill advantage's `when` is the book's condition, kept for the hover text.
+const DAMAGE_CHOICE = { label: 'Damage type', options: ['Acid', 'Cold', 'Fire', 'Force', 'Lightning', 'Necrotic', 'Poison', 'Psychic', 'Radiant', 'Thunder'].map(t => ({ key: t.toLowerCase(), name: t, resistance: t.toLowerCase() })) }
+const DRAGON_SCALES: [string, string][] = [['Black', 'acid'], ['Blue', 'lightning'], ['Brass', 'fire'], ['Bronze', 'lightning'], ['Copper', 'acid'], ['Gold', 'fire'], ['Green', 'poison'], ['Red', 'fire'], ['Silver', 'cold'], ['White', 'cold']]
+const ITEM_EFFECTS: Record<string, Partial<ItemDef>> = {
+  // Resistances and immunities (the DM picks a Ring or Armor of Resistance's type, the player sets it on its card)
+  'armor-of-invulnerability':   { grantedResistances: ['nonmagical damage'], notes: ["You can use an action to make yourself immune to nonmagical damage for 10 minutes; once used, it can't be used again until the next dawn."] },
+  'armor-of-resistance':        { resistanceChoice: DAMAGE_CHOICE },
+  'belt-of-dwarvenkind':        { grantedResistances: ['poison'], advantages: ['Saving throws vs poison'], skillAdvantage: [{ skill: 'persuasion', when: 'checks made to interact with dwarves' }],
+                                  notes: ["If you aren't a dwarf, you have darkvision out to a range of 60 feet and can speak, read, and write Dwarvish."] },
+  'boots-of-the-winterlands':   { grantedResistances: ['cold'], notes: ['You ignore difficult terrain created by ice or snow, and tolerate temperatures as low as -50 degrees Fahrenheit.'] },
+  'brooch-of-shielding':        { grantedResistances: ['force'], notes: ['You have immunity to damage from the Magic Missile spell.'] },
+  'cloak-of-arachnida':         { grantedResistances: ['poison'], speeds: [{ mode: 'climb' }], notes: ["You can't be caught in webs of any sort and can move through webs as if they were difficult terrain."] },
+  'dragon-scale-mail':          { resistanceChoice: { label: 'Dragon', options: DRAGON_SCALES.map(([d, t]) => ({ key: d.toLowerCase(), name: `${d} (${t})`, resistance: t })) },
+                                  advantages: ['saving throws against the Frightful Presence and breath weapons of dragons'] },
+  'efreeti-chain':              { grantedImmunities: ['fire'], notes: ['You can understand and speak Primordial, and stand on and walk across molten rock as if it were solid ground.'] },
+  'ring-of-resistance':         { resistanceChoice: DAMAGE_CHOICE },
+  'ring-of-warmth':             { grantedResistances: ['cold'] },
+  'shield-of-the-hidden-lord':  { grantedResistances: ['fire'] },
+  // Advantage
+  'boots-of-elvenkind':         { skillAdvantage: [{ skill: 'stealth', when: 'checks that rely on moving silently' }] },
+  'cloak-of-elvenkind':         { skillAdvantage: [{ skill: 'stealth', when: 'checks made to hide, hood up' }], notes: ['With its hood up, Wisdom (Perception) checks made to see you have disadvantage.'] },
+  'eyes-of-the-eagle':          { skillAdvantage: [{ skill: 'perception', when: 'checks that rely on sight' }] },
+  'mantle-of-spell-resistance': { advantages: ['saving throws against spells'] },
+  'robe-of-the-archmagi':       { advantages: ['saving throws against spells and other magical effects'] },
+  'sentinel-shield':            { initiativeAdvantage: true, skillAdvantage: [{ skill: 'perception' }] },
+  'zephyr-armor':               { skillAdvantage: [{ skill: 'acrobatics' }], saveAdvantage: ['dex'] },
+  // Speeds (no feet: equal to your walking speed)
+  'boots-of-speed':             { states: { label: 'Heels clicked', options: [{ key: 'off', name: 'No' }, { key: 'on', name: 'Yes: walking speed doubled', speedMultiplier: 2 }] },
+                                  notes: ['While its heels are clicked, any creature that makes an opportunity attack against you has disadvantage on the attack roll. Once used for a total of 10 minutes, the magic ceases to function until you finish a long rest.'] },
+  'boots-of-striding-and-springing': { walkSpeedMin: 30, notes: ['You can jump three times the normal distance, though no farther than your remaining movement allows.'] },
+  'broom-of-flying':            { speeds: [{ mode: 'fly', feet: 50, when: 'riding it; 30 ft carrying over 200 lb' }] },
+  'cloak-of-the-manta-ray':     { speeds: [{ mode: 'swim', feet: 60, when: 'hood up' }], notes: ['With its hood up, you can breathe underwater.'] },
+  'mariners-armor':             { speeds: [{ mode: 'swim' }] },
+  'ring-of-swimming':           { speeds: [{ mode: 'swim', feet: 40 }] },
+  'slippers-of-spider-climbing': { speeds: [{ mode: 'climb', when: 'not on a slippery surface' }] },
+  'winged-boots':               { speeds: [{ mode: 'fly', when: 'up to 4 hours; 2 hours regained per 12 unused' }] },
+  'wings-of-flying':            { speeds: [{ mode: 'fly', feet: 60, when: 'for 1 hour after its command word' }] },
+  // Weapons and hit points
+  'berserker-axe':              { hpBonusPerLevel: 1 },
+  'bracers-of-archery':         { weaponProficiencies: ['Longbow', 'Shortbow'], weaponDamageBonus: { weapons: ['longbow', 'shortbow'], bonus: 2 } },
+  // Manuals and tomes: read on the item's card
+  'manual-of-bodily-health':          { readIncrease: 'con' },
+  'manual-of-gainful-exercise':       { readIncrease: 'str' },
+  'manual-of-quickness-of-action':    { readIncrease: 'dex' },
+  'tome-of-clear-thought':            { readIncrease: 'int' },
+  'tome-of-leadership-and-influence': { readIncrease: 'cha' },
+  'tome-of-understanding':            { readIncrease: 'wis' },
+  // "Armor (any)", which its page leaves out: the card asks which
+  'smoldering-armor':           { typeDetail: 'any' },
+}
+for (const [slug, effects] of Object.entries(ITEM_EFFECTS)) ITEM_OVERLAY[slug] = { ...ITEM_OVERLAY[slug], ...effects }
 
 // Full item fields for potions that exist only in this overlay (overlay-only entries
 // skip schema parsing, so every required ItemDef field must be present).

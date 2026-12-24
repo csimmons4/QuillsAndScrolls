@@ -1889,6 +1889,81 @@ describe('Backgrounds, feats and optional rules', () => {
     expect(acNow()).not.toMatch(/Stealth/)   // mithral: no Stealth disadvantage
   }, SLOW.timeout)
 
+  it('Mithral Armor and a Giant Slayer are added from the pickers, and their kinds picked on their cards', async () => {
+    const char = makeChar([{ classSlug: 'fighter', level: 3 }], { str: 14, dex: 12 }, { name: 'Test Pickers', hp: { current: 28, temp: 0 } })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await user.click(await screen.findByRole('button', { name: 'Inventory' }, find))
+    await user.click(screen.getByRole('button', { name: '+ Armor' }))
+    await user.type(screen.getByPlaceholderText('Search armor…'), 'mithral')
+    await user.click(screen.getByRole('button', { name: /^Mithral Armor/ }))
+    await saved(server, char.id, c => c.equipment.some(e => e.itemSlug === 'mithral-armor'))
+    expect(screen.getAllByText('Which armor?').length).toBeGreaterThan(0)
+    await openItem(user, 'Mithral Armor')
+    await user.selectOptions((await screen.findAllByRole('combobox', { name: /Which armor\?/ }))[0], 'breastplate')
+    await saved(server, char.id, c => c.equipment.find(e => e.itemSlug === 'mithral-armor')?.baseArmor === 'breastplate')
+    await user.click(screen.getByRole('button', { name: '+ Weapon' }))
+    await user.type(screen.getByPlaceholderText('Search weapons…'), 'giant slayer')
+    await user.click(screen.getByRole('button', { name: /^Giant Slayer/ }))
+    await saved(server, char.id, c => c.equipment.some(e => e.itemSlug === 'giant-slayer'))
+    await openItem(user, 'Giant Slayer')
+    await user.selectOptions((await screen.findAllByRole('combobox', { name: /Which weapon\?/ }))[0], 'greataxe')
+    await saved(server, char.id, c => c.equipment.find(e => e.itemSlug === 'giant-slayer')?.baseWeapon === 'greataxe')
+  }, SLOW.timeout)
+
+  it('a Spell Scroll and an Immovable Rod are in the Scroll and Rod pickers', async () => {
+    const char = makeChar([{ classSlug: 'wizard', level: 3 }], { int: 16 }, { name: 'Test Scrolls', hp: { current: 18, temp: 0 } })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await user.click(await screen.findByRole('button', { name: 'Inventory' }, find))
+    await user.click(screen.getByRole('button', { name: '+ Scroll' }))
+    await user.click(screen.getByRole('button', { name: /^Spell Scroll/ }))
+    await user.click(screen.getByRole('button', { name: '+ Rod' }))
+    await user.click(screen.getByRole('button', { name: /^Immovable Rod/ }))
+    const after = await saved(server, char.id, c => c.equipment.length === 2)
+    expect(after.equipment.map(e => e.itemSlug)).toEqual(['spell-scroll', 'immovable-rod'])
+  }, SLOW.timeout)
+
+  it("a Ring of Resistance's damage type is picked on its card and gives the resistance; Winged Boots give a fly speed", async () => {
+    const char = makeChar([{ classSlug: 'fighter', level: 3 }], { str: 14 }, {
+      name: 'Test Ring', hp: { current: 28, temp: 0 },
+      equipment: [equipped('ring-of-resistance', 'Ring of Resistance', { equipped: false, attuned: true }), equipped('winged-boots', 'Winged Boots', { slot: 'boots', attuned: true })],
+    })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    // Flying at the walking speed (a human's 30 ft)
+    expect((await screen.findAllByText(/Fly 30ft \(Winged Boots/, undefined, find)).length).toBeGreaterThan(0)
+    await user.click(screen.getByRole('button', { name: 'Inventory' }))
+    await openItem(user, 'Ring of Resistance')
+    // (the item card's, not the Damage box's)
+    const card = (await screen.findAllByText('Choose it to have its resistance.'))[0].closest('article')!
+    await user.selectOptions(within(card).getByRole('combobox', { name: /Damage type/ }), 'fire')
+    await saved(server, char.id, c => c.equipment[0].state === 'fire')
+    await user.click(screen.getByRole('button', { name: 'Features' }))
+    const chip = (await screen.findAllByTitle('From Ring of Resistance', undefined, find))[0]
+    expect(chip.textContent).toBe('fire')
+  }, SLOW.timeout)
+
+  it('reading a Manual of Gainful Exercise raises Strength by 2 without marking it a hand edit', async () => {
+    const char = makeChar([{ classSlug: 'fighter', level: 3 }], { str: 15 }, {
+      name: 'Test Reader', hp: { current: 28, temp: 0 },
+      equipment: [equipped('manual-of-gainful-exercise', 'Manual of Gainful Exercise', { equipped: false })],
+    })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await user.click(await screen.findByRole('button', { name: 'Inventory' }, find))
+    await openItem(user, 'Manual of Gainful Exercise')
+    await user.click((await screen.findAllByRole('button', { name: 'Read it: Strength +2' }))[0])
+    const after = await saved(server, char.id, c => c.abilityScores.str === 17)
+    expect(after.abilityBaseline?.str).toBe(17)
+    expect(after.equipment[0].state).toBe('read')
+    expect((await screen.findAllByText(/its magic is spent/)).length).toBeGreaterThan(0)
+  }, SLOW.timeout)
+
   it("Fey Touched's spells use the ability chosen on its card for their DC", async () => {
     const char = makeChar([{ classSlug: 'wizard', level: 4 }], { int: 16, wis: 10, cha: 14 }, {
       name: 'Test Fey', hp: { current: 20, temp: 0 },

@@ -12,6 +12,8 @@ import { useSheet } from './SheetContext'
 import { ItemCharges } from './ItemCharges'
 import { chargesLeft } from '../../character/itemCharges'
 import { monkWeaponDamage } from './helpers'
+import { shiftBaselines } from '../../character/levelUp'
+import { itemCategory, itemPickers, PLAIN_ARMOR_GROUPS, PLAIN_WEAPON_GROUPS, TIERED_BASE_SLUGS, type ItemCat } from './itemPickers'
 
 /** The Inventory tab: coin purse, attunement, infusions, loadout and the item lists with the item card */
 export function InventoryTab() {
@@ -551,25 +553,8 @@ export function InventoryTab() {
           'Thunderstone':                { badge: '2d6 thunder', badgeColor: 'bg-indigo-100 text-indigo-700',text: 'Action: throw up to 20/60 ft. On hit, 2d6 thunder damage and target is deafened until end of its next turn (DC 13 Constitution save negates deafen).' },
         }
 
-        // Classify items into D&D 5e type categories
-        type ItemCat = 'armor' | 'potion' | 'ring' | 'rod' | 'scroll' | 'staff' | 'wand' | 'weapon' | 'wondrous' | 'gear'
-        const catOf = (item: typeof char.equipment[0]): ItemCat => {
-          if (resolveWeapon(item, content.items)) return 'weapon'
-          if (resolveArmor(item, content.items)) return 'armor'
-          const def = content.items.find(i => i.slug === item.itemSlug && i.name)
-          if (!def) return 'gear'
-          // A magic weapon or armor of no one kind is one before the player says which ("any sword")
-          if (def.type === 'Weapon' && baseWeaponChoices(def, content.items).length) return 'weapon'
-          if (def.type === 'Armor' && baseArmorChoices(def, content.items).length) return 'armor'
-          if (def.type === 'Potion') return 'potion'
-          if (def.type === 'Ring') return 'ring'
-          const n = item.name.toLowerCase()
-          if (def.type === 'Rod' || /^rod\b/.test(n)) return 'rod'
-          if (def.type === 'Scroll' || /^scroll\b/.test(n)) return 'scroll'
-          if (def.type === 'Staff' || /^staff\b/.test(n)) return 'staff'
-          if (def.type === 'Wand' || /^wand\b/.test(n)) return 'wand'
-          return 'wondrous'
-        }
+        // Classify items into D&D 5e type categories (the pickers offer each item under its own: itemPickers.ts)
+        const catOf = (item: typeof char.equipment[0]): ItemCat => itemCategory(item, content.items)
         const CAT_KEYS: ItemCat[] = ['armor','potion','ring','rod','scroll','staff','wand','weapon','wondrous','gear']
         const grouped = Object.fromEntries(CAT_KEYS.map(c => [c, [] as {item: typeof char.equipment[0]; idx: number}[]])) as Record<ItemCat, {item: typeof char.equipment[0]; idx: number}[]>
         char.equipment.forEach((item, idx) => grouped[catOf(item)].push({ item, idx }))
@@ -592,8 +577,10 @@ export function InventoryTab() {
         // Slot-aware weapon / shield equip
         const implementHandedness = (item: typeof char.equipment[0]): '1h' | '2h' | null => {
           const n = item.name.toLowerCase()
-          if (/^staff\b/.test(n)) return '2h'
-          if (/^rod\b/.test(n) || /^wand\b/.test(n)) return '1h'
+          // By its type too, so a Blackstaff, an Immovable Rod or Radiance (a wand) is held like one
+          const type = content.items.find(i => i.slug === item.itemSlug)?.type
+          if (type === 'Staff' || /^staff\b/.test(n)) return '2h'
+          if (type === 'Rod' || type === 'Wand' || /^rod\b/.test(n) || /^wand\b/.test(n)) return '1h'
           return null
         }
 
@@ -815,7 +802,7 @@ export function InventoryTab() {
                   {(() => {
                     const choices = baseWeaponChoices(def, content.items)
                     const armorChoices = baseArmorChoices(def, content.items)
-                    if (!choices.length && !armorChoices.length && !def?.states && !def?.extraProperties) return null
+                    if (!choices.length && !armorChoices.length && !def?.states && !def?.extraProperties && !def?.resistanceChoice) return null
                     const setItem = (change: Partial<typeof item>) => patch({ equipment: char.equipment.map((e, i) => i === idx ? { ...e, ...change } : e) })
                     const base = item.baseWeapon ?? baseWeaponOf(item, content.items)?.slug ?? ''
                     return (
@@ -865,6 +852,23 @@ export function InventoryTab() {
                             </select>
                           </label>
                         )}
+                        {/* Ring of Resistance's damage type, Dragon Scale Mail's dragon: none until chosen */}
+                        {def?.resistanceChoice && (() => {
+                          const picked = def.resistanceChoice.options.find(o => o.key === item.state)
+                          return (
+                            <>
+                              <label className="flex items-center gap-2 text-xs font-semibold text-parchment-600">
+                                {def.resistanceChoice.label}
+                                <select className={`input py-0.5 text-xs w-auto ${picked ? '' : 'border-amber-400'}`} value={picked?.key ?? ''}
+                                  onChange={e => setItem({ state: e.target.value || undefined })}>
+                                  {!picked && <option value="">Choose…</option>}
+                                  {def.resistanceChoice.options.map(o => <option key={o.key} value={o.key}>{o.name}</option>)}
+                                </select>
+                              </label>
+                              {!picked && <p className="w-full text-xs text-amber-700">Choose it to have its resistance.</p>}
+                            </>
+                          )
+                        })()}
                         {choices.length > 0 && !ws && <p className="w-full text-xs text-amber-700">Choose which weapon it is to see its attack.</p>}
                         {armorChoices.length > 0 && !as_ && <p className="w-full text-xs text-amber-700">Choose which armor it is to see its AC.</p>}
                       </div>
@@ -909,6 +913,24 @@ export function InventoryTab() {
                     ? <p className="text-sm text-parchment-700 leading-relaxed whitespace-pre-line">{descriptionText}</p>
                     : <p className="text-xs text-parchment-400">No description. Add notes below.</p>}
                   <div className="flex items-center gap-2 flex-wrap">
+                    {/* A manual or tome: +2 to a score and its maximum, then its magic is gone for a century */}
+                    {def?.readIncrease && (() => {
+                      const ab = def.readIncrease
+                      if (item.state === 'read') return <p className="text-xs text-parchment-500 italic">Read: its magic is spent for a century.</p>
+                      return (
+                        <button type="button" title={`Your ${ABILITY_FULL[ab]} score increases by 2, as does your maximum for that score`}
+                          className="px-2.5 py-1 rounded border text-xs font-semibold transition-colors bg-amber-500 text-white border-amber-500 hover:bg-amber-600 hover:border-amber-600"
+                          onClick={() => {
+                            offerUndo(`Read ${item.name}`)
+                            const abilityScores = { ...char.abilityScores, [ab]: Math.min(30, char.abilityScores[ab] + 2) }
+                            patch({
+                              abilityScores, ...shiftBaselines(char, { abilityScores, saveProficiencies: char.saveProficiencies }),
+                              equipment: char.equipment.map((e, i) => i === idx ? { ...e, state: 'read' } : e),
+                            })
+                          }}
+                        >Read it: {ABILITY_FULL[ab]} +2</button>
+                      )
+                    })()}
                     {consumable && (
                       <button type="button"
                         className="px-2.5 py-1 rounded border text-xs font-semibold transition-colors bg-amber-500 text-white border-amber-500 hover:bg-amber-600 hover:border-amber-600"
@@ -1455,15 +1477,6 @@ export function InventoryTab() {
                 wondrous: 'Wondrous', gear: 'Gear',
               }
 
-              // Amalgam slugs that have explicit tiered variants or inline +1/+2/+3 buttons;
-              // hide them from pickers so only the usable entries show.
-              const TIERED_BASE_SLUGS = new Set([
-                'rod-of-the-pact-keeper', 'wand-of-the-war-mage',
-                'amulet-of-the-devout', 'arcane-grimoire', 'moon-sickle',
-                'shield-1-2-3', 'weapon-1-2-3', 'armor-1-2-3', 'ammunition',
-                'shield-1', 'shield-2', 'shield-3',
-              ])
-
               const magicPicker = (filter: (it: ItemDef) => boolean) => (
                 <div className="mt-3 p-3 rounded-lg border border-parchment-200 bg-parchment-50">
                   <input className="input mb-2 text-sm" placeholder="Search…" value={addPanelSearch}
@@ -1542,21 +1555,17 @@ export function InventoryTab() {
                         <div className="py-3 first:pt-0 last:pb-0">
                           {secLabel('armor', 'Armor')}
                           {addPanel === 'add-armor' && (() => {
-                            const mundaneArmorSlugs = new Set(['padded','leather','studded-leather','hide','chain-shirt','scale-mail','breastplate','half-plate','ring-mail','chain-mail','splint','plate','shield'])
-                            const groups = [
-                              { label: 'Light Armor',  keys: ['padded','leather','studded-leather'] },
-                              { label: 'Medium Armor', keys: ['hide','chain-shirt','scale-mail','breastplate','half-plate'] },
-                              { label: 'Heavy Armor',  keys: ['ring-mail','chain-mail','splint','plate'] },
-                              { label: 'Shield',       keys: ['shield'] },
-                            ]
+                            const groups = PLAIN_ARMOR_GROUPS
+                            const mundaneArmorSlugs = new Set(groups.flatMap(g => g.keys))
                             const mundaneAll = groups.flatMap(g => g.keys.map(k => {
                               const as_ = content.items.find(i => i.slug === k)?.armorStats
-                              return { slug: k, ...(as_ ?? { acBase: 0, type: 'light' as const }), group: g.label, isMagic: false }
+                              return { slug: k, ...(as_ ?? { acBase: 0, type: 'light' as const }), group: g.label, isMagic: false, kind: undefined as string | undefined }
                             }))
+                            // Magic armor of no one kind (Mithral, "medium or heavy") has no AC until its kind is picked on its card
                             const magicArmors = content.items
-                              .filter(i => !!i.armorStats && !mundaneArmorSlugs.has(i.slug))
+                              .filter(i => i.name && !TIERED_BASE_SLUGS.has(i.slug) && !mundaneArmorSlugs.has(i.slug) && itemPickers(i).includes('armor'))
                               .sort((a, b) => a.name.localeCompare(b.name))
-                              .map(i => ({ slug: i.slug, ...i.armorStats!, label: i.name, group: 'Magic Armor', isMagic: true }))
+                              .map(i => ({ slug: i.slug, ...(i.armorStats ?? { acBase: 0, type: 'light' as const }), label: i.name, group: 'Magic Armor', isMagic: true, kind: i.armorStats ? undefined : i.typeDetail ?? 'armor' }))
                             const all = [...mundaneAll, ...magicArmors]
                             const filtered = addPanelSearch ? all.filter(a => a.label?.toLowerCase().includes(addPanelSearch.toLowerCase())) : all
                             const sections = addPanelSearch
@@ -1577,14 +1586,14 @@ export function InventoryTab() {
                                             const dex = abilityModFor(effectiveChar, 'dex')
                                             const calcAC = a.type === 'light' ? a.acBase + dex : a.type === 'medium' ? a.acBase + Math.min(dex, mediumDexCap) : a.acBase
                                             const baseName = a.label?.replace(/ \(.*\)$/, '') ?? a.slug
-                                            const acLabel = a.type === 'shield' ? `+${a.acBase} AC` : `AC ${calcAC}`
+                                            const acLabel = a.kind ?? (a.type === 'shield' ? `+${a.acBase} AC` : `AC ${calcAC}`)
                                             return (
                                               <div key={a.slug} className={`flex items-stretch rounded border overflow-hidden text-sm ${a.isMagic ? 'border-violet-100' : 'border-parchment-200'}`}>
                                                 <button type="button"
                                                   className={`flex-1 text-left px-2 py-1.5 transition-colors flex items-center justify-between gap-1 min-w-0 ${a.isMagic ? 'hover:bg-violet-50' : 'hover:bg-blue-50'}`}
                                                   onClick={() => { patch({ equipment: [...char.equipment, { itemSlug: a.slug, name: baseName, quantity: 1, equipped: false, attuned: false, isHomebrew: false, notes: '' }] }); setAddPanel(null) }}>
                                                   <span className="truncate">{baseName}</span>
-                                                  <span className="text-xs text-parchment-400 shrink-0">{acLabel}</span>
+                                                  <span className={`text-xs text-parchment-400 ${a.kind ? 'truncate' : 'shrink-0'}`} title={a.kind}>{acLabel}</span>
                                                 </button>
                                                 {!a.isMagic && [1, 2, 3].map(tier => (
                                                   <button key={tier} type="button"
@@ -1610,7 +1619,8 @@ export function InventoryTab() {
                               const as_ = resolveArmor(item, content.items)
                               if (!as_) {
                                 const def = content.items.find(i => i.slug === item.itemSlug && i.name)
-                                return itemRow({ item, idx, badge: 'Which armor?', badgeColor: 'bg-amber-100 text-amber-700', descriptionText: [def?.description, item.notes].filter(Boolean).join('\n\n') || null, showAttune: def?.attunement })
+                                const rb = baseArmorChoices(def, content.items).length ? { badge: 'Which armor?', badgeColor: 'bg-amber-100 text-amber-700' } : rarityBadge(def?.rarity)
+                                return itemRow({ item, idx, ...rb, descriptionText: [def?.description, item.notes].filter(Boolean).join('\n\n') || null, showAttune: def?.attunement })
                               }
                               const dex = abilityModFor(effectiveChar, 'dex')
                               const mb = magicBonus(item, artificerLevel, content.items, forgeCtx(item))
@@ -1629,7 +1639,7 @@ export function InventoryTab() {
                       {catVisible('ring') && (
                         <div className="py-3 first:pt-0 last:pb-0">
                           {secLabel('ring', 'Ring')}
-                          {addPanel === 'add-ring' && magicPicker(it => it.type === 'Ring')}
+                          {addPanel === 'add-ring' && magicPicker(it => itemPickers(it).includes('ring'))}
                           <div className="mt-1 space-y-1.5">
                             {shown.ring.map(({ item, idx }) => {
                               const def = content.items.find(i => i.slug === item.itemSlug && i.name)
@@ -1643,10 +1653,7 @@ export function InventoryTab() {
                       {catVisible('wondrous') && (
                         <div className="py-3 first:pt-0 last:pb-0">
                           {secLabel('wondrous', 'Wondrous Item')}
-                          {addPanel === 'add-wondrous' && magicPicker(it => {
-                            const n = it.name.toLowerCase()
-                            return it.type === 'Wondrous Item' && !/^rod\b/.test(n) && !/^scroll\b/.test(n) && !/^staff\b/.test(n) && !/^wand\b/.test(n) && !it.weaponStats && !it.armorStats
-                          })}
+                          {addPanel === 'add-wondrous' && magicPicker(it => itemPickers(it).includes('wondrous'))}
                           <div className="mt-1 space-y-1.5">
                             {shown.wondrous.map(({ item, idx }) => {
                               const def = content.items.find(i => i.slug === item.itemSlug && i.name)
@@ -1672,21 +1679,18 @@ export function InventoryTab() {
                         <div className="py-3 first:pt-0 last:pb-0">
                           {secLabel('weapon', 'Weapon')}
                           {addPanel === 'add-weapon' && (() => {
-                            const mundaneSlugs = new Set(['club','dagger','greatclub','handaxe','javelin','light-hammer','mace','quarterstaff','sickle','spear','crossbow-light','dart','shortbow','sling','battleaxe','flail','glaive','greataxe','greatsword','halberd','lance','longsword','maul','morningstar','pike','rapier','scimitar','shortsword','trident','war-pick','warhammer','whip','crossbow-hand','crossbow-heavy','longbow','net'])
-                            const groups = [
-                              { label: 'Simple Melee',   keys: ['club','dagger','greatclub','handaxe','javelin','light-hammer','mace','quarterstaff','sickle','spear'] },
-                              { label: 'Simple Ranged',  keys: ['crossbow-light','dart','shortbow','sling'] },
-                              { label: 'Martial Melee',  keys: ['battleaxe','flail','glaive','greataxe','greatsword','halberd','lance','longsword','maul','morningstar','pike','rapier','scimitar','shortsword','trident','war-pick','warhammer','whip'] },
-                              { label: 'Martial Ranged', keys: ['crossbow-hand','crossbow-heavy','longbow','net'] },
-                            ]
+                            // The DMG's firearms are plain weapons too (with +1/+2/+3 buttons)
+                            const groups = [...PLAIN_WEAPON_GROUPS, { label: 'Firearms', keys: content.items.filter(i => i.weaponStats?.firearm && !i.rarity && i.source.site !== 'homebrew').map(i => i.slug) }]
+                            const mundaneSlugs = new Set(groups.flatMap(g => g.keys))
                             const mundaneAll = groups.flatMap(g => g.keys.map(k => {
                               const ws = content.items.find(i => i.slug === k)?.weaponStats
                               return { slug: k, ...(ws ?? { damage: '', damageType: '' }), group: g.label, isMagic: false }
                             }))
+                            // A magic weapon of no one kind ("any sword": Giant Slayer) has its stats once its kind is picked on its card
                             const magicWeapons = content.items
-                              .filter(i => !!i.weaponStats && !mundaneSlugs.has(i.slug))
+                              .filter(i => i.name && !TIERED_BASE_SLUGS.has(i.slug) && !mundaneSlugs.has(i.slug) && itemPickers(i).includes('weapon'))
                               .sort((a, b) => a.name.localeCompare(b.name))
-                              .map(i => ({ slug: i.slug, ...i.weaponStats!, label: i.name, group: 'Magic Weapons', isMagic: true }))
+                              .map(i => ({ slug: i.slug, ...(i.weaponStats ?? { damage: i.typeDetail ?? '', damageType: '' }), label: i.name, group: 'Magic Weapons', isMagic: true }))
                             const all = [...mundaneAll, ...magicWeapons]
                             const filtered = addPanelSearch ? all.filter(w => w.label?.toLowerCase().includes(addPanelSearch.toLowerCase())) : all
                             const sections = addPanelSearch
@@ -1709,7 +1713,7 @@ export function InventoryTab() {
                                                 className={`flex-1 text-left px-2 py-1.5 transition-colors flex items-center justify-between gap-1 min-w-0 ${w.isMagic ? 'hover:bg-violet-50' : 'hover:bg-green-50'}`}
                                                 onClick={() => { patch({ equipment: [...char.equipment, { itemSlug: w.slug, name: w.label ?? w.slug, quantity: 1, equipped: false, attuned: false, isHomebrew: false, notes: '' }] }); setAddPanel(null) }}>
                                                 <span className="truncate">{w.label}</span>
-                                                <span className="text-xs text-parchment-400 shrink-0">{w.damage}</span>
+                                                <span className={`text-xs text-parchment-400 ${w.damageType ? 'shrink-0' : 'truncate'}`} title={w.damageType ? undefined : w.damage}>{w.damage}</span>
                                               </button>
                                               {!w.isMagic && [1, 2, 3].map(tier => (
                                                 <button key={tier} type="button"
@@ -1735,7 +1739,8 @@ export function InventoryTab() {
                               // A magic weapon's rules text, and its Attune button when it needs attunement
                               const def = content.items.find(i => i.slug === item.itemSlug && i.name)
                               const text = [def?.rarity ? def.description : '', item.notes].filter(Boolean).join('\n\n') || null
-                              if (!ws) return itemRow({ item, idx, badge: 'Which weapon?', badgeColor: 'bg-amber-100 text-amber-700', descriptionText: text, showAttune: def?.attunement })
+                              // Ammunition has no attack of its own
+                              if (!ws) return itemRow({ item, idx, ...(baseWeaponChoices(def, content.items).length ? { badge: 'Which weapon?', badgeColor: 'bg-amber-100 text-amber-700' } : rarityBadge(def?.rarity)), descriptionText: text, showAttune: def?.attunement })
                               const pw = potionWeaponMods(item.name)
                               const { dmg: dmgMod, die } = weaponNumbers(item, ws)
                               const dmgStr = ws.damage === '—' ? ws.damage : `${die}${dmgMod !== 0 ? formatMod(dmgMod) : ''}${pw.damageDice} ${ws.damageType}`
@@ -1749,7 +1754,7 @@ export function InventoryTab() {
                       {catVisible('rod') && (
                         <div className="py-3 first:pt-0 last:pb-0">
                           {secLabel('rod', 'Rod')}
-                          {addPanel === 'add-rod' && magicPicker(it => /^rod\b/i.test(it.name))}
+                          {addPanel === 'add-rod' && magicPicker(it => itemPickers(it).includes('rod'))}
                           <div className="mt-1 space-y-1.5">
                             {shown.rod.map(({ item, idx }) => {
                               const def = content.items.find(i => i.slug === item.itemSlug && i.name)
@@ -1763,7 +1768,7 @@ export function InventoryTab() {
                       {catVisible('staff') && (
                         <div className="py-3 first:pt-0 last:pb-0">
                           {secLabel('staff', 'Staff')}
-                          {addPanel === 'add-staff' && magicPicker(it => /^staff\b/i.test(it.name))}
+                          {addPanel === 'add-staff' && magicPicker(it => itemPickers(it).includes('staff'))}
                           <div className="mt-1 space-y-1.5">
                             {shown.staff.map(({ item, idx }) => {
                               const def = content.items.find(i => i.slug === item.itemSlug && i.name)
@@ -1777,7 +1782,7 @@ export function InventoryTab() {
                       {catVisible('wand') && (
                         <div className="py-3 first:pt-0 last:pb-0">
                           {secLabel('wand', 'Wand')}
-                          {addPanel === 'add-wand' && magicPicker(it => /^wand\b/i.test(it.name))}
+                          {addPanel === 'add-wand' && magicPicker(it => itemPickers(it).includes('wand'))}
                           <div className="mt-1 space-y-1.5">
                             {shown.wand.map(({ item, idx }) => {
                               const def = content.items.find(i => i.slug === item.itemSlug && i.name)
@@ -1791,7 +1796,7 @@ export function InventoryTab() {
                       {catVisible('scroll') && (
                         <div className="py-3 first:pt-0 last:pb-0">
                           {secLabel('scroll', 'Scroll')}
-                          {addPanel === 'add-scroll' && magicPicker(it => /^scroll\b/i.test(it.name))}
+                          {addPanel === 'add-scroll' && magicPicker(it => itemPickers(it).includes('scroll'))}
                           <div className="mt-1 space-y-1.5">
                             {shown.scroll.map(({ item, idx }) => {
                               const def = content.items.find(i => i.slug === item.itemSlug && i.name)
@@ -1839,7 +1844,7 @@ export function InventoryTab() {
                       {catVisible('potion') && (
                         <div className="py-3 first:pt-0 last:pb-0">
                           {secLabel('potion', 'Potion')}
-                          {addPanel === 'add-potion' && magicPicker(it => it.type === 'Potion')}
+                          {addPanel === 'add-potion' && magicPicker(it => itemPickers(it).includes('potion'))}
                           <div className="mt-1 space-y-1.5">
                             {shown.potion.map(({ item, idx }) => {
                               const def = content.items.find(i => i.slug === item.itemSlug && i.name)
