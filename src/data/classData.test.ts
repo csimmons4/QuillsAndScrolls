@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { effectiveCasterLevel, multiclassSpellSlotsMax, PACT_SLOT_TABLE, maxSpellLevelAt, CLASS_OPTIONS, OPTIONAL_CLASS_FEATURES, subclassExpandedSpells } from './classData'
+import {
+  effectiveCasterLevel, multiclassSpellSlotsMax, PACT_SLOT_TABLE, maxSpellLevelAt, CLASS_OPTIONS, OPTIONAL_CLASS_FEATURES, subclassExpandedSpells,
+  FOUR_ELEMENTS_DISCIPLINES, RUNE_KNIGHT_RUNES, HUNTER_CHOICES,
+} from './classData'
 import { content } from '../test/fixtures'
 
 const cls = (classSlug: string, level: number, subclassSlug?: string) => ({ classSlug, level, subclassSlug, hitDieRolls: [] })
@@ -75,5 +78,37 @@ describe('subclasses and optional features', () => {
       const names = new Set([...opts.features, ...opts.subclasses.flatMap(s => s.features ?? [])].map(f => f.name))
       for (const r of o.replaces ?? []) expect(names, `${o.classSlug}:${o.slug} replaces ${r}`).toContain(r)
     }
+  })
+
+  it('features the books give once are listed once, at their level', () => {
+    const at = (c: string, s: string | null, name: string) =>
+      (s ? CLASS_OPTIONS[c].subclasses.find(x => x.slug === s)!.features! : CLASS_OPTIONS[c].features).filter(f => f.name === name).map(f => f.level)
+    expect(at('cleric', 'knowledge', 'Channel Divinity: Read Thoughts')).toEqual([6])
+    expect(at('cleric', 'war', "War God's Blessing")).toEqual([6])
+    expect(at('paladin', null, 'Aura Expansion')).toEqual([18])
+    expect(at('fighter', 'psi-warrior', 'Guarded Mind')).toEqual([10])
+    expect(at('sorcerer', 'clockwork-soul', 'Trance of Order')).toEqual([14])
+    expect(at('sorcerer', 'clockwork-soul', 'Clockwork Cavalcade')).toEqual([18])
+    expect(at('warlock', null, 'Eldritch Invocation')).toEqual([5, 7, 9, 12, 15, 18])
+  })
+})
+
+describe('class option lists', () => {
+  it('Four Elements disciplines need the monk level the book gives (PHB p.80)', () => {
+    const level = Object.fromEntries(FOUR_ELEMENTS_DISCIPLINES.map(d => [d.slug, d.level ?? 3]))
+    expect(Object.entries(level).filter(([, l]) => l === 3).map(([s]) => s).sort()).toEqual([
+      'fangs-of-fire-snake', 'fist-of-four-thunders', 'fist-of-unbroken-air', 'rush-of-the-gale-spirits',
+      'shape-the-flowing-river', 'sweeping-cinder-strike', 'water-whip',
+    ])
+    expect(['clench-of-north-wind', 'gong-of-the-summit'].map(s => level[s])).toEqual([6, 6])
+    expect(['flames-of-the-phoenix', 'mist-stance', 'ride-the-wind'].map(s => level[s])).toEqual([11, 11, 11])
+    expect(['breath-of-winter', 'eternal-mountain-defense', 'river-of-hungry-flame', 'wave-of-rolling-earth'].map(s => level[s])).toEqual([17, 17, 17, 17])
+  })
+  it('Hill and Storm runes wait for 7th level (TCoE p.44)', () => {
+    expect(RUNE_KNIGHT_RUNES.filter(r => (r.minLevel ?? 3) <= 3).map(r => r.slug)).toEqual(['cloud', 'fire', 'frost', 'stone'])
+    expect(RUNE_KNIGHT_RUNES.filter(r => r.minLevel === 7).map(r => r.slug)).toEqual(['hill', 'storm'])
+  })
+  it("Superior Hunter's Defense offers Evasion, Stand Against the Tide and Uncanny Dodge (PHB p.93)", () => {
+    expect(HUNTER_CHOICES[15].map(c => c.slug)).toEqual(['evasion', 'stand-against-the-tide', 'uncanny-dodge'])
   })
 })

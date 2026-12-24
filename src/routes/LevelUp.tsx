@@ -1615,7 +1615,7 @@ export default function LevelUp() {
             ({runeChoices.length}/{runesToGain} chosen)
           </p>
           <div className="space-y-2">
-            {RUNE_KNIGHT_RUNES.filter(r => !currentRunes.includes(r.slug)).map(rune => {
+            {RUNE_KNIGHT_RUNES.filter(r => !currentRunes.includes(r.slug) && (r.minLevel ?? 0) <= nextLevel).map(rune => {
               const selected = runeChoices.includes(rune.slug)
               const atMax = runeChoices.length >= runesToGain
               return (
@@ -1716,7 +1716,7 @@ export default function LevelUp() {
       {needsStormAura && (
         <div className="card mb-4">
           <h2 className="section-header">Storm Aura — Choose Environment</h2>
-          <p className="text-sm text-parchment-500 mb-3">Your aura type is permanent and determines the elemental fury of your rage.</p>
+          <p className="text-sm text-parchment-500 mb-3">The environment you choose decides the elemental fury of your rage.</p>
           <div className="space-y-2">
             {STORM_AURA_OPTIONS.map(aura => (
               <label key={aura.slug} className={`flex items-start gap-3 p-3 rounded border cursor-pointer
@@ -1741,7 +1741,7 @@ export default function LevelUp() {
             ({fourElementsChoices.length}/{disciplinesToGain} chosen)
           </p>
           <div className="space-y-2">
-            {FOUR_ELEMENTS_DISCIPLINES.filter(d => !existingDisciplines.includes(d.slug)).map(disc => {
+            {FOUR_ELEMENTS_DISCIPLINES.filter(d => !existingDisciplines.includes(d.slug) && (d.level ?? 0) <= nextLevel).map(disc => {
               const selected = fourElementsChoices.includes(disc.slug)
               const atMax = fourElementsChoices.length >= disciplinesToGain
               return (

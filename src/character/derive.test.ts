@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   abilityMod, proficiencyBonus, profBonus, hpMax, skillMod, saveMod, initiativeBonus, classSaveProficiencies,
   spellSaveDC, spellAttackBonus, sneakAttackDice, monkSpeedBonus, paladinAuraBonus, deriveClassResources,
+  resourceMatchesFeature,
 } from './derive'
 import { content, makeChar } from '../test/fixtures'
 import { raiseResources } from './levelUp'
@@ -246,5 +247,43 @@ describe('subclass trackers at the books’ levels, maximums and rests', () => {
     expect(res('ranger', 'horizon-walker', 7)['ethereal-step'].recharge).toBe('short')
     expect(res('warlock', 'archfey', 14)['dark-delirium'].recharge).toBe('short')
     expect(res('wizard', 'chronurgy', 10)['arcane-abeyance'].recharge).toBe('short')
+  })
+  it('Eldritch Cannon: one creation a long rest, even at 15th level (more take a spell slot) (TCoE p.18)', () => {
+    expect(res('artificer', 'artillerist', 3)['eldritch-cannon'].max).toBe(1)
+    expect(res('artificer', 'artillerist', 15)['eldritch-cannon'].max).toBe(1)
+  })
+  it('Chemical Mastery casts Greater Restoration and Heal once each a long rest (TCoE p.15)', () => {
+    expect(res('artificer', 'alchemist', 15)['chemical-mastery']).toMatchObject({ max: 2, recharge: 'long' })
+  })
+  it("Armorer's Defensive Field: PB uses a long rest, artificer level temporary HP, on the Armor Model card (TCoE p.17)", () => {
+    const field = res('artificer', 'armorer', 9)['defensive-field']
+    expect(field).toMatchObject({ max: 4, recharge: 'long' })
+    expect(field.display).toContain('9 temporary HP')
+    expect(resourceMatchesFeature(field, 'Armor Model')).toBe(true)
+  })
+  it('Wind Soul comes back on a short rest and lifts 3 + CHA creatures (XGtE p.52)', () => {
+    const wind = res('sorcerer', 'storm', 18, { cha: 18 })['wind-soul']
+    expect(wind.recharge).toBe('short')
+    expect(wind.display).toContain('7 creatures')
+  })
+  it('Convergent Future has no use limit, only exhaustion (EGtW p.185)', () => {
+    expect(res('wizard', 'chronurgy', 14, { int: 18 })['convergent-future']).toBeUndefined()
+  })
+  it('Flurry of Healing and Harm and Misty Wanderer: WIS uses a long rest (TCoE p.50, p.59)', () => {
+    expect(res('monk', 'mercy', 10, { wis: 16 })['flurry-of-healing-and-harm']).toBeUndefined()
+    expect(res('monk', 'mercy', 11, { wis: 16 })['flurry-of-healing-and-harm']).toMatchObject({ max: 3, recharge: 'long' })
+    expect(res('ranger', 'fey-wanderer', 14, { wis: 16 })['misty-wanderer']).toBeUndefined()
+    expect(res('ranger', 'fey-wanderer', 15, { wis: 16 })['misty-wanderer']).toMatchObject({ max: 3, recharge: 'long' })
+  })
+  it("Psi Warrior's once-a-rest powers and Soulknife's Rend Mind (TCoE p.43, p.63)", () => {
+    const psi = res('fighter', 'psi-warrior', 18)
+    expect(psi['telekinetic-movement'].recharge).toBe('short')
+    expect(psi['psi-powered-leap'].recharge).toBe('short')
+    expect(resourceMatchesFeature(psi['psi-powered-leap'], 'Telekinetic Adept')).toBe(true)
+    expect(psi['bulwark-of-force'].recharge).toBe('long')
+    expect(psi['telekinetic-master'].recharge).toBe('long')
+    expect(res('fighter', 'psi-warrior', 14)['bulwark-of-force']).toBeUndefined()
+    expect(res('rogue', 'soulknife', 16)['rend-mind']).toBeUndefined()
+    expect(res('rogue', 'soulknife', 17)['rend-mind'].max).toBe(1)
   })
 })

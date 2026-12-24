@@ -211,6 +211,8 @@ const RESOURCE_FEATURE: Record<string, string> = {
   'soul-trinkets': 'Tokens of the Departed',
   'paladin-channel-divinity': 'Sacred Oath',
   'bottled-respite': "Genie's Vessel",
+  'defensive-field': 'Armor Model',
+  'psi-powered-leap': 'Telekinetic Adept',
 }
 
 /** A feature or resource name reduced for matching: "Channel Divinity (2/rest)" → "channel divinity",
@@ -278,7 +280,7 @@ export function deriveClassResources(char: Character): ClassResource[] {
           resources.push({
             key: 'bolstering-magic', name: 'Bolstering Magic', classSlug: slug,
             current: get('bolstering-magic', pb), max: pb, recharge: 'long',
-            display: '+1d3 to attack/save, or regain L1–L2 spell slot',
+            display: 'Touch: +1d3 to attack rolls and ability checks for 10 min, or regain a spell slot of up to 1d3 level',
           })
         }
         break
@@ -304,7 +306,7 @@ export function deriveClassResources(char: Character): ClassResource[] {
           resources.push({
             key: 'unbreakable-majesty', name: 'Unbreakable Majesty', classSlug: slug,
             current: get('unbreakable-majesty', 1), max: 1, recharge: 'short',
-            display: 'Assume divine form; first attacker each turn must CHA save or attack fails',
+            display: 'Bonus action, 1 min: the first attack on you each turn: CHA save or the attacker must choose a new target',
           })
         }
         if (cc.subclassSlug === 'whispers' && lvl >= 6) {
@@ -325,14 +327,14 @@ export function deriveClassResources(char: Character): ClassResource[] {
           resources.push({
             key: 'performance-of-creation', name: 'Performance of Creation', classSlug: slug,
             current: get('performance-of-creation', 1), max: 1, recharge: 'long',
-            display: 'Action: create Large-or-smaller nonmagical item (lasts PB days)',
+            display: `Action: a nonmagical item worth up to ${20 * lvl} gp (${lvl >= 14 ? 'Huge' : lvl >= 6 ? 'Large' : 'Medium'} or smaller) for ${pb} hours; again with a 2nd-level or higher slot`,
           })
         }
         if (cc.subclassSlug === 'creation' && lvl >= 6) {
           resources.push({
             key: 'animating-performance', name: 'Animating Performance', classSlug: slug,
             current: get('animating-performance', 1), max: 1, recharge: 'long',
-            display: 'Action: animate Large item as a Dancing Item for 1 hr',
+            display: 'Action: animate a Large or smaller nonmagical item as a Dancing Item for 1 hr; again with a 3rd-level or higher slot',
           })
         }
         if (cc.subclassSlug === 'eloquence' && lvl >= 6) {
@@ -346,7 +348,7 @@ export function deriveClassResources(char: Character): ClassResource[] {
           resources.push({
             key: 'infectious-inspiration', name: 'Infectious Inspiration', classSlug: slug,
             current: get('infectious-inspiration', chaMod), max: chaMod, recharge: 'long',
-            display: 'Reaction: creature that failed an Inspiration roll can retry',
+            display: 'Reaction: when a creature succeeds using your Bardic Inspiration, give another creature within 60 ft a die, free',
           })
         }
         if (cc.subclassSlug === 'glamour' && lvl >= 3) {
@@ -395,7 +397,7 @@ export function deriveClassResources(char: Character): ClassResource[] {
           resources.push({
             key: 'war-priest', name: 'War Priest', classSlug: slug,
             current: get('war-priest', clericWisMod), max: clericWisMod, recharge: 'long',
-            display: 'Bonus action attack after casting a Cleric weapon attack spell',
+            display: 'When you take the Attack action: one weapon attack as a bonus action',
           })
         }
         if (cc.subclassSlug === 'grave') {
@@ -473,11 +475,10 @@ export function deriveClassResources(char: Character): ClassResource[] {
           })
         }
         if (cc.subclassSlug === 'dreams' && lvl >= 2) {
-          const wisMod = Math.max(1, abilityModFor(char, 'wis'))
           resources.push({
             key: 'balm-summer-court', name: 'Balm of the Summer Court', classSlug: slug,
             current: get('balm-summer-court', lvl), max: lvl, recharge: 'long',
-            display: `${lvl}d6 pool · bonus action · +${wisMod} HP+temp HP`,
+            display: `${lvl}d6 pool · bonus action: up to ${Math.floor(lvl / 2)} on a creature within 120 ft, healing the roll + 1 temp HP per die`,
           })
         }
         if (cc.subclassSlug === 'spores' && lvl >= 6) {
@@ -506,7 +507,7 @@ export function deriveClassResources(char: Character): ClassResource[] {
           resources.push({
             key: 'cauterizing-flames', name: 'Cauterizing Flames', classSlug: slug,
             current: get('cauterizing-flames', pb), max: pb, recharge: 'long',
-            display: 'Reaction: creature dies near flame → touch flame to heal 2d10+WIS',
+            display: 'Reaction: a creature enters a spectral flame left by a death within 30 ft: heal it or deal 2d10 + WIS fire',
           })
         }
         if (cc.subclassSlug === 'wildfire' && lvl >= 14) {
@@ -527,7 +528,7 @@ export function deriveClassResources(char: Character): ClassResource[] {
           resources.push({
             key: 'faithful-summons', name: 'Faithful Summons', classSlug: slug,
             current: get('faithful-summons', 1), max: 1, recharge: 'long',
-            display: 'When reduced to 0 HP: automatically summon 4 protective spirits (1 min)',
+            display: 'At 0 HP or incapacitated against your will: Conjure Animals at 9th level (four CR 2 beasts, 1 hr, no concentration)',
           })
         }
         if (cc.subclassSlug === 'dreams' && lvl >= 10) {
@@ -599,7 +600,7 @@ export function deriveClassResources(char: Character): ClassResource[] {
           })
         }
         if (cc.subclassSlug === 'rune-knight') {
-          // Great Stature (10) makes the extra damage 1d8, Master of Runes (18) 1d10
+          // Great Stature (10) makes the extra damage 1d8, Runic Juggernaut (18) 1d10
           resources.push({
             key: 'giants-might', name: "Giant's Might", classSlug: slug,
             current: get('giants-might', pb), max: pb, recharge: 'long',
@@ -656,7 +657,7 @@ export function deriveClassResources(char: Character): ClassResource[] {
           resources.push({
             key: 'shadow-martyr', name: "Shadow Martyr", classSlug: slug,
             current: get('shadow-martyr', 1), max: 1, recharge: 'short',
-            display: "Reaction: your echo takes an attack aimed at an ally within 5 ft of it",
+            display: "Reaction: teleport your echo beside a creature about to be attacked; the attack targets the echo",
           })
         }
         if (cc.subclassSlug === 'echo-knight' && lvl >= 15) {
@@ -690,7 +691,7 @@ export function deriveClassResources(char: Character): ClassResource[] {
           resources.push({
             key: 'hand-of-ultimate-mercy', name: 'Hand of Ultimate Mercy', classSlug: slug,
             current: get('hand-of-ultimate-mercy', 1), max: 1, recharge: 'long',
-            display: 'Spend 5 ki: cast Raise Dead on creature dead ≤1 day (no material cost)',
+            display: 'Action, 5 ki: touch a creature dead under 24 hours; it returns to life with 4d10 + WIS HP',
           })
         }
         break
@@ -729,7 +730,7 @@ export function deriveClassResources(char: Character): ClassResource[] {
           resources.push({
             key: 'holy-nimbus', name: 'Holy Nimbus', classSlug: slug,
             current: get('holy-nimbus', 1), max: 1, recharge: 'long',
-            display: '1 min: bright light 30ft, undead/fiends 10 radiant/turn, adv on saves vs their spells',
+            display: '1 min: bright light 30ft; enemies starting a turn in it take 10 radiant; adv on saves vs spells of fiends and undead',
           })
         }
         if (cc.subclassSlug === 'ancients' && lvl >= 15) {
@@ -743,7 +744,7 @@ export function deriveClassResources(char: Character): ClassResource[] {
           resources.push({
             key: 'elder-champion', name: 'Elder Champion', classSlug: slug,
             current: get('elder-champion', 1), max: 1, recharge: 'long',
-            display: '1 min: regain 10 HP/turn, cast paladin spells as bonus action, aura forces adv saves vs undead/fiends',
+            display: '1 min: regain 10 HP a turn, 1-action paladin spells as bonus actions, enemies within 10ft have disadv on saves vs your paladin spells and Channel Divinity',
           })
         }
         if (cc.subclassSlug === 'vengeance' && lvl >= 20) {
@@ -764,28 +765,28 @@ export function deriveClassResources(char: Character): ClassResource[] {
           resources.push({
             key: 'glorious-defense', name: 'Glorious Defense', classSlug: slug,
             current: get('glorious-defense', paladinCha), max: paladinCha, recharge: 'long',
-            display: `Reaction: +${paladinCha} to AC vs attack; if attack misses, counter-attack`,
+            display: `Reaction: +${paladinCha} AC vs an attack on you or a creature within 10 ft; if it misses, attack the attacker`,
           })
         }
         if (cc.subclassSlug === 'glory' && lvl >= 20) {
           resources.push({
             key: 'living-legend', name: 'Living Legend', classSlug: slug,
             current: get('living-legend', 1), max: 1, recharge: 'long',
-            display: '1 min: adv on CHA checks, attacks auto-hit once/turn, allies add CHA to saves',
+            display: 'Bonus action, 1 min: adv on CHA checks, a missed weapon attack hits once a turn, reaction to reroll a failed save; or spend a 5th-level slot',
           })
         }
         if (cc.subclassSlug === 'watchers' && lvl >= 20) {
           resources.push({
             key: 'mortal-bulwark', name: 'Mortal Bulwark', classSlug: slug,
             current: get('mortal-bulwark', 1), max: 1, recharge: 'long',
-            display: '1 min: adv vs aberrations/celestials/elementals/fey/fiends, adv vs magic, banish as bonus action',
+            display: 'Bonus action, 1 min: truesight 120ft, adv on attacks vs aberrations, celestials, elementals, fey and fiends, a hit can banish one (CHA save); or spend a 5th-level slot',
           })
         }
         if (cc.subclassSlug === 'oathbreaker' && lvl >= 20) {
           resources.push({
             key: 'dread-lord', name: 'Dread Lord', classSlug: slug,
             current: get('dread-lord', 1), max: 1, recharge: 'long',
-            display: '1 min: fear aura 30ft, shadows deal 3d8+CHA necrotic/turn, undead deal max damage',
+            display: '1 min: 30ft aura of gloom; frightened enemies starting a turn in it take 4d10 psychic; bonus action shadow attack, 3d10 + CHA necrotic',
           })
         }
         break
@@ -818,14 +819,14 @@ export function deriveClassResources(char: Character): ClassResource[] {
           resources.push({
             key: 'swarming-dispersal', name: 'Swarming Dispersal', classSlug: slug,
             current: get('swarming-dispersal', pb), max: pb, recharge: 'long',
-            display: 'Reaction: teleport 30ft when you take damage reducing you to half HP or less',
+            display: 'Reaction when you take damage: resistance to it, and teleport 30ft',
           })
         }
         if (cc.subclassSlug === 'fey-wanderer' && lvl >= 11) {
           resources.push({
             key: 'fey-reinforcements', name: 'Fey Reinforcements', classSlug: slug,
             current: get('fey-reinforcements', 1), max: 1, recharge: 'long',
-            display: 'Cast Summon Fey (no slot, concentration)',
+            display: 'Cast Summon Fey without a slot (and, if you like, without concentration for 1 minute)',
           })
         }
         if (cc.subclassSlug === 'horizon-walker' && lvl >= 3) {
@@ -864,14 +865,14 @@ export function deriveClassResources(char: Character): ClassResource[] {
           resources.push({
             key: 'soul-trinkets', name: 'Soul Trinkets', classSlug: slug,
             current: get('soul-trinkets', 0), max: pb, recharge: 'long',
-            display: 'Reaction: harvest trinket from dying creature (adv on death saves)',
+            display: 'Reaction when a creature dies within 30ft: a trinket (adv on death and CON saves while you carry one)',
           })
         }
         if (cc.subclassSlug === 'phantom' && lvl >= 13) {
           resources.push({
             key: 'ghost-walk', name: 'Ghost Walk', classSlug: slug,
             current: get('ghost-walk', 1), max: 1, recharge: 'long',
-            display: 'Bonus action: pass through creatures/objects, fly 10ft, resist B/P/S (10 min)',
+            display: 'Bonus action, 10 min: fly 10ft, attacks against you have disadv, move through creatures and objects',
           })
         }
         if (cc.subclassSlug === 'soulknife') {
@@ -894,14 +895,14 @@ export function deriveClassResources(char: Character): ClassResource[] {
           resources.push({
             key: 'unerring-eye', name: 'Unerring Eye', classSlug: slug,
             current: get('unerring-eye', rogueWisMod), max: rogueWisMod, recharge: 'long',
-            display: 'Bonus action: detect illusions, disguises, and shapechangers within 30ft',
+            display: 'Action: sense illusions, shapechangers and other deceiving magic within 30ft',
           })
         }
         if (cc.subclassSlug === 'arcane-trickster' && lvl >= 17) {
           resources.push({
             key: 'spell-thief', name: 'Spell Thief', classSlug: slug,
             current: get('spell-thief', 1), max: 1, recharge: 'long',
-            display: 'Reaction: negate spell targeting only you and steal it for 8 hrs',
+            display: 'Reaction to a spell on you: the caster saves or it fails on you, and you steal it for 8 hrs',
           })
         }
         if (cc.subclassSlug === 'soulknife' && lvl >= 13) {
@@ -933,7 +934,7 @@ export function deriveClassResources(char: Character): ClassResource[] {
           resources.push({
             key: 'strength-of-the-grave', name: 'Strength of the Grave', classSlug: slug,
             current: get('strength-of-the-grave', 1), max: 1, recharge: 'long',
-            display: 'When reduced to 0 HP: CHA save (DC 5+dmg) to drop to 1 HP instead',
+            display: 'When damage drops you to 0 HP (not radiant or a critical hit): CHA save (DC 5 + damage) to drop to 1 HP instead',
           })
         }
         if (cc.subclassSlug === 'divine-soul') {
@@ -953,8 +954,8 @@ export function deriveClassResources(char: Character): ClassResource[] {
         if (cc.subclassSlug === 'storm' && lvl >= 18) {
           resources.push({
             key: 'wind-soul', name: 'Wind Soul', classSlug: slug,
-            current: get('wind-soul', 1), max: 1, recharge: 'long',
-            display: 'Grant fly 30ft to CHA mod creatures within 30ft for 10 min',
+            current: get('wind-soul', 1), max: 1, recharge: 'short',
+            display: `Action: your flying speed drops to 30ft for 1 hr, and ${3 + Math.max(0, abilityModFor(char, 'cha'))} creatures within 30ft get a 30ft flying speed`,
           })
         }
         if (cc.subclassSlug === 'aberrant-mind' && lvl >= 18) {
@@ -975,14 +976,14 @@ export function deriveClassResources(char: Character): ClassResource[] {
           resources.push({
             key: 'trance-of-order', name: 'Trance of Order', classSlug: slug,
             current: get('trance-of-order', 1), max: 1, recharge: 'long',
-            display: '1 min: adv on saves, attacks treat d20 as 10 minimum, no disadvantage',
+            display: 'Bonus action, 1 min: attacks against you can\'t have advantage; treat a d20 of 9 or lower as 10; again for 5 sorcery points',
           })
         }
         if (cc.subclassSlug === 'clockwork-soul' && lvl >= 18) {
           resources.push({
             key: 'clockwork-cavalcade', name: 'Clockwork Cavalcade', classSlug: slug,
             current: get('clockwork-cavalcade', 1), max: 1, recharge: 'long',
-            display: 'Summon order spirits: restore 4th-level slots, 100 HP total, repair objects',
+            display: 'Action, 30ft cube: heal up to 100 HP, repair objects, end spells of 6th level or lower; again for 7 sorcery points',
           })
         }
         break
@@ -1001,7 +1002,7 @@ export function deriveClassResources(char: Character): ClassResource[] {
               resources.push({
                 key, name: inv.name, classSlug: slug,
                 current: get(key, max), max, recharge: inv.limitedUse.recharge,
-                display: max > 1 ? `${max}/${rest}` : `free cast 1/${rest}`,
+                display: `${max}/${rest}`,
               })
             }
           }
@@ -1035,7 +1036,7 @@ export function deriveClassResources(char: Character): ClassResource[] {
           resources.push({
             key: 'misty-escape', name: 'Misty Escape', classSlug: slug,
             current: get('misty-escape', 1), max: 1, recharge: 'short',
-            display: 'Reaction when hit: cast Misty Step, then become invisible until end of next turn',
+            display: 'Reaction when you take damage: invisible and teleport 60ft (until your next turn, or until you attack or cast a spell)',
           })
         }
         if (cc.subclassSlug === 'archfey' && lvl >= 14) {
@@ -1049,14 +1050,14 @@ export function deriveClassResources(char: Character): ClassResource[] {
           resources.push({
             key: 'healing-light', name: 'Healing Light', classSlug: slug,
             current: get('healing-light', 1 + lvl), max: 1 + lvl, recharge: 'long',
-            display: `Bonus action: spend 1-5 d6s from ${1 + lvl}-die pool to heal target within 60ft`,
+            display: `Bonus action: spend up to ${Math.max(1, abilityModFor(char, 'cha'))} d6s from the ${1 + lvl}-die pool to heal a creature within 60ft`,
           })
         }
         if (cc.subclassSlug === 'celestial' && lvl >= 14) {
           resources.push({
             key: 'searing-vengeance', name: 'Searing Vengeance', classSlug: slug,
             current: get('searing-vengeance', 1), max: 1, recharge: 'long',
-            display: 'When regaining consciousness: deal 2d8+CHA radiant in 30ft, blind creatures',
+            display: 'Instead of a death save: regain half your max HP and stand; chosen creatures within 30ft take 2d8 + CHA radiant and are blinded',
           })
         }
         if (cc.subclassSlug === 'hexblade') {
@@ -1084,7 +1085,7 @@ export function deriveClassResources(char: Character): ClassResource[] {
           resources.push({
             key: 'hurl-through-hell', name: 'Hurl Through Hell', classSlug: slug,
             current: get('hurl-through-hell', 1), max: 1, recharge: 'long',
-            display: 'After hitting: banish target to hell until end of next turn (10d10 psychic on return)',
+            display: 'After hitting: banish the target until the end of your next turn (10d10 psychic on return unless a fiend)',
           })
         }
         if (cc.subclassSlug === 'great-old-one' && lvl >= 6) {
@@ -1124,11 +1125,11 @@ export function deriveClassResources(char: Character): ClassResource[] {
           })
         }
         if (cc.subclassSlug === 'artillerist' && lvl >= 3) {
-          const cannonMax = lvl >= 15 ? 2 : 1
+          // One creation a long rest; more with a spell slot (two cannons at once from 15th level)
           resources.push({
             key: 'eldritch-cannon', name: 'Eldritch Cannon', classSlug: slug,
-            current: get('eldritch-cannon', cannonMax), max: cannonMax, recharge: 'long',
-            display: `Create ${cannonMax} cannon${cannonMax > 1 ? 's' : ''}: Flamethrower, Force Ballista, or Protector`,
+            current: get('eldritch-cannon', 1), max: 1, recharge: 'long',
+            display: `Create a cannon${lvl >= 15 ? ' (two at once)' : ''}: Flamethrower, Force Ballista, or Protector; again with a spell slot`,
           })
         }
         if (cc.subclassSlug === 'alchemist' && lvl >= 3) {
@@ -1150,15 +1151,15 @@ export function deriveClassResources(char: Character): ClassResource[] {
         if (cc.subclassSlug === 'alchemist' && lvl >= 15) {
           resources.push({
             key: 'chemical-mastery', name: 'Chemical Mastery', classSlug: slug,
-            current: get('chemical-mastery', 1), max: 1, recharge: 'long',
-            display: 'Cast Heal or Greater Restoration (no slot, uses alchemist supplies)',
+            current: get('chemical-mastery', 2), max: 2, recharge: 'long',
+            display: 'Cast Greater Restoration and Heal once each without a slot or material components (alchemist\'s supplies as the focus)',
           })
         }
         if (cc.subclassSlug === 'armorer' && lvl >= 15) {
           resources.push({
             key: 'perfected-armor', name: 'Perfected Armor (Guardian)', classSlug: slug,
             current: get('perfected-armor', pb), max: pb, recharge: 'long',
-            display: 'Reaction: force attacker within 30ft to redirect attack to you',
+            display: 'Reaction: a Huge or smaller creature ending its turn within 30ft makes a STR save or is pulled up to 30ft toward you; within 5ft, attack it',
           })
         }
         if (lvl >= 11) {
@@ -1198,7 +1199,7 @@ export function deriveClassResources(char: Character): ClassResource[] {
           resources.push({
             key: 'third-eye', name: 'Third Eye', classSlug: slug,
             current: get('third-eye', 1), max: 1, recharge: 'short',
-            display: 'Choose: darkvision 60ft, see Ethereal Plane, read all scripts, or Detect Thoughts',
+            display: 'Choose: darkvision 60ft, see the Ethereal Plane, read any language, or see invisibility within 10ft',
           })
         }
         if (cc.subclassSlug === 'conjuration' && lvl >= 6) {
@@ -1241,7 +1242,7 @@ export function deriveClassResources(char: Character): ClassResource[] {
           resources.push({
             key: 'chronal-shift', name: 'Chronal Shift', classSlug: slug,
             current: get('chronal-shift', 2), max: 2, recharge: 'long',
-            display: 'Reaction: force a creature to reroll a d20 (before or after outcome)',
+            display: 'Reaction: after a d20 roll within 30ft succeeds or fails, force a reroll',
           })
         }
         if (cc.subclassSlug === 'chronurgy' && lvl >= 6) {
@@ -1249,7 +1250,7 @@ export function deriveClassResources(char: Character): ClassResource[] {
           resources.push({
             key: 'momentary-stasis', name: 'Momentary Stasis', classSlug: slug,
             current: get('momentary-stasis', chronIntMod), max: chronIntMod, recharge: 'long',
-            display: 'Action: incapacitate Huge or smaller creature (CON save)',
+            display: 'Action: a Large or smaller creature within 60ft makes a CON save or is incapacitated, speed 0, until your next turn ends or it takes damage',
           })
         }
         if (cc.subclassSlug === 'chronurgy' && lvl >= 10) {
@@ -1259,27 +1260,20 @@ export function deriveClassResources(char: Character): ClassResource[] {
             display: 'Store L4 or lower spell in a glowing bead (lasts 1 hr, ally can cast it)',
           })
         }
-        if (cc.subclassSlug === 'chronurgy' && lvl >= 14) {
-          const convIntMod = Math.max(1, abilityModFor(char, 'int'))
-          resources.push({
-            key: 'convergent-future', name: 'Convergent Future', classSlug: slug,
-            current: get('convergent-future', convIntMod), max: convIntMod, recharge: 'long',
-            display: 'Declare outcome of d20 roll (success or fail) — gain 1 exhaustion per use',
-          })
-        }
+        // Convergent Future (14) has no limit on uses: each costs a level of exhaustion
         if (cc.subclassSlug === 'graviturgy' && lvl >= 10) {
           const gravIntMod = Math.max(1, abilityModFor(char, 'int'))
           resources.push({
             key: 'violent-attraction', name: 'Violent Attraction', classSlug: slug,
             current: get('violent-attraction', gravIntMod), max: gravIntMod, recharge: 'long',
-            display: 'Reaction: +1d10 to a weapon damage roll, or +2d6 to fall damage',
+            display: 'Reaction: +1d10 to a weapon hit\'s damage, or +2d10 to fall damage',
           })
         }
         if (cc.subclassSlug === 'graviturgy' && lvl >= 14) {
           resources.push({
             key: 'event-horizon', name: 'Event Horizon', classSlug: slug,
             current: get('event-horizon', 1), max: 1, recharge: 'long',
-            display: '1 min: creatures starting turn within 30ft STR save or take 2d6 force and speed 0',
+            display: '1 min: hostile creatures starting a turn within 30ft STR save or take 2d10 force and speed 0; again with a 3rd-level or higher slot',
           })
         }
         break
@@ -1331,6 +1325,24 @@ export function deriveClassResources(char: Character): ClassResource[] {
         break
       case 'barbarian:wild-magic':
         if (lvl >= 3) use('magic-awareness', 'Magic Awareness', pb, 'long', 'Action: sense spells and magic items within 60 ft until the end of your next turn')
+        break
+      case 'monk:mercy':
+        if (lvl >= 11) use('flurry-of-healing-and-harm', 'Flurry of Healing and Harm', Math.max(1, abilityModFor(char, 'wis')), 'long', 'Flurry of Blows: Hand of Healing in place of each strike, or Hand of Harm on a strike, without spending ki')
+        break
+      case 'ranger:fey-wanderer':
+        if (lvl >= 15) use('misty-wanderer', 'Misty Wanderer', Math.max(1, abilityModFor(char, 'wis')), 'long', 'Cast Misty Step without a slot, bringing a willing creature within 5 ft')
+        break
+      case 'fighter:psi-warrior':
+        use('telekinetic-movement', 'Telekinetic Movement', 1, 'short', 'Action: move a Large or smaller object or willing creature 30 ft; again for a Psionic Energy die')
+        if (lvl >= 7) use('psi-powered-leap', 'Psi-Powered Leap', 1, 'short', 'Bonus action: fly at twice your walking speed until the end of the turn; again for a Psionic Energy die')
+        if (lvl >= 15) use('bulwark-of-force', 'Bulwark of Force', 1, 'long', `Bonus action, 1 minute: half cover for ${Math.max(1, abilityModFor(char, 'int'))} creatures within 30 ft; again for a Psionic Energy die`)
+        if (lvl >= 18) use('telekinetic-master', 'Telekinetic Master', 1, 'long', 'Cast Telekinesis without components, with a weapon attack as a bonus action each turn; again for a Psionic Energy die')
+        break
+      case 'rogue:soulknife':
+        if (lvl >= 17) use('rend-mind', 'Rend Mind', 1, 'long', 'Sneak Attack with your psychic blades: WIS save or stunned for 1 minute; again for 3 Psionic Energy dice')
+        break
+      case 'artificer:armorer':
+        if (lvl >= 3) use('defensive-field', 'Defensive Field (Guardian)', pb, 'long', `Bonus action: ${lvl} temporary HP while you wear the armor (Guardian model)`)
         break
       case 'cleric:forge':
         use('blessing-of-the-forge', 'Blessing of the Forge', 1, 'long', 'End of a long rest: a nonmagical weapon gets +1 to attack and damage, or armor +1 AC, until your next long rest')
