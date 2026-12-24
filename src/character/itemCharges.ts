@@ -62,7 +62,8 @@ export function withBookCharges(equipment: EquipmentItem[], items: ItemDef[]): E
   const next = equipment.map(e => {
     if (e.chargesMax !== undefined) return e
     const book = bookCharges(e, items)
-    if (!book) return e
+    // A rolled number of charges waits for the player's roll (the item card asks for it)
+    if (!book || book.roll) return e
     changed = true
     return { ...e, chargesMax: book.max, charges: book.max }
   })

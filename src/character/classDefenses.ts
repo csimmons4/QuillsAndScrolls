@@ -40,6 +40,9 @@ export interface ClassDefenses {
   walkBonus: { feet: number; source: string }[]
   initiativeAdvantage: string[]
   acBonus: { bonus: number; source: string }[]
+  /** Added to one skill's checks, or to every check of an ability (Elegant Courtier's WIS to Persuasion,
+   *  Otherworldly Glamour's to Charisma checks) */
+  checkBonus: { skill?: string; ability?: Ability; bonus: number; source: string }[]
   /** Added to every saving throw (Durable Magic, Soul of Artifice) */
   saveBonus: { bonus: number; source: string }[]
   /** Added to Constitution saves to keep concentrating (Bladesong) */
@@ -61,7 +64,7 @@ const RUNE_SKILLS: Record<string, string[]> = { cloud: ['sleightOfHand', 'decept
 export function classDefenses(char: Character, state: ClassDefenseState = {}): ClassDefenses {
   const out: ClassDefenses = {
     resistances: [], immunities: [], conditionImmunities: [], advantages: [], saveAdvantage: [], skillAdvantage: [], checkAdvantage: [],
-    minimumTen: [], speeds: [], walkBonus: [], initiativeAdvantage: [], acBonus: [], saveBonus: [], concentrationBonus: [], notes: [],
+    minimumTen: [], speeds: [], walkBonus: [], initiativeAdvantage: [], acBonus: [], checkBonus: [], saveBonus: [], concentrationBonus: [], notes: [],
   }
   const level = (cls: string, sub?: string) => char.classes.find(c => c.classSlug === cls && (!sub || c.subclassSlug === sub))?.level ?? 0
   const at = (cls: string, sub: string | undefined, lvl: number) => level(cls, sub) >= lvl
@@ -76,6 +79,7 @@ export function classDefenses(char: Character, state: ClassDefenseState = {}): C
   const advantage = (source: string, name: string) => out.advantages.push({ name, source })
   const note = (source: string, name: string) => out.notes.push({ name, source })
   const heavy = state.bodyArmor === 'heavy'
+  const wisMod = abilityModFor(char, 'wis')
   const intMod = Math.max(1, abilityModFor(char, 'int'))
   /** The options of a class form that's on (undefined when it's off) */
   const form = (key: string) => state.forms?.[key]
@@ -147,10 +151,17 @@ export function classDefenses(char: Character, state: ClassDefenseState = {}): C
     }
     if (runes.includes('storm')) note('Storm Rune', "You can't be surprised while you aren't incapacitated")
   }
+  if (at('fighter', 'psi-warrior', 10)) {
+    resist('Guarded Mind', 'psychic')
+    note('Guarded Mind', 'If you start your turn charmed or frightened, you can expend a Psionic Energy die and end every effect on yourself subjecting you to those conditions')
+  }
+  if (at('fighter', 'samurai', 7) && wisMod !== 0) out.checkBonus.push({ skill: 'persuasion', bonus: wisMod, source: 'Elegant Courtier' })
 
   // ── Monk and rogue
   if (at('monk', undefined, 10)) { immune('Purity of Body', 'poison'); noCondition('Purity of Body', 'poisoned', 'disease') }
   if (at('monk', undefined, 7) || at('rogue', undefined, 7)) note('Evasion', 'A DEX save for half damage: none on a success, half on a failure')
+  if (at('rogue', undefined, 5)) note('Uncanny Dodge', "When an attacker you can see hits you with an attack, you can use your reaction to halve the attack's damage against you")
+  if (at('rogue', 'phantom', 9)) advantage('Tokens of the Departed', 'death saving throws and Constitution saving throws, while a soul trinket is on your person')
   if (at('rogue', 'scout', 9)) out.walkBonus.push({ feet: 10, source: 'Superior Mobility' })
 
   // ── Paladin (the auras work while you're conscious)
@@ -166,6 +177,9 @@ export function classDefenses(char: Character, state: ClassDefenseState = {}): C
   // ── Ranger
   if (at('ranger', 'hunter', 7) && chosen('hunter-7').includes('steel-will')) advantage('Steel Will', 'saving throws against being frightened')
   if (at('ranger', 'hunter', 15) && chosen('hunter-15').includes('evasion')) note('Evasion', 'A DEX save for half damage: none on a success, half on a failure')
+  if (at('ranger', 'hunter', 15) && chosen('hunter-15').includes('uncanny-dodge')) note('Uncanny Dodge', "When an attacker you can see hits you with an attack, you can use your reaction to halve the attack's damage against you")
+  if (at('ranger', 'gloom-stalker', 3)) note('Dread Ambusher', 'At the start of your first turn of each combat, your walking speed increases by 10 feet until the end of that turn, and if you take the Attack action on that turn, you can make one more weapon attack, which deals an extra 1d8 damage on a hit')
+  if (at('ranger', 'fey-wanderer', 3)) out.checkBonus.push({ ability: 'cha', bonus: Math.max(1, wisMod), source: 'Otherworldly Glamour' })
   if (at('ranger', 'fey-wanderer', 7)) advantage('Beguiling Twist', 'saving throws against being charmed or frightened')
   if (at('ranger', 'drakewarden', 7)) {
     const essence = char.summons.find(s => s.templateKey === 'drake-companion')?.name.match(/\((\w+)\)/)?.[1]
@@ -177,6 +191,7 @@ export function classDefenses(char: Character, state: ClassDefenseState = {}): C
     const ancestor = chosen('draconic-ancestor')[0]
     if (ancestor) note('Elemental Affinity', 'Spend 1 sorcery point when you cast a spell of your ancestry\'s damage type: resistance to that type for 1 hour')
   }
+  if (at('sorcerer', 'aberrant-mind', 6)) { resist('Psychic Defenses', 'psychic'); advantage('Psychic Defenses', 'saving throws against being charmed or frightened') }
   if (at('sorcerer', 'draconic', 14)) out.speeds.push({ mode: 'fly', source: 'Dragon Wings', when: 'wings out' })
   if (at('sorcerer', 'divine-soul', 14)) out.speeds.push({ mode: 'fly', feet: 30, source: 'Otherworldly Wings', when: 'wings out' })
   if (at('sorcerer', 'storm', 18)) {
@@ -228,6 +243,11 @@ export function classDefenses(char: Character, state: ClassDefenseState = {}): C
   if (at('wizard', 'order-of-scribes', 14)) out.skillAdvantage.push({ skill: 'arcana', source: 'One with the Word' })
 
   // ── Artificer
+  // The Infiltrator model's Powered Steps and Dampening Field, while the armor is worn
+  if (at('artificer', 'armorer', 3) && chosen('armorer-model')[0] === 'infiltrator' && state.bodyArmor && state.bodyArmor !== 'shield') {
+    out.walkBonus.push({ feet: 5, source: 'Powered Steps' })
+    out.skillAdvantage.push({ skill: 'stealth', source: 'Dampening Field' })
+  }
   if (at('artificer', 'alchemist', 15)) { resist('Chemical Mastery', 'acid', 'poison'); noCondition('Chemical Mastery', 'poisoned') }
   if (at('artificer', undefined, 20) && (state.attuned ?? 0) > 0) out.saveBonus.push({ bonus: state.attuned!, source: 'Soul of Artifice' })
 
@@ -271,6 +291,13 @@ export function classDefenses(char: Character, state: ClassDefenseState = {}): C
   if (at('paladin', 'vengeance', 20) && form('avenging-angel')) {
     out.speeds.push({ mode: 'fly', feet: 60, source: 'Avenging Angel' })
     note('Avenging Angel', 'The first time an enemy enters your 30-foot aura or starts its turn there during a battle, it makes a Wisdom save against your spell save DC or is frightened of you for 1 minute or until it takes any damage. Attack rolls against the frightened creature have advantage')
+  }
+  if (at('rogue', 'phantom', 13) && form('ghost-walk')) {
+    out.speeds.push({ mode: 'fly', feet: 10, hover: true, source: 'Ghost Walk' })
+    note('Ghost Walk', 'Attack rolls have disadvantage against you, and you can move through creatures and objects as if they were difficult terrain, taking 1d10 force damage if you end your turn inside one')
+  }
+  if (at('warlock', 'hexblade', 1) && form('hexblades-curse')) {
+    note("Hexblade's Curse", `Against the cursed target you add ${formatMod(profBonus(char))} to damage rolls and score a critical hit on a 19 or 20 on the d20. If it dies, you regain ${Math.max(1, level('warlock') + abilityModFor(char, 'cha'))} hit points`)
   }
   if (at('paladin', 'conquest', 20) && form('invincible-conqueror')) {
     resist('Invincible Conqueror', 'all damage')

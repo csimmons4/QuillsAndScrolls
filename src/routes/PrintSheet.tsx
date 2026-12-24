@@ -162,7 +162,7 @@ export default function PrintSheet() {
                 return (
                   <div key={sk} className="flex items-center gap-1.5">
                     <span className={`ps-dot ${prof ? 'ps-dot-on' : ''}`} />
-                    <span className="w-6 text-right font-semibold tabular-nums">{formatMod(skillMod(effectiveCharSkills, sk) + itemBonuses.abilityCheckBonus)}</span>
+                    <span className="w-6 text-right font-semibold tabular-nums">{formatMod(model.skillTotal(sk))}</span>
                     <span className={expert ? 'font-bold' : ''}>{SKILL_LABELS[sk]}</span>
                     <span className="ps-muted text-[9px] ml-auto">{ABILITY_LABELS[SKILL_ABILITY[sk]]}{expert ? ' ★' : ''}</span>
                   </div>

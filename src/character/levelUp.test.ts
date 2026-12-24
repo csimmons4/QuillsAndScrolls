@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { applyLevelUp, asiLevelsForClass, shiftBaselines } from './levelUp'
 import { makeChar } from '../test/fixtures'
+import { SCORE_MAX_KEY, raiseScore, scoreMaximum } from './derive'
 
 describe('applying a level (applyLevelUp)', () => {
   it('a level in a class it has: one more level and the hit die roll kept', () => {
@@ -12,6 +13,18 @@ describe('applying a level (applyLevelUp)', () => {
     const c = makeChar([{ classSlug: 'fighter', level: 3 }], { str: 19, dex: 14, con: 15 })
     expect(applyLevelUp(c, { classSlug: 'fighter', hpRoll: 6, asiOrFeat: { type: 'asi', ability1: 'str', ability2: 'str' } }).abilityScores.str).toBe(20)
     expect(applyLevelUp(c, { classSlug: 'fighter', hpRoll: 6, asiOrFeat: { type: 'asi', ability1: 'dex', ability2: 'con' } }).abilityScores).toMatchObject({ dex: 15, con: 16 })
+  })
+  it("a manual or tome read raises the score's maximum by 2, and an ASI never lowers a score past 20 (DMG p.180)", () => {
+    const read = { featuresChosen: [{ key: SCORE_MAX_KEY, value: ['str'] }] }
+    const c = makeChar([{ classSlug: 'fighter', level: 3 }], { str: 19, dex: 22 }, read)
+    expect(scoreMaximum(c, 'str')).toBe(22)
+    expect(scoreMaximum(c, 'dex')).toBe(20)
+    expect(applyLevelUp(c, { classSlug: 'fighter', hpRoll: 6, asiOrFeat: { type: 'asi', ability1: 'str', ability2: 'str' } }).abilityScores.str).toBe(21)
+    // DEX 22 (typed by hand, or a book whose read wasn't recorded) stays 22 rather than dropping to 20
+    expect(applyLevelUp(c, { classSlug: 'fighter', hpRoll: 6, asiOrFeat: { type: 'asi', ability1: 'dex', ability2: 'con' } }).abilityScores.dex).toBe(22)
+    // Primal Champion's 24, and a book's +2 on top
+    expect(scoreMaximum(makeChar([{ classSlug: 'barbarian', level: 20 }], {}, read), 'str')).toBe(26)
+    expect(raiseScore(22, 1, 20)).toBe(22)
   })
   it('a feat instead is recorded under a feat- key', () => {
     const c = applyLevelUp(makeChar([{ classSlug: 'wizard', level: 3 }]), { classSlug: 'wizard', hpRoll: 4, asiOrFeat: { type: 'feat', featSlug: 'war-caster' } })

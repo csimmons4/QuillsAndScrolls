@@ -311,6 +311,8 @@ export const ItemSchema = z.object({
    *  or a fixed number, at `at` (dawn when left out); `lastCharge`: what spending the last one does. */
   charges: z.object({
     max: z.number().int().min(1),
+    // A number of charges the player rolls when the item is found ("1d8 + 1"); `max` is the most it can be
+    roll: z.string().optional(),
     regain: z.union([z.literal('all'), z.number().int().min(1), z.string()]).optional(),
     at: z.enum(['dawn', 'dusk', 'midnight', 'long rest']).optional(),
     lastCharge: z.string().optional(),

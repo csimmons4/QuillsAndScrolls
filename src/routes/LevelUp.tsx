@@ -3,7 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom'
 import { SaveConflict, listCharactersFromDisk, problemText, saveCharacterToDisk, takeSnapshot } from '../storage/charApi'
 import { useContent } from '../content/ContentProvider'
 import { applyLevelUp, LevelUpChoices, asiLevelsForClass, shiftBaselines, raiseResources } from '../character/levelUp'
-import { totalLevel, profBonus, hpMax, deriveClassResources } from '../character/derive'
+import { totalLevel, profBonus, hpMax, deriveClassResources, raiseScore, scoreMaximum } from '../character/derive'
 import { featSlugsOf, itemBonusesOf, effectiveCharOf, skillCharOf } from '../character/vitals'
 import { withFeatProficiencies } from '../character/featProficiencies'
 import { subclassChoicesOf } from '../data/subclassChoices'
@@ -987,7 +987,7 @@ export default function LevelUp() {
               <div>
                 <label className="label">First +1 — choose an ability score</label>
                 <InlinePicker
-                  options={ABILITIES.map(a => ({ value: a, label: ABILITY_LABELS[a], sub: `${char.abilityScores[a]} → ${char.abilityScores[a] + 1}` }))}
+                  options={ABILITIES.map(a => ({ value: a, label: ABILITY_LABELS[a], sub: `${char.abilityScores[a]} → ${raiseScore(char.abilityScores[a], 1, scoreMaximum(char, a))}` }))}
                   value={ability1}
                   onChange={setAbility1}
                   allowDeselect={false}
@@ -997,7 +997,7 @@ export default function LevelUp() {
               <div>
                 <label className="label">Second +1 — same as above for +2 total</label>
                 <InlinePicker
-                  options={ABILITIES.map(a => ({ value: a, label: ABILITY_LABELS[a], sub: `${char.abilityScores[a]} → ${char.abilityScores[a] + (a === ability1 ? 2 : 1)}` }))}
+                  options={ABILITIES.map(a => ({ value: a, label: ABILITY_LABELS[a], sub: `${char.abilityScores[a]} → ${raiseScore(char.abilityScores[a], a === ability1 ? 2 : 1, scoreMaximum(char, a))}` }))}
                   value={ability2}
                   onChange={setAbility2}
                   allowDeselect={false}

@@ -88,12 +88,15 @@ export function SubclassChoicePicker({ choice, count, picks, has, spells, onChan
           {(list as string[]).filter(l => open(l, current) && (l === current || !has.languages.has(profKey(l)))).map(l => <option key={l} value={l}>{l}</option>)}
         </optgroup>
       )))
-    case 'tool':
-      return selects(choice.artisan ? "artisan's tools" : 'a tool', current => (choice.artisan ? TOOL_GROUPS.slice(0, 1) : TOOL_GROUPS).map(([group, list]) => (
+    case 'tool': {
+      if (choice.from) return toggles(choice.from.map(t => ({ key: t, name: t, had: has.tools.has(profKey(t)) })))
+      const groups = choice.artisan ? TOOL_GROUPS.slice(0, 1) : choice.gaming ? TOOL_GROUPS.slice(2, 3) : TOOL_GROUPS
+      return selects(choice.artisan ? "artisan's tools" : choice.gaming ? 'a gaming set' : 'a tool', current => groups.map(([group, list]) => (
         <optgroup key={group} label={group}>
           {list.filter(t => open(t, current) && (t === current || !has.tools.has(profKey(t)))).map(t => <option key={t} value={t}>{t}</option>)}
         </optgroup>
       )))
+    }
     case 'skill-or-language':
       return selects('a skill or language', current => [
         <optgroup key="skills" label="Skills">

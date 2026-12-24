@@ -36,7 +36,8 @@ export function applyFeatAbilityIncrease(
   const ability = featAbilityPick(feat, picked)
   if (!feat || !ability) return { abilityScores: char.abilityScores, saveProficiencies: char.saveProficiencies }
   const scores = { ...char.abilityScores } as Record<string, number>
-  scores[ability] = Math.min(feat.abilityScoreIncrease?.max ?? 20, (scores[ability] ?? 10) + 1)
+  // Never lowered: a manual may have taken the score past the feat's maximum
+  scores[ability] = Math.max(scores[ability] ?? 10, Math.min(feat.abilityScoreIncrease?.max ?? 20, (scores[ability] ?? 10) + 1))
   const saveProficiencies = feat.grantsProficiencies?.saves
     ? [...new Set([...char.saveProficiencies, ability])]
     : char.saveProficiencies

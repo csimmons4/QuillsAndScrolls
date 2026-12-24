@@ -758,9 +758,45 @@ describe('Class forms', () => {
     expect(screen.getByText(/Fly 30ft \(Revelation in Flesh, hover\)/)).toBeTruthy()
     expect(screen.getByText(/Swim 60ft \(Revelation in Flesh\)/)).toBeTruthy()
   }, SLOW.timeout)
+  it("Hexblade's Curse spends its use and adds the proficiency bonus to hits while it lasts", async () => {
+    const char = makeChar([{ classSlug: 'warlock', subclassSlug: 'hexblade', level: 5 }], { cha: 16 }, { name: 'Test Hexblade' })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await user.click(await screen.findByRole('button', { name: "Hexblade's Curse (1 left)" }, find))
+    await saved(server, char.id, c => c.classResources['hexblades-curse'] === 0)
+    const spell = screen.getAllByText('Spell Attack').map(el => el.closest('tr')).find(Boolean)!
+    expect(spell.textContent).toContain("+ 3 damage vs your Hexblade's Curse target")
+    await user.click(screen.getByRole('button', { name: "Hexblade's Curse · end" }))
+    expect(screen.getAllByText('Spell Attack').map(el => el.closest('tr')).find(Boolean)!.textContent).not.toContain('Hexblade')
+  }, SLOW.timeout)
 })
 
+
 describe('Subclass choices', () => {
+  it('a Mastermind chooses a gaming set and two languages; a Fey Wanderer adds WIS to Charisma checks', async () => {
+    const mastermind = makeChar([{ classSlug: 'rogue', subclassSlug: 'mastermind', level: 3 }], { dex: 16 }, { name: 'Test Mastermind' })
+    const fey = makeChar([{ classSlug: 'ranger', subclassSlug: 'fey-wanderer', level: 3 }], { wis: 16, cha: 10 }, { name: 'Test Fey Wanderer' })
+    const server = fakeServer([mastermind, fey])
+    const user = userEvent.setup()
+    renderApp(`/c/${mastermind.id}`)
+    await user.click(await screen.findByRole('button', { name: 'Features' }, find))
+    const card = document.getElementById('subclass-choices')!
+    // gaming sets only
+    const set = within(card).getByLabelText('Master of Intrigue: a gaming set (1 of 1)')
+    expect(within(set).queryByRole('option', { name: "Smith's tools" })).toBeNull()
+    await user.selectOptions(set, 'Dice set')
+    await user.selectOptions(within(card).getByLabelText('Master of Intrigue: a language (1 of 2)'), 'Elvish')
+    await user.selectOptions(within(card).getByLabelText('Master of Intrigue: a language (2 of 2)'), 'Dwarvish')
+    const after = await saved(server, mastermind.id, c => (c.featuresChosen.find(f => f.key === 'mastermind-languages')?.value.length ?? 0) === 2)
+    expect(after.featuresChosen.find(f => f.key === 'mastermind-gaming-set')?.value).toEqual(['Dice set'])
+    cleanup()
+    renderApp(`/c/${fey.id}`)
+    // Otherworldly Glamour: +3 (WIS) to the four Charisma skills
+    const totals = await screen.findAllByTitle('+3 Otherworldly Glamour', undefined, find)
+    expect(totals.map(el => el.textContent)).toEqual(['+3', '+3', '+3', '+3'])
+  }, SLOW.timeout)
+
   it('Iron Mind gives WIS saves; with WIS saves already it asks for INT or CHA saves on the Features tab', async () => {
     const plain = makeChar([{ classSlug: 'ranger', subclassSlug: 'gloom-stalker', level: 7 }], { wis: 14 }, { name: 'Test Ranger', saveProficiencies: ['str', 'dex'] })
     const cleric = makeChar([{ classSlug: 'cleric', level: 1 }, { classSlug: 'ranger', subclassSlug: 'gloom-stalker', level: 7 }], { int: 12, wis: 14 }, { name: 'Test Cleric Ranger', saveProficiencies: ['wis', 'cha'] })
@@ -2057,7 +2093,26 @@ describe('Backgrounds, feats and optional rules', () => {
     const after = await saved(server, char.id, c => c.abilityScores.str === 17)
     expect(after.abilityBaseline?.str).toBe(17)
     expect(after.equipment[0].state).toBe('read')
+    // …and its maximum, kept on the character (Level Up can take it to 22)
+    expect(after.featuresChosen.find(f => f.key === 'score-max-raised')?.value).toEqual(['str'])
     expect((await screen.findAllByText(/its magic is spent/)).length).toBeGreaterThan(0)
+  }, SLOW.timeout)
+
+  it("Boots of Speed switched on go off on a long rest; Bracers of Archery's bows show as the item's proficiencies", async () => {
+    const char = makeChar([{ classSlug: 'fighter', level: 3 }], { str: 14 }, {
+      name: 'Test Boots', hp: { current: 28, temp: 0 },
+      equipment: [equipped('boots-of-speed', 'Boots of Speed', { slot: 'boots', attuned: true, state: 'on' }), equipped('bracers-of-archery', 'Bracers of Archery', { slot: 'bracers', attuned: true })],
+    })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    expect((await screen.findAllByText(/×2 Boots of Speed/, undefined, find)).length).toBeGreaterThan(0)
+    const bows = screen.getAllByTitle('From Bracers of Archery').map(el => el.textContent)
+    expect(bows).toEqual(expect.arrayContaining(['Longbow', 'Shortbow']))
+    await user.click(screen.getByRole('button', { name: 'Long Rest' }))
+    await user.click(screen.getByRole('button', { name: 'Begin Long Rest' }))
+    await saved(server, char.id, c => c.equipment[0].state === 'off')
+    expect(screen.queryAllByText(/×2 Boots of Speed/)).toEqual([])
   }, SLOW.timeout)
 
   it("Fey Touched's spells use the ability chosen on its card for their DC", async () => {
@@ -2139,6 +2194,23 @@ describe('Backgrounds, feats and optional rules', () => {
 })
 
 describe('Item charges', () => {
+  it("a Nine Lives Stealer asks for its rolled number of charges on its card", async () => {
+    const char = makeChar([{ classSlug: 'fighter', level: 5 }], { str: 16 }, {
+      name: 'Test Stealer', hp: { current: 40, temp: 0 },
+      equipment: [equipped('nine-lives-stealer', 'Nine Lives Stealer', { equipped: false, attuned: true })],
+    })
+    const server = fakeServer([char])
+    const user = userEvent.setup()
+    renderApp(`/c/${char.id}`)
+    await user.click(await screen.findByRole('button', { name: 'Inventory' }, find))
+    await openItem(user, 'Nine Lives Stealer')
+    expect((await screen.findAllByText('Charges: roll 1d8 + 1 for how many it has')).length).toBeGreaterThan(0)
+    await user.type(screen.getAllByLabelText('Nine Lives Stealer charges rolled')[0], '6')
+    await user.click(screen.getAllByRole('button', { name: 'Set' })[0])
+    const after = await saved(server, char.id, c => c.equipment[0].chargesMax === 6)
+    expect(after.equipment[0].charges).toBe(6)
+  }, SLOW.timeout)
+
   it('a Wand of Fireballs comes with 7 charges; a long rest takes the roll for 1d6 + 1, and Undo puts them back', async () => {
     const char = wizard(5)
     const server = fakeServer([char])

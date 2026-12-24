@@ -40,6 +40,8 @@ export interface SubclassChoice {
   expertise?: boolean
   /** Artisan's tools only (Student of War) */
   artisan?: boolean
+  /** Gaming sets only (Master of Intrigue) */
+  gaming?: boolean
 }
 
 /** What the choices look at: the classes and picks, and the saving throws when known */
@@ -131,6 +133,13 @@ export const SUBCLASS_CHOICES: SubclassChoice[] = [
   { key: 'cavalier-proficiency', classSlug: 'fighter', subclassSlug: 'cavalier', feature: 'Bonus Proficiency', label: 'A skill or a language', kind: 'skill-or-language', counts: [[3, 1]], from: ['animalHandling', 'history', 'insight', 'performance', 'persuasion'] },
   { key: 'samurai-proficiency', classSlug: 'fighter', subclassSlug: 'samurai', feature: 'Bonus Proficiency', label: 'A skill or a language', kind: 'skill-or-language', counts: [[3, 1]], from: ['history', 'insight', 'performance', 'persuasion'] },
   // Battle Master (PHB p.73)
+  // Mastermind's Master of Intrigue (XGtE p.46): a gaming set and two languages (the disguise and forgery kits come with it)
+  { key: 'mastermind-gaming-set', classSlug: 'rogue', subclassSlug: 'mastermind', feature: 'Master of Intrigue', label: 'A gaming set', kind: 'tool', counts: [[3, 1]], gaming: true },
+  { key: 'mastermind-languages', classSlug: 'rogue', subclassSlug: 'mastermind', feature: 'Master of Intrigue', label: 'Two languages', kind: 'language', counts: [[3, 2]] },
+  // Kensei's Way of the Brush (XGtE p.34): calligrapher's or painter's supplies
+  { key: 'kensei-brush', classSlug: 'monk', subclassSlug: 'kensei', feature: 'Path of the Kensei', label: "Way of the Brush: calligrapher's or painter's supplies", kind: 'tool', counts: [[3, 1]], from: ["Calligrapher's supplies", "Painter's supplies"] },
+  // Fey Wanderer's Otherworldly Glamour (TCoE p.59): one skill (and WIS to Charisma checks, classDefenses)
+  { key: 'otherworldly-glamour', classSlug: 'ranger', subclassSlug: 'fey-wanderer', feature: 'Otherworldly Glamour', label: 'A skill', kind: 'skill', counts: [[3, 1]], from: ['deception', 'performance', 'persuasion'] },
   { key: 'student-of-war', classSlug: 'fighter', subclassSlug: 'battle-master', feature: 'Student of War', label: "A kind of artisan's tools", kind: 'tool', counts: [[3, 1]], artisan: true },
   // College of Swords (XGtE p.15): its key is a fighting style's, so fightingStyles() counts it
   { key: 'fighting-style-swords', classSlug: 'bard', subclassSlug: 'swords', feature: 'Fighting Style', label: 'A fighting style', kind: 'option', counts: [[3, 1]], options: [

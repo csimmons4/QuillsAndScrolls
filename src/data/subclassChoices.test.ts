@@ -15,9 +15,9 @@ const counts = (c: ReturnType<typeof char>) => Object.fromEntries(subclassChoice
 describe('subclass choices (PHB, XGtE, TCoE, SCAG)', () => {
   it('each applies from its level, growing where the book says', () => {
     expect(counts(char('monk', 'kensei', 2))).toEqual({})
-    expect(counts(char('monk', 'kensei', 3))).toEqual({ 'kensei-weapons': 2 })
-    expect(counts(char('monk', 'kensei', 6))).toEqual({ 'kensei-weapons': 3 })
-    expect(counts(char('monk', 'kensei', 17))).toEqual({ 'kensei-weapons': 5 })
+    expect(counts(char('monk', 'kensei', 3))).toEqual({ 'kensei-weapons': 2, 'kensei-brush': 1 })
+    expect(counts(char('monk', 'kensei', 6))).toEqual({ 'kensei-weapons': 3, 'kensei-brush': 1 })
+    expect(counts(char('monk', 'kensei', 17))).toEqual({ 'kensei-weapons': 5, 'kensei-brush': 1 })
     expect(counts(char('fighter', 'arcane-archer', 10))).toMatchObject({ 'arcane-shots': 4, 'arcane-archer-lore-skill': 1, 'arcane-archer-lore-cantrip': 1 })
     expect(counts(char('fighter', 'arcane-archer', 18))['arcane-shots']).toBe(6)
     expect(counts(char('cleric', 'knowledge', 1))).toEqual({ 'knowledge-skills': 2, 'knowledge-languages': 2 })
@@ -105,5 +105,20 @@ describe('subclass choices (PHB, XGtE, TCoE, SCAG)', () => {
     expect(cantripsKnownAt(spellProgression('druid', 'land'), 4)).toBe(4)
     expect(cantripsKnownAt(spellProgression('druid', 'moon'), 2)).toBe(2)
     expect(CLASS_OPTIONS.cleric.subclasses.find(s => s.slug === 'light')!.grantedSpells).toEqual(expect.arrayContaining([expect.objectContaining({ slug: 'light', level: 0 })]))
+  })
+
+  it("Master of Intrigue's gaming set and languages, Way of the Brush's tool, Otherworldly Glamour's skill (XGtE p.46, p.34; TCoE p.59)", () => {
+    const mastermind = char('rogue', 'mastermind', 3, { 'mastermind-gaming-set': ['Dice set'], 'mastermind-languages': ['Elvish', 'Dwarvish'] })
+    expect(counts(mastermind)).toMatchObject({ 'mastermind-gaming-set': 1, 'mastermind-languages': 2 })
+    const fx = subclassChoiceEffects(mastermind)
+    expect(fx.tools).toEqual([{ name: 'Dice set', source: 'Master of Intrigue' }])
+    expect(fx.languages.map(l => l.name)).toEqual(['Elvish', 'Dwarvish'])
+    expect(SUBCLASS_CHOICES.find(c => c.key === 'mastermind-gaming-set')?.gaming).toBe(true)
+    expect(subclassChoiceEffects(char('monk', 'kensei', 3, { 'kensei-brush': ["Painter's supplies"] })).tools.map(t => t.name)).toEqual(["Painter's supplies"])
+    expect(SUBCLASS_CHOICES.find(c => c.key === 'kensei-brush')?.from).toEqual(["Calligrapher's supplies", "Painter's supplies"])
+    const fey = char('ranger', 'fey-wanderer', 3, { 'otherworldly-glamour': ['persuasion'] })
+    const feyItems = itemBonusesOf(fey, data)
+    expect(skillCharOf(fey, effectiveCharOf(fey, feyItems, {}), data, featSlugsOf(fey), feyItems).skillProficiencies).toContain('persuasion')
+    expect(counts(char('ranger', 'fey-wanderer', 2))).toEqual({})
   })
 })

@@ -57,6 +57,10 @@ export const CLASS_FORMS: ClassFormDef[] = [
   { key: 'writhing-tide', name: 'Writhing Tide', classSlug: 'ranger', subclassSlug: 'swarmkeeper', level: 7, cost: { resource: 'writhing-tide', amount: 1 }, minutes: 1, sources: ['Writhing Tide'] },
   // Rune Knight (TCoE p.45): the proficiency bonus a long rest, 1 minute
   { key: 'giants-might', name: "Giant's Might", classSlug: 'fighter', subclassSlug: 'rune-knight', level: 3, cost: { resource: 'giants-might', amount: 1 }, minutes: 1, sources: ["Giant's Might"] },
+  // Phantom (TCoE p.62): once a long rest (or by destroying a soul trinket), 10 minutes
+  { key: 'ghost-walk', name: 'Ghost Walk', classSlug: 'rogue', subclassSlug: 'phantom', level: 13, cost: { resource: 'ghost-walk', amount: 1 }, minutes: 10, sources: ['Ghost Walk'] },
+  // Hexblade (XGtE p.55): a short rest, 1 minute on one creature
+  { key: 'hexblades-curse', name: "Hexblade's Curse", classSlug: 'warlock', subclassSlug: 'hexblade', level: 1, cost: { resource: 'hexblades-curse', amount: 1 }, minutes: 1, endsIncapacitated: true, sources: ["Hexblade's Curse"] },
   // Oath of Vengeance (PHB p.88), 1 hour, and Oath of Conquest (XGtE p.38), 1 minute: once a long rest
   { key: 'avenging-angel', name: 'Avenging Angel', classSlug: 'paladin', subclassSlug: 'vengeance', level: 20, cost: { resource: 'avenging-angel', amount: 1 }, minutes: 60, sources: ['Avenging Angel'] },
   { key: 'invincible-conqueror', name: 'Invincible Conqueror', classSlug: 'paladin', subclassSlug: 'conquest', level: 20, cost: { resource: 'invincible-conqueror', amount: 1 }, minutes: 1, sources: ['Invincible Conqueror'] },

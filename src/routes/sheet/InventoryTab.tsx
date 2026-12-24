@@ -13,6 +13,7 @@ import { ItemCharges } from './ItemCharges'
 import { chargesLeft } from '../../character/itemCharges'
 import { monkWeaponDamage } from './helpers'
 import { shiftBaselines } from '../../character/levelUp'
+import { SCORE_MAX_KEY } from '../../character/derive'
 import { itemCategory, itemPickers, PLAIN_ARMOR_GROUPS, PLAIN_WEAPON_GROUPS, TIERED_BASE_SLUGS, type ItemCat } from './itemPickers'
 
 /** The Inventory tab: coin purse, attunement, infusions, loadout and the item lists with the item card */
@@ -923,9 +924,13 @@ export function InventoryTab() {
                           onClick={() => {
                             offerUndo(`Read ${item.name}`)
                             const abilityScores = { ...char.abilityScores, [ab]: Math.min(30, char.abilityScores[ab] + 2) }
+                            // The score's maximum rises by 2 too (scoreMaximum), kept even if the book is later dropped
+                            const raised = char.featuresChosen.find(f => f.key === SCORE_MAX_KEY)?.value
+                            const books = [...(Array.isArray(raised) ? raised : raised ? [raised] : []), ab]
                             patch({
                               abilityScores, ...shiftBaselines(char, { abilityScores, saveProficiencies: char.saveProficiencies }),
                               equipment: char.equipment.map((e, i) => i === idx ? { ...e, state: 'read' } : e),
+                              featuresChosen: [...char.featuresChosen.filter(f => f.key !== SCORE_MAX_KEY), { key: SCORE_MAX_KEY, value: books }],
                             })
                           }}
                         >Read it: {ABILITY_FULL[ab]} +2</button>

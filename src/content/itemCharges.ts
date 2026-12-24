@@ -25,12 +25,18 @@ function sentencesOf(description: string): string[] {
     .filter(Boolean)
 }
 
-/** How many charges the item has: "has 7 charges", "starts with 36 charges", "1 of its 10 charges".
- *  A rolled number ("The sword has 1d8 + 1 charges") isn't read: the player rolls it when found. */
-function maxOf(sentences: string[]): number | undefined {
+/** How many charges the item has: "has 7 charges", "starts with 36 charges", "1 of its 10 charges";
+ *  or a number the player rolls when the item is found ("The sword has 1d8 + 1 charges": `roll`, with
+ *  `max` the most it can come to). A roll that can come to 0 (the Luck Blade's 1d4 − 1) isn't read. */
+function maxOf(sentences: string[]): { max: number; roll?: string } | undefined {
   for (const s of sentences) {
     const m = s.match(/\b(?:has|have|starts with)\s+(\d+)\s+charges\b/i) ?? s.match(/\b\d+ of (?:its|their|the [\w'’ ]+?['’]s?) (\d+) charges\b/i)
-    if (m && Number(m[1]) > 0) return Number(m[1])
+    if (m && Number(m[1]) > 0) return { max: Number(m[1]) }
+    const rolled = s.match(/\b(?:has|have|starts with)\s+(\d+\s*d\s*\d+(?:\s*[+\-−–]\s*\d+)?)\s+charges\b/i)?.[1].match(DICE)
+    if (rolled) {
+      const mod = rolled[4] ? Number(rolled[4]) * (rolled[3] === '+' ? 1 : -1) : 0
+      if (Number(rolled[1]) + mod >= 1) return { max: Number(rolled[1]) * Number(rolled[2]) + mod, roll: diceText(rolled) }
+    }
   }
   return undefined
 }
@@ -69,10 +75,10 @@ function lastChargeOf(sentences: string[]): string | undefined {
 /** The item's charges from its page, or undefined when the page gives no number of them */
 export function readItemCharges(description: string): ItemCharges | undefined {
   const sentences = sentencesOf(description)
-  const max = maxOf(sentences)
-  if (!max) return undefined
+  const count = maxOf(sentences)
+  if (!count) return undefined
   const lastCharge = lastChargeOf(sentences)
-  return { max, ...regainOf(sentences), ...(lastCharge ? { lastCharge } : {}) }
+  return { ...count, ...regainOf(sentences), ...(lastCharge ? { lastCharge } : {}) }
 }
 
 /** mergeItems' step: an item whose overlay doesn't set its charges gets them from its page */

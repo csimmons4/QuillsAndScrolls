@@ -48,6 +48,8 @@ export function StatsTab() {
     featArmor,
     artificerLevel,
     itemBonuses,
+    skillTotal,
+    skillBonuses,
     potionFx,
     potionScoreOverrides,
     potionWeaponMods,
@@ -491,7 +493,9 @@ export function StatsTab() {
                         patch({ skillExpertise: [...s] })
                       }}
                     />
-                    <span className="w-8 font-semibold tabular-nums text-right text-parchment-700 shrink-0">{formatMod(skillMod(effectiveCharSkills, skill) + itemBonuses.abilityCheckBonus)}</span>
+                    <span className="w-8 font-semibold tabular-nums text-right text-parchment-700 shrink-0"
+                      title={skillBonuses(skill).map(b => `${formatMod(b.bonus)} ${b.source}`).join(', ') || undefined}
+                    >{formatMod(skillTotal(skill))}</span>
                     <span className={`flex-1 min-w-0 ${effectiveExpert ? 'font-semibold' : ''}`}>{SKILL_LABELS[skill]}</span>
                     {/* Advantage or disadvantage on this skill's ability checks (potions, Rage, conditions, exhaustion) */}
                     <RollMarkChip mark={skillAdvantages[skill] ? { ...checkMarks[SKILL_ABILITY[skill]], adv: [...checkMarks[SKILL_ABILITY[skill]].adv, ...skillAdvantages[skill]] } : checkMarks[SKILL_ABILITY[skill]]} small />

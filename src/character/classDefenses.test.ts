@@ -197,4 +197,41 @@ describe('class trackers added', () => {
     expect(raiseResources({ 'arcane-ward': 5 }, deriveClassResources(abjurer), deriveClassResources(higher))).toEqual({ 'arcane-ward': 5 })
     expect(raiseResources({}, deriveClassResources(abjurer), deriveClassResources(higher))).toEqual({})
   })
+
+  it('psychic resistances, Tokens of the Departed, Uncanny Dodge and Dread Ambusher (TCoE p.43, p.67, p.62; PHB p.96; XGtE p.42)', () => {
+    expect(names(classDefenses(char('fighter', 'psi-warrior', 9)).resistances)).toEqual([])
+    expect(names(classDefenses(char('fighter', 'psi-warrior', 10)).resistances)).toEqual(['psychic'])
+    const aberrant = classDefenses(char('sorcerer', 'aberrant-mind', 6))
+    expect(names(aberrant.resistances)).toEqual(['psychic'])
+    expect(names(aberrant.advantages)).toEqual(['saving throws against being charmed or frightened'])
+    expect(names(classDefenses(char('rogue', 'phantom', 9)).advantages)).toContain('death saving throws and Constitution saving throws, while a soul trinket is on your person')
+    expect(classDefenses(char('rogue', 'thief', 5)).notes.map(n => n.source)).toEqual(['Uncanny Dodge'])
+    expect(classDefenses(char('ranger', 'hunter', 15, { 'hunter-15': ['uncanny-dodge'] })).notes.map(n => n.source)).toContain('Uncanny Dodge')
+    expect(classDefenses(char('ranger', 'gloom-stalker', 3)).notes.map(n => n.source)).toContain('Dread Ambusher')
+  })
+
+  it("Elegant Courtier's WIS to Persuasion and Otherworldly Glamour's to Charisma checks, at least +1 (XGtE p.31, TCoE p.59)", () => {
+    expect(classDefenses(char('fighter', 'samurai', 7, {}, { wis: 14 })).checkBonus).toEqual([{ skill: 'persuasion', bonus: 2, source: 'Elegant Courtier' }])
+    expect(classDefenses(char('fighter', 'samurai', 6, {}, { wis: 14 })).checkBonus).toEqual([])
+    expect(classDefenses(char('ranger', 'fey-wanderer', 3, {}, { wis: 16 })).checkBonus).toEqual([{ ability: 'cha', bonus: 3, source: 'Otherworldly Glamour' }])
+    expect(classDefenses(char('ranger', 'fey-wanderer', 3, {}, { wis: 8 })).checkBonus[0].bonus).toBe(1)
+  })
+
+  it("the Infiltrator's Powered Steps and Dampening Field while the armor is worn (TCoE p.17)", () => {
+    const infiltrator = char('artificer', 'armorer', 3, { 'armorer-model': ['infiltrator'] })
+    const worn = classDefenses(infiltrator, { bodyArmor: 'heavy' })
+    expect(worn.walkBonus).toEqual([{ feet: 5, source: 'Powered Steps' }])
+    expect(worn.skillAdvantage).toEqual([{ skill: 'stealth', source: 'Dampening Field' }])
+    expect(classDefenses(infiltrator).walkBonus).toEqual([])
+    expect(classDefenses(char('artificer', 'armorer', 3, { 'armorer-model': ['guardian'] }), { bodyArmor: 'heavy' }).walkBonus).toEqual([])
+  })
+
+  it("Ghost Walk and Hexblade's Curse while they're on (TCoE p.62, XGtE p.55)", () => {
+    expect(classDefenses(char('rogue', 'phantom', 13), { forms: { 'ghost-walk': [] } }).speeds).toEqual([{ mode: 'fly', feet: 10, hover: true, source: 'Ghost Walk' }])
+    expect(classDefenses(char('rogue', 'phantom', 13)).speeds).toEqual([])
+    const hex = classDefenses(char('warlock', 'hexblade', 5, {}, { cha: 16 }), { forms: { 'hexblades-curse': [] } })
+    expect(hex.notes.find(n => n.source === "Hexblade's Curse")?.name).toContain('add +3 to damage rolls')
+    expect(hex.notes.find(n => n.source === "Hexblade's Curse")?.name).toContain('regain 8 hit points')
+    expect(classFormsOf(char('warlock', 'hexblade', 1)).map(f => f.def.key)).toEqual(['hexblades-curse'])
+  })
 })

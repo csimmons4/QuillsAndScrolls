@@ -1120,8 +1120,13 @@ export default function Sheet() {
                     // …and takes 8 hours: effects of 8 hours or less run out
                     ...potionsAfterRest(480),
                     pactSlots: char.pactSlots ? { ...char.pactSlots, used: 0 } : undefined,
-                    // Item charges back at dawn: all, a fixed number, or what the player rolled
-                    equipment: chargesAfterLongRest(char.equipment, content.items, longRestChargeRolls),
+                    // Item charges back at dawn: all, a fixed number, or what the player rolled; an item
+                    // switched on for a while (Boots of Speed, whose heels a rest unclicks) goes back off
+                    equipment: chargesAfterLongRest(char.equipment, content.items, longRestChargeRolls).map(e => {
+                      const states = content.items.find(i => i.slug === e.itemSlug)?.states
+                      return states?.options.some(o => o.speedMultiplier) && states.options.find(o => o.key === e.state)?.speedMultiplier
+                        ? { ...e, state: states.options[0].key } : e
+                    }),
                   })
                   setLongRestOpen(false)
                 }}

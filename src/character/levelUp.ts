@@ -1,7 +1,7 @@
-import { ABILITIES, Character, CharacterClass, FeatureChoice } from './model'
+import { ABILITIES, Character, CharacterClass, FeatureChoice, type Ability } from './model'
 import { touchUpdated } from './create'
 import { MULTICLASS_PROF_GRANTS, subclassProficiencies } from '../data/classData'
-import type { ClassResource } from './derive'
+import { raiseScore, scoreMaximum, type ClassResource } from './derive'
 
 export interface LevelUpChoices {
   classSlug: string
@@ -116,11 +116,12 @@ export function applyLevelUp(char: Character, choices: LevelUpChoices): Characte
     if (choices.asiOrFeat.type === 'asi') {
       const { ability1, ability2 } = choices.asiOrFeat
       const scores = { ...next.abilityScores } as Record<string, number>
+      // To the score's maximum (20, or more after a manual or Primal Champion), never lowering it
       if (ability1 === ability2) {
-        scores[ability1] = Math.min(20, (scores[ability1] ?? 10) + 2)
+        scores[ability1] = raiseScore(scores[ability1] ?? 10, 2, scoreMaximum(next, ability1 as Ability))
       } else {
-        scores[ability1] = Math.min(20, (scores[ability1] ?? 10) + 1)
-        scores[ability2] = Math.min(20, (scores[ability2] ?? 10) + 1)
+        scores[ability1] = raiseScore(scores[ability1] ?? 10, 1, scoreMaximum(next, ability1 as Ability))
+        scores[ability2] = raiseScore(scores[ability2] ?? 10, 1, scoreMaximum(next, ability2 as Ability))
       }
       next = { ...next, abilityScores: scores as Character['abilityScores'] }
     } else {
@@ -138,7 +139,7 @@ export function applyLevelUp(char: Character, choices: LevelUpChoices): Characte
   // Primal Champion (Barbarian 20): STR and CON +4, to a maximum of 24
   if (choices.classSlug === 'barbarian' && next.classes.find(c => c.classSlug === 'barbarian')?.level === 20) {
     const s = next.abilityScores
-    next = { ...next, abilityScores: { ...s, str: Math.min(24, s.str + 4), con: Math.min(24, s.con + 4) } }
+    next = { ...next, abilityScores: { ...s, str: raiseScore(s.str, 4, scoreMaximum(next, 'str')), con: raiseScore(s.con, 4, scoreMaximum(next, 'con')) } }
   }
 
   // Apply multiclass limited proficiency grants (armor, weapons, tools)

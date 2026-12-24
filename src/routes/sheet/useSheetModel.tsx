@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { useParams } from 'react-router-dom'
-import { Character, ABILITIES, type Ability, type Summon } from '../../character/model'
+import { Character, ABILITIES, SKILL_ABILITY, type Ability, type Skill, type Summon } from '../../character/model'
 import type { Beast } from '../../data/wildShapeBeasts'
 import { ApiError, SaveConflict, importSnapshot, listCharactersFromDisk, problemSentence, saveCharacterToDisk } from '../../storage/charApi'
 import { forgetUnsaved, keepUnsaved, readUnsaved, savedUpTo } from '../../storage/unsaved'
@@ -22,7 +22,7 @@ import { useConfirm } from '../../components/ConfirmDialog'
 import { featArmorKinds } from '../../character/proficiencies'
 import { runningPotions, sumPotionEffects } from '../../character/potionEffects'
 import { withBookCharges } from '../../character/itemCharges'
-import { addItemDefenses, withItemWeapons } from '../../character/itemBonuses'
+import { addItemDefenses, itemIsActive, withItemWeapons } from '../../character/itemBonuses'
 import { DAMAGE_TYPES, INCAPACITATING, conditionEffects, damageAfterDefenses, noMark, type DamageType, type RollMark } from '../../character/conditionEffects'
 import type { ArmorStats } from '../../content/loaders'
 import { ABILITY_LABELS, Tab, artificerLevelOf, computeFullAC, weaponAbility, deriveResistances, deriveSkillSources, missingProficiencies, resolveArmor, resolveWeapon, magicBonus, isWeaponProficient, weaponUseOf, weaponExtraDamage, weaponMagicOf, fightingStyles, offHandWeapon, weaponAttackBonus, weaponDamageMod, isMonkWeapon } from './helpers'
@@ -479,7 +479,15 @@ export function useSheetModel() {
   // The character with the tools, languages and weapons its feats and subclass choices give (Chef,
   // Linguist, Gunner's firearms, Kensei weapons), which count without being stored: for proficiency
   // checks and the lists of proficiencies
-  const grantedProfs = grantedProficiencies(char, content.feats, featSlugs)
+  const featAndChoiceProfs = grantedProficiencies(char, content.feats, featSlugs)
+  // …and the weapons worn items give (Bracers of Archery's bows), named after the item
+  const grantedProfs = {
+    ...featAndChoiceProfs,
+    weapons: [...featAndChoiceProfs.weapons, ...char.equipment.flatMap(slot => {
+      const def = content.items.find(i => i.slug === slot.itemSlug)
+      return def?.weaponProficiencies && itemIsActive(slot, def) ? def.weaponProficiencies.map(name => ({ name, feat: def.name ?? slot.name })) : []
+    })],
+  }
   const profChar = withItemWeapons(withFeatProficiencies(char, content.feats, featSlugs), content.items)   // and items' (Bracers of Archery)
   const featBonuses = sumFeatBonuses(featSlugs, content.feats, featChoicesOf(char), featPicksOf(char))
   // Armor proficiency from feats (Heavily Armored, …): counted without being stored
@@ -745,6 +753,11 @@ export function useSheetModel() {
     + classAc.map(b => ` +${b.bonus} ${b.source}`).join('')
     + (spellsOnYou.has('barkskin') && acBeforeBarkskin < 16 ? ' (Barkskin: 16)' : '')
   // Hare-Trigger (harengon): the proficiency bonus is added to initiative
+  // A skill's total: its modifier, items' bonus to checks, and class bonuses to it (Elegant Courtier's
+  // WIS to Persuasion, Otherworldly Glamour's to Charisma checks)
+  const skillBonuses = (skill: Skill) => classDefs.checkBonus.filter(b => b.skill === skill || b.ability === SKILL_ABILITY[skill])
+  const skillTotal = (skill: Skill) => skillMod(effectiveCharSkills, skill) + itemBonuses.abilityCheckBonus
+    + skillBonuses(skill).reduce((n, b) => n + b.bonus, 0)
   const initiative = initiativeBonus(effectiveChar) + featBonuses.initiativeBonus + itemBonuses.abilityCheckBonus + (raceDef?.initiativePb ? pb : 0)
   const passive = passivePerception(effectiveCharSkills) + featBonuses.passivePerceptionBonus + itemBonuses.abilityCheckBonus
   const passiveInvestigation = 10 + skillMod(effectiveCharSkills, 'investigation') + featBonuses.passiveInvestigationBonus + itemBonuses.abilityCheckBonus
@@ -1238,6 +1251,16 @@ export function useSheetModel() {
     }
     const rows: AttackRow[] = []
     const rollDice = potionFx.rollBonusDice.map(d => ` ${d}`).join('')
+    // Damage a class form adds to hits while it's on: Hexblade's Curse (+PB against its target, weapons
+    // and spells) and Symbiotic Entity (1d6 necrotic on melee weapon attacks)
+    const formExtra = (melee: boolean, weapon = true): AttackRow['extra'] => [
+      ...(formsOn['hexblades-curse'] ? [{ dice: `${pb}`, type: 'damage', when: "vs your Hexblade's Curse target" }] : []),
+      ...(formsOn['symbiotic-entity'] && melee && weapon ? [{ dice: '1d6', type: 'necrotic', when: 'Symbiotic Entity' }] : []),
+    ]
+    const withExtra = (own: AttackRow['extra'], more: AttackRow['extra']) => {
+      const all = [...(own ?? []), ...(more ?? [])]
+      return all.length ? all : undefined
+    }
     const strMod = abilityModFor(effectiveChar, 'str'), dexMod = abilityModFor(effectiveChar, 'dex')
     // Unarmed strike: monk Martial Arts die or Tavern Brawler's d4, otherwise a flat 1
     const monkLevel = char.classes.find(c => c.classSlug === 'monk')?.level ?? 0
@@ -1250,6 +1273,7 @@ export function useSheetModel() {
       // A flat 1 + modifier is shown as its total (STR 8 → "0", not "1 -1")
       damage: (unarmedDie === '1' ? `${Math.max(0, 1 + atkMod + rageUnarmed)}` : `${unarmedDie}${atkMod + rageUnarmed !== 0 ? ` ${formatMod(atkMod + rageUnarmed)}` : ''}`) + ' bludgeoning',
       notes: [monkLevel ? `Monk ${unarmedDie.slice(1)}` : tavernBrawler ? 'Tavern Brawler' : '', rageUnarmed ? `Rage +${rageUnarmed}` : ''].filter(Boolean).join(' · '),
+      extra: withExtra(undefined, formExtra(true)),
     })
     // A race's natural weapons (claws, horns, a bite): unarmed strikes with their own damage. A monk's
     // Martial Arts die is used when it's bigger; a dhampir's bite adds CON instead of STR.
@@ -1304,7 +1328,7 @@ export function useSheetModel() {
         toHit: formatMod(atk) + pw.attackDice,
         damage: ws.damage === '—' ? '—' : `${dice.damage}${dmgMod !== 0 ? ` ${formatMod(dmgMod)}` : ''}${pw.damageDice} ${ws.damageType}`,
         rider: concRider && ws.damage !== '—' ? concRider.dice : undefined,
-        extra: weaponExtraDamage(item, content.items, ws, magicCtx),
+        extra: withExtra(weaponExtraDamage(item, content.items, ws, magicCtx), ws.damage !== '—' ? formExtra(!ws.ranged) : undefined),
         sneak,
         notes: [
           proficient ? '' : '⚠ Not proficient',
@@ -1343,7 +1367,7 @@ export function useSheetModel() {
           toHit: formatMod(atk) + pw.attackDice,
           damage: `${dice.damage}${offMod !== 0 ? ` ${formatMod(offMod)}` : ''}${pw.damageDice} ${ws.damageType}`,
           rider: concRider ? concRider.dice : undefined,
-          extra: weaponExtraDamage(item, content.items, ws, magicCtx),
+          extra: withExtra(weaponExtraDamage(item, content.items, ws, magicCtx), formExtra(!ws.ranged)),
           sneak,
           notes: [
             'Bonus action, after attacking with your other hand',
@@ -1362,6 +1386,7 @@ export function useSheetModel() {
         toHit: formatMod(spellAttackBonus(effectiveChar, spellClassSlug, content) + itemBonuses.spellAttackBonus) + rollDice,
         damage: 'varies by spell',
         rider: concRider && !concRider.weaponOnly ? concRider.dice : undefined,
+        extra: withExtra(undefined, formExtra(false, false)),
         notes: `Save DC ${spellSaveDC(effectiveChar, spellClassSlug, content) + itemBonuses.spellDCBonus}`,
       })
     }
@@ -1526,6 +1551,8 @@ export function useSheetModel() {
     applyHealing,
     attackRows,
     printAttackRows,
+    skillTotal,
+    skillBonuses,
     beastForm,
     setBeastForm,
     astralArms,

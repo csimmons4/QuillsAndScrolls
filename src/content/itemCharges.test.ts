@@ -11,6 +11,15 @@ const data = content()
 const charges = (slug: string) => data.items.find(i => i.slug === slug)!.charges
 
 describe('item charges read from the page', () => {
+  it('a rolled number of charges, rolled by the player when the item is found (DMG p.183, p.191)', () => {
+    expect(charges('nine-lives-stealer')).toEqual({ max: 9, roll: '1d8 + 1' })
+    expect(charges('stonemaker-war-pick')).toMatchObject({ max: 7, roll: '1d6 + 1' })
+    // 1d4 − 1 can come to none: left to the player
+    expect(charges('luck-blade')).toBeUndefined()
+    // not filled in: the card asks for the roll
+    expect(withBookCharges([equipped('nine-lives-stealer', 'Nine Lives Stealer')], data.items)).toBeNull()
+  })
+
   it('a wand of fireballs has 7, regains 1d6 + 1 at dawn and may crumble on its last (DMG p.210)', () => {
     expect(charges('wand-of-fireballs')).toEqual({
       max: 7, regain: '1d6 + 1', at: 'dawn',
@@ -60,9 +69,8 @@ describe('item charges read from the page', () => {
     expect(charges('figurine-of-wondrous-power')).toBeNull()
   })
 
-  it('a rolled number of charges, a table row or a mention of charges is not read', () => {
-    expect(charges('nine-lives-stealer')).toBeUndefined()     // "The sword has 1d8 + 1 charges"
-    expect(charges('luck-blade')).toBeUndefined()
+  it('a roll that can come to none, a table row or a mention of charges is not read', () => {
+    expect(charges('luck-blade')).toBeUndefined()             // "1d4- 1 charges"
     expect(charges('teeth-of-dahlver-nar')).toBeUndefined()   // each tooth's in the table
     expect(readItemCharges('If you named a magic item that has charges, you know how many charges it has remaining.')).toBeUndefined()
     expect(charges('longsword')).toBeUndefined()

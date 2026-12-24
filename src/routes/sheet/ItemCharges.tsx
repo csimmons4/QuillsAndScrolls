@@ -18,6 +18,19 @@ export function ItemCharges({ idx, item }: { idx: number; item: EquipmentItem })
   const setItem = (next: EquipmentItem) => { const eq = [...char.equipment]; eq[idx] = next; patch({ equipment: eq }) }
   const btn = 'w-5 h-5 rounded border border-parchment-200 text-parchment-500 hover:border-parchment-400 text-xs font-bold'
 
+  // A number of charges rolled when the item is found (Nine Lives Stealer's 1d8 + 1): the player's roll
+  if (item.chargesMax === undefined && book?.roll) {
+    return (
+      <div className="flex items-center gap-2 flex-wrap text-xs">
+        <span className="text-amber-700">Charges: roll {book.roll} for how many it has</span>
+        <NumberInput min={1} max={book.max} value={roll} placeholder="roll"
+          aria-label={`${item.name} charges rolled`} className="input text-xs py-0.5 w-12 text-center tabular-nums"
+          onValue={setRoll} />
+        <button type="button" className="btn-primary text-xs px-2 py-0.5" disabled={roll === null}
+          onClick={() => { if (roll !== null) { setItem({ ...item, chargesMax: roll, charges: roll }); setRoll(null) } }}>Set</button>
+      </div>
+    )
+  }
   if (item.chargesMax === undefined) {
     return (
       <button type="button" className="text-xs text-parchment-400 hover:text-parchment-700"

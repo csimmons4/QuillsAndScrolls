@@ -14,6 +14,21 @@ export function totalLevel(char: Character): number {
   return char.classes.reduce((s, c) => s + c.level, 0)
 }
 
+/** featuresChosen key: an ability for each +2 a manual or tome gave its maximum (one entry per book read) */
+export const SCORE_MAX_KEY = 'score-max-raised'
+
+/** An ability score's maximum: 20, 24 for STR and CON from Primal Champion (barbarian 20), and 2 more for
+ *  each manual or tome of it read (DMG: "increases by 2, as does your maximum for that score") */
+export function scoreMaximum(char: Pick<Character, 'classes' | 'featuresChosen'>, ability: Ability): number {
+  const raised = char.featuresChosen.find(f => f.key === SCORE_MAX_KEY)?.value
+  const books = (Array.isArray(raised) ? raised : raised ? [raised] : []).filter(a => a === ability).length
+  const primal = (ability === 'str' || ability === 'con') && (char.classes.find(c => c.classSlug === 'barbarian')?.level ?? 0) >= 20
+  return (primal ? 24 : 20) + 2 * books
+}
+
+/** A score raised by `by`, to at most `max`, and never lowered (a manual may have taken it past 20) */
+export const raiseScore = (score: number, by: number, max: number) => Math.max(score, Math.min(max, score + by))
+
 export function profBonus(char: Character): number {
   return proficiencyBonus(totalLevel(char))
 }
